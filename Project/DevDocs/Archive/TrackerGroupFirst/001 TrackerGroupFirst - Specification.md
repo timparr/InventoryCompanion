@@ -1,11 +1,12 @@
 # Tracker group-first scan: feature spec
 
 Status: IMPLEMENTED; merged to main 2026-11-21; in-game behavior checks remain unrun
+Archived at Tim's request, 2026-11-28; retained unverified checks are not newly certified.
 TODO item: None; user-requested work arising from the
 [FCO spike](<../FCOItemSaver/003 FCOItemSaver - Spike Report.md>)
 Owner: Copilot
 Updated: 2026-11-21
-Implementation plan: [Tracker group-first implementation plan](<../../Archive/TrackerGroupFirst/002 TrackerGroupFirst - Implementation Plan.md>)
+Implementation plan: [Tracker group-first implementation plan](<002 TrackerGroupFirst - Implementation Plan.md>)
 
 ## Overview / changelog entry
 
@@ -19,7 +20,7 @@ Implementation plan: [Tracker group-first implementation plan](<../../Archive/Tr
 Tim selected the group-count bookkeeping solution after reviewing the
 real-inventory A/B measurement. This does not establish a performance limit or
 complete the remaining in-game behavior checks; see the
-[consolidated test results](<../../Archive/TrackerGroupFirst/008 TrackerGroupFirst - Consolidated Test Results.md>).
+[consolidated test results](<008 TrackerGroupFirst - Consolidated Test Results.md>).
 
 Use the [feature development process](../../../Processes/FeatureDevelopment.md).
 
@@ -202,7 +203,7 @@ match different rules today. It does not evaluate per-copy FCO markers, and
 FCO integration remains out of scope. The current scan returns
 shared item records and group indexes; the tracker currently builds its flat
 list before applying grouping and singleton folding.
-See the [implementation plan](<../../Archive/TrackerGroupFirst/002 TrackerGroupFirst - Implementation Plan.md>)
+See the [implementation plan](<002 TrackerGroupFirst - Implementation Plan.md>)
 for call paths and the proposed data flow.
 
 Equal counts do not prove that the same physical copies matched each group.
@@ -263,7 +264,7 @@ refresh behavior and a numeric performance limit remain pending.
 - Explicit spec approval: Tim: "ok go" (2026-11-21); implementation authorized.
 - Closeout and merge: merged to main on 2026-11-21.
 - Remaining in-game behavior checks: PENDING and explicitly not claimed as
-  passed; see the [consolidated test results](<../../Archive/TrackerGroupFirst/008 TrackerGroupFirst - Consolidated Test Results.md>).
+  passed; see the [consolidated test results](<008 TrackerGroupFirst - Consolidated Test Results.md>).
 
 The closeout request records the implementation direction; it does not convert
 unrun checks into passes or establish a numeric performance limit.

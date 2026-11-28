@@ -16,11 +16,11 @@ approve unrelated product or implementation changes.
 
 - [Feature-spec template](Templates/FeatureSpec.md) and
   [implementation-plan template](Templates/ImplementationPlan.md): copy into
-  a shared `DevDocs\Features\<Feature>` folder using the numbered filenames
+  a shared `DevDocs\Work In Progress\<Feature>` folder using the numbered filenames
   in the [feature development process](FeatureDevelopment.md).
-- [Legacy feature specifications](../DevDocs/FeatureSpecs) and
-  [legacy implementation plans](../DevDocs/Plans) remain in their existing
-  locations until their work is reorganized or archived.
+- [Legacy feature specifications](../DevDocs/FeatureSpecs) remain in their
+  existing locations until their work is reorganized or archived.
+  [Legacy implementation plans](../DevDocs/Archive/Plans) are now archived.
 - [Release-review template](Templates/ReleaseReview.md): copy into
   [Publishing/Current release](<../Publishing/Current release>) as
   `ReleaseReview.md`, following the release process.

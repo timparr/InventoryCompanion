@@ -3,7 +3,7 @@
 Status: IMPLEMENTED; merged to main 2026-11-21; remaining in-game behavior checks are documented as pending
 TODO item: None; user-requested work arising from the
 [FCO spike](<../../Features/FCOItemSaver/003 FCOItemSaver - Spike Report.md>)
-Spec: [Tracker group-first specification](<../../Features/TrackerGroupFirst/001 TrackerGroupFirst - Specification.md>) - APPROVED
+Spec: [Tracker group-first specification](<001 TrackerGroupFirst - Specification.md>) - APPROVED
 Owner: Copilot
 Updated: 2026-11-21
 

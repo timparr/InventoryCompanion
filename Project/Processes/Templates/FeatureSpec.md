@@ -1,7 +1,7 @@
 # <Feature name>: feature spec
 
 Save this document as `001 <FeatureName> - Specification.md` in
-`Project\DevDocs\Features\<FeatureName>`.
+`Project\DevDocs\Work In Progress\<FeatureName>`.
 
 Status: DRAFT - not approved
 TODO item: <ID and link>

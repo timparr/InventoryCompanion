@@ -127,7 +127,8 @@ specifications may also be retained with their archived records. Active work liv
   singleton group headers. Tim chose to retain group-count bookkeeping after
   the in-game A/B comparison. Merged to main on 2026-11-21; the remaining
   display and differing-source checks are recorded as pending, not passed.
-  See the [current feature specification](../Features/TrackerGroupFirst/001%20TrackerGroupFirst%20-%20Specification.md),
+  Specification archived at Tim's request on 2026-11-28 without certifying the
+  unrecorded checks. See the [retained feature specification](TrackerGroupFirst/001%20TrackerGroupFirst%20-%20Specification.md),
   [archived implementation plan](TrackerGroupFirst/002%20TrackerGroupFirst%20-%20Implementation%20Plan.md),
   and [consolidated test results](TrackerGroupFirst/008%20TrackerGroupFirst%20-%20Consolidated%20Test%20Results.md).
 

@@ -29,7 +29,7 @@ recording feasibility are allowed during planning; coding is a separate gate.
 ### Feature documents
 
 Keep documents for each new feature or change together in
-`Project\DevDocs\Features\<FeatureName>`, rather than separating specs and plans
+`Project\DevDocs\Work In Progress\<FeatureName>`, rather than separating specs and plans
 into different folders. Use sortable, three-digit prefixes:
 
 ```text
@@ -45,8 +45,9 @@ number and a descriptive title; the review names above are examples, not a
 requirement to create extra files. Keep links between related documents current.
 Do not use a colon in filenames: Windows does not permit it.
 
-Existing work in `DevDocs\FeatureSpecs` or `DevDocs\Plans` remains valid; when
-reorganizing it, preserve its approvals and history and update inbound links.
+Existing work in `DevDocs\FeatureSpecs` remains valid; legacy plans are retained
+in `DevDocs\Archive\Plans`. When reorganizing it, preserve its approvals and
+history and update inbound links.
 Follow the normal archive and acceptance rules below.
 
 ## 2. Specify and discuss the product

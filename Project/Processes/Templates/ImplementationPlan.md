@@ -1,7 +1,7 @@
 # <Feature name>: implementation plan
 
 Save this document as `002 <FeatureName> - Implementation Plan.md` in
-`Project\DevDocs\Features\<FeatureName>`.
+`Project\DevDocs\Work In Progress\<FeatureName>`.
 
 Status: PROVISIONAL - not approved; coding not authorized
 TODO item: <ID and link>

@@ -1,7 +1,8 @@
 # Partial Craft Bag and Furniture Vault Withdrawals: combined specification and implementation plan
 
-Status: IMPLEMENTATION IN PROGRESS - scope adapted during in-game testing
-TODO item: [B5](../../Tasks/TODO.md)
+Status: Historical implementation record; archived at Tim's request, 2026-11-28.
+Retained unverified checks below are not newly certified by archival.
+TODO item: [B5](../../../Tasks/TODO.md)
 Owner: Tim / Copilot
 Updated: 2026-11-19
 
@@ -40,11 +41,11 @@ quantity entry, settings, saved data, or other transfer directions are added.
 
 ## Current implementation and prior art
 
-- [`Core/ContextMenus.lua`](../../../Core/ContextMenus.lua), `AddContextMenuItems`,
+- [`Core/ContextMenus.lua`](../../../../Core/ContextMenus.lua), `AddContextMenuItems`,
   currently adds partial-transfer choices for bank and guild-bank contexts.
   The choices already calculate 1 and N-1 and route ordinary transfers through
   `TransferContextItem`.
-- [`Banking/BankTransfers.lua`](../../../Banking/BankTransfers.lua),
+- [`Banking/BankTransfers.lua`](../../../../Banking/BankTransfers.lua),
   `TransferContextItem`, chooses a backpack target and submits
   `RequestMoveItem`. Virtual-storage requests are capped at 200 and large
   withdrawals proceed sequentially without weakening the standard-bank guard

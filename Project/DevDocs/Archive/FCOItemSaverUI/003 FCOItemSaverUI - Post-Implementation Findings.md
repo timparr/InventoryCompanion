@@ -15,7 +15,7 @@ This summary does not authorize new fixes, restores or release work.
 
 | No. | Item | What needs answering or confirming | Current status |
 |---|---|---|---|
-| 1 | F16 tracker drift | Observe normal crafting/banking with the correction. | All five F16 and three evidence checks PASS in the 27 November in-game Debug Key report; synthetic correction/retention questions closed. Normal bulk-event delivery remains an observation, not something synthetic checks certify. See the [standalone F16 handoff](<../../../Tasks/Find this file when Tim reports an F16 error.md>). Not an editor acceptance blocker. |
+| 1 | F16 tracker drift | Observe normal crafting/banking when available; investigate any new canary alert. | All five F16 and three evidence checks PASS in the 27 November in-game Debug Key report; synthetic correction/retention questions closed. Normal bulk-event delivery remains unverified. On 28 November Tim reaffirmed that F16 can remain monitored, not an editor or release blocker; no need to wait for writs before starting release work. Canary alerts/protected evidence require logging enabled. See the [standalone F16 handoff](<../../../Tasks/Find this file when Tim reports an F16 error.md>). Separate release approvals and candidate testing still apply. |
 
 ### Completed, not outstanding
 

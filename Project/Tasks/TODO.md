@@ -43,7 +43,7 @@ material, not approved implementation scope.
   actions to withdraw one item, one 200-item stack, or all but one item from
   Craft Bag and Furniture Vault stacks into the backpack, plus Stow 1, N-1,
   or the full stack from eligible backpack stacks into the Craft Bag. See the
-  [combined specification and implementation plan](../DevDocs/Plans/CraftBagAndFurnitureVaultWithdrawalsPlan.md).
+  [archived combined specification and implementation plan](../DevDocs/Archive/Plans/CraftBagAndFurnitureVaultWithdrawalsPlan.md).
 ---
 
 ## Section C: ✨ Quality of Life (QOL) & Tweaks
@@ -206,6 +206,11 @@ They may be refined or discarded during future triage.
   persisted report. Those executable implementation checks are complete;
   normal crafting/banking observations remain in the
   [retained closeout findings](<../DevDocs/Archive/FCOItemSaverUI/003 FCOItemSaverUI - Post-Implementation Findings.md>).
+  On 28 November Tim reaffirmed that F16 remains monitored by the canary, not
+  a release blocker. Resolving it or waiting for crafting writs is not a release
+  prerequisite. Normal-workflow observation remains unverified; with logging
+  enabled, a new unexpected-drift alert triggers the documented investigation.
+  Separate release approvals and candidate testing still apply.
   (b) Post-burst verification scan:
   one full scan shortly after a transfer or crafting burst settles, which gives
   more comparisons and a meaningful clean result. A scan that also replaces the

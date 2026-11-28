@@ -1,7 +1,9 @@
 # F16: Tracker mismatch investigation
 
 Status: Bulk-restack/full-update classification corrected and independently
-reviewed; in-game acceptance pending. Last evidence review: 27 November 2026.
+reviewed; monitored follow-up, not a release blocker. Normal crafting/banking
+observation remains unverified. Last evidence review: 27 November 2026.
+Release disposition confirmed by Tim: 28 November 2026.
 
 ## Find this document from the error
 
@@ -36,6 +38,14 @@ observations and instrumentation approval are in the
   quiet resynchronization diagnostics while retaining unexpected-drift
   protection and alerts. No automatic post-burst scan, transfer change or
   logging-default change is included.
+- On 28 November Tim reaffirmed that F16 can remain monitored by the canary.
+  Resolving it or waiting for crafting writs is not a release prerequisite.
+  Normal crafting/merchant/banker observation is additional verification, not
+  a release gate; it remains unreported, not passed. With diagnostic logging
+  enabled, expected bulk resyncs are quiet and unexpected drift alerts and
+  protects evidence. Investigate a new alert using the procedure below.
+  This disposition does not authorize staging or publication or waive the
+  separate release process.
 - HUD visibility is not evidence of recording: the notification can be
   redirected to "check chat for more". Check persisted events directly.
 
@@ -390,7 +400,8 @@ behavior are included in the regression scope above.
   replace a bulk-invalidated index without its quiet diagnostic. Corrected by
   sharing adoption only for that bulk case; the regression uses the actual
   production snapshot builder. Focused re-review reported no significant issues.
-- In-game acceptance: PENDING. Reload/login to load the correction. Expected
+- Normal-workflow observation: UNVERIFIED, non-blocking by Tim's 28 November
+  decision. Reload/login to load the correction. Expected
   auto-stack resyncs should be quiet and recorded as `trackerResync` when
   logging is enabled. Unexpected F16 alerts retain protected evidence:
   follow archive-before-clear handling, even if an earlier resync was quiet.
