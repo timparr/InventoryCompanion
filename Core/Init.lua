@@ -1,12 +1,10 @@
-local isDevelopment = InventoryCompanion and InventoryCompanion.IsDevelopment == true
 InventoryCompanion = {
-    Name = isDevelopment and "InventoryCompanion_DEV" or "InventoryCompanion",
-    IsDevelopment = isDevelopment,
+    Name = "InventoryCompanion_DEV",
 	DisplayName = "Inventory Companion",
     Author = "@Tim-P",
     Version = "1.8.2",
     SettingsVersion = 15,
-    SettingsName = isDevelopment and "InventoryCompanion_SavedVariables_dev" or "InventoryCompanion_SavedVariables",
+    SettingsName = "InventoryCompanion_SavedVariables_dev",
 }
 local this = InventoryCompanion
 this.state = {
@@ -105,9 +103,6 @@ local function Initialize()
     this.UpdateEventRegistry()
 
     this.state.isLoaded = true
-    if this.IsDevelopment then
-        d("[InventoryCompanion] DEV version loaded.")
-    end
 end
 
 local function OnAddOnLoaded(eventCode, name)
@@ -184,21 +179,19 @@ SLASH_COMMANDS["/iclistbackup"] = function(arguments)
     end
 end
 
-if this.IsDevelopment then
-    SLASH_COMMANDS["/icactest"] = function(arguments)
-        local action = arguments:lower():match("^%s*(.-)%s*$")
-        if action == "inject" then
-            this.AutoCategoryIntegration.InjectTestAssignment()
-        elseif action:match("^inject[1-4]$") then
-            this.AutoCategoryIntegration.InjectTestAssignment(tonumber(action:sub(-1)))
-        elseif action == "remove" then
-            this.AutoCategoryIntegration.RemoveTestAssignment()
-        elseif action == "verify" then
-            this.AutoCategoryIntegration.ShowTestVerification()
-        else
-            d("Usage: /icactest inject1 | inject2 | inject3 | inject4 | remove | verify"
-                .. " (DEV only; inject retains the original single-row test; verify is read-only)")
-        end
+SLASH_COMMANDS["/icactest"] = function(arguments)
+    local action = arguments:lower():match("^%s*(.-)%s*$")
+    if action == "inject" then
+        this.AutoCategoryIntegration.ShowTestMutation("inject")
+    elseif action:match("^inject[1-4]$") then
+        this.AutoCategoryIntegration.ShowTestMutation("inject", tonumber(action:sub(-1)))
+    elseif action == "remove" then
+        this.AutoCategoryIntegration.ShowTestMutation("remove")
+    elseif action == "verify" then
+        this.AutoCategoryIntegration.ShowTestVerification()
+    else
+        d("Usage: /icactest inject1 | inject2 | inject3 | inject4 | remove | verify"
+            .. " (inject/remove require confirmation; verify is read-only)")
     end
 end
 

@@ -47,6 +47,47 @@ end
 
 function GetDiagnosticLogTests()
     return {
+        { name = "Acceptance evidence checks restore logger on success and injected failure", run = function()
+            local log, environment, messages, addon = LoadLog(nil, true)
+            local uninitialized = log.RunAcceptanceTests()
+            assert(#uninitialized >= 3)
+            for _, line in ipairs(uninitialized) do assert(line:find("^PASS Acceptance evidence:"), line) end
+            assert(not pcall(log.GetStore), "Uninitialized logger must remain uninitialized")
+            log.Initialize()
+            log.Start()
+            log.Event("trackerMismatch", "live evidence")
+            local saved, account, chat = log.GetStore(), addon.accountWide, environment.d
+            local global, revision, count = environment.InventoryCompanion_Diagnostics, log.GetEnableRevision(), #messages
+            local function verify()
+                assert(log.GetStore() == saved and environment.InventoryCompanion_Diagnostics == global)
+                assert(addon.accountWide == account and account.diagnosticLoggingEnabled)
+                assert(log.GetEnableRevision() == revision and environment.d == chat and #messages == count)
+                assert(saved.trackerMismatchEvidence.event.message == "live evidence")
+            end
+            local lines = log.RunAcceptanceTests()
+            assert(#lines >= 3)
+            for _, line in ipairs(lines) do assert(line:find("^PASS Acceptance evidence:"), line) end
+            verify()
+            local timestamp = environment.GetTimeStamp
+            environment.GetTimeStamp = function() error("injected evidence failure") end
+            lines = log.RunAcceptanceTests()
+            environment.GetTimeStamp = timestamp
+            local failed = false
+            for _, line in ipairs(lines) do
+                if line:find("^FAIL Acceptance evidence:") and line:find("injected evidence failure", 1, true) then
+                    failed = true
+                end
+            end
+            assert(failed, "Injected logger failure must be reported")
+            verify()
+            log.SetEnabled(false)
+            local disabledRevision, disabledCount = log.GetEnableRevision(), #saved.events
+            lines = log.RunAcceptanceTests()
+            for _, line in ipairs(lines) do assert(line:find("^PASS Acceptance evidence:"), line) end
+            assert(log.GetStore() == saved and addon.accountWide == account
+                and account.diagnosticLoggingEnabled == false and log.GetEnableRevision() == disabledRevision
+                and #saved.events == disabledCount and environment.d == chat and #messages == count)
+        end },
         { name = "Explicit error events persist complete chunked details with logging off", run = function()
             local log, environment, _, addon = LoadLog(nil, false)
             log.Initialize()
@@ -148,14 +189,14 @@ function GetDiagnosticLogTests()
                 local log, environment = LoadLog(original)
                 log.Initialize()
                 local migrated = environment.InventoryCompanion_Diagnostics
-                assert(migrated.schemaVersion == 3 and migrated.events[1].message == "kept")
+                assert(migrated.schemaVersion == 4 and migrated.events[1].message == "kept")
                 assert(migrated.samples.trackerScan[1].elapsedMs == 2)
                 assert(migrated.runs[1].label == "benchmark" and migrated.unrelated.keep)
                 assert(migrated.nextRunId == 2 and #migrated.testReports == 0)
                 assert(original.schemaVersion == version, "Migration must stage without mutating its source")
                 local reload, reloaded = LoadLog(migrated)
                 reload.Initialize()
-                assert(reload.IsAvailable() and reloaded.InventoryCompanion_Diagnostics.schemaVersion == 3)
+                assert(reload.IsAvailable() and reloaded.InventoryCompanion_Diagnostics.schemaVersion == 4)
             end
         end },
         { name = "Malformed diagnostics remain untouched and report recording fails explicitly", run = function()
@@ -166,7 +207,7 @@ function GetDiagnosticLogTests()
                     { sequence = 1, timestamp = 1, lines = { "out of order" } },
                 }, nextTestReportSequence = 3 },
                 { schemaVersion = 3, events = {}, samples = {}, testReports = {}, nextTestReportSequence = 0 },
-                { schemaVersion = 4, untouched = true },
+                { schemaVersion = 5, untouched = true },
             }
             for _, original in ipairs(badStores) do
                 local log, environment, messages = LoadLog(original)
@@ -178,17 +219,24 @@ function GetDiagnosticLogTests()
                 assert(messages[1]:find("unchanged", 1, true))
             end
         end },
-        { name = "Preserved diagnostic format-1 and format-2 readers refuse report-bearing format unchanged", run = function()
-            local current, currentEnvironment = LoadLog(nil)
+        { name = "Preserved diagnostic format-1, format-2 and format-3 readers refuse protected format unchanged", run = function()
+            local current, currentEnvironment = LoadLog(nil, true)
             current.Initialize()
             current.Start()
             current.RecordTestReport({ "complete report" })
+            current.Event("trackerMismatch", "preserved mismatch", { "slot evidence" })
             local saved = currentEnvironment.InventoryCompanion_Diagnostics
-            local older, olderEnvironment, messages = LoadLog(saved, true, HistoricalDiagnosticSchema2Source)
-            older.Initialize()
-            assert(not older.IsAvailable() and olderEnvironment.InventoryCompanion_Diagnostics == saved)
-            assert(saved.schemaVersion == 3 and saved.testReports[1].lines[1] == "complete report")
-            assert(#messages == 1 and messages[1]:find("unchanged", 1, true))
+            local evidence = saved.trackerMismatchEvidence
+            assert(HistoricalDiagnosticSchema3Source:find("local schemaVersion = 3", 1, true),
+                "The pinned historical reader must actually use format 3")
+            for _, source in ipairs({ HistoricalDiagnosticSchema2Source, HistoricalDiagnosticSchema3Source }) do
+                local older, olderEnvironment, messages = LoadLog(saved, true, source)
+                older.Initialize()
+                assert(not older.IsAvailable() and olderEnvironment.InventoryCompanion_Diagnostics == saved)
+                assert(saved.schemaVersion == 4 and saved.testReports[1].lines[1] == "complete report")
+                assert(saved.trackerMismatchEvidence == evidence and evidence.event.details[1] == "slot evidence")
+                assert(#messages == 1 and messages[1]:find("unchanged", 1, true))
+            end
             local first = assert(HistoricalDiagnosticSchema1Source:find(
                 "local function ValidateDiagnosticStore(", 1, true))
             local last = assert(HistoricalDiagnosticSchema1Source:find(
@@ -196,7 +244,156 @@ function GetDiagnosticLogTests()
             local oldest = assert(loadstring(HistoricalDiagnosticSchema1Source:sub(first, last - 1)
                 .. "\nreturn ValidateDiagnosticStore"))()
             AssertFails(function() oldest(saved) end, "Unsupported diagnostic schema")
-            assert(saved.schemaVersion == 3 and saved.testReports[1].lines[1] == "complete report")
+            assert(saved.schemaVersion == 4 and saved.testReports[1].lines[1] == "complete report")
+            assert(saved.trackerMismatchEvidence == evidence and evidence.event.message == "preserved mismatch")
+        end },
+        { name = "Diagnostic format-3 migration preserves reports, history and unrelated data atomically", run = function()
+            local older, environment = LoadLog(nil, true, HistoricalDiagnosticSchema3Source)
+            older.Initialize()
+            older.Start()
+            older.RecordTestReport({ "old report" })
+            older.Sample("trackerScan", { elapsedMs = 7 })
+            older.Event("trackerMismatch", "historical mismatch")
+            local original = environment.InventoryCompanion_Diagnostics
+            original.unrelated = { keep = true }
+            local current, migratedEnvironment = LoadLog(original, true)
+            current.Initialize()
+            local migrated = migratedEnvironment.InventoryCompanion_Diagnostics
+            assert(current.IsAvailable() and migrated.schemaVersion == 4 and original.schemaVersion == 3)
+            assert(migrated.testReports[1].lines[1] == "old report" and migrated.nextTestReportSequence == 2)
+            assert(migrated.events[2].message == "historical mismatch"
+                and migrated.samples.trackerScan[1].elapsedMs == 7 and migrated.unrelated.keep)
+            assert(migrated.trackerMismatchEvidence == nil and original.trackerMismatchEvidence == nil,
+                "Migration must arm capture for the next incident rather than pin historical events")
+            current.Start()
+            current.Event("trackerMismatch", "next incident")
+            assert(migrated.trackerMismatchEvidence.event.message == "next incident"
+                and original.trackerMismatchEvidence == nil)
+        end },
+        { name = "Protected tracker evidence survives rollover independently while logging continues", run = function()
+            local log, environment, _, addon = LoadLog(nil, true)
+            log.Initialize()
+            log.Start()
+            for index = 1, 60 do
+                log.Sample("trackerScan", { value = index, context = { phase = "scan" } })
+                log.Sample("trackerRefresh", { value = index, context = { phase = "refresh" } })
+            end
+            local details = { "first evidence" }
+            assert(log.Event("trackerMismatch", "first incident", details))
+            local saved = environment.InventoryCompanion_Diagnostics
+            local evidence = saved.trackerMismatchEvidence
+            assert(evidence.event.details[1] == "first evidence" and evidence.session.kind == "session")
+            for _, stream in ipairs({ "trackerScan", "trackerRefresh" }) do
+                assert(#evidence.samples[stream] == 50 and evidence.samples[stream][1].value == 11
+                    and evidence.samples[stream][50].value == 60)
+                saved.samples[stream][60].context.phase = "changed"
+                assert(evidence.samples[stream][50].context.phase ~= "changed")
+            end
+            details[1] = "changed input"
+            saved.events[1].message = "changed session"
+            saved.events[2].details[1] = "changed rolling event"
+            assert(evidence.event.details[1] == "first evidence" and evidence.session.message ~= "changed session")
+            for index = 1, 2010 do
+                assert(log.Event("tick", tostring(index)))
+                log.Sample("trackerScan", { value = index })
+                log.Sample("trackerRefresh", { value = index })
+            end
+            assert(log.Event("trackerMismatch", "second incident"))
+            assert(saved.trackerMismatchEvidence == evidence and evidence.event.message == "first incident")
+            assert(#saved.events == 1000 and saved.events[#saved.events].message == "second incident"
+                and #saved.samples.trackerScan == 2000 and #saved.samples.trackerRefresh == 2000)
+            assert(log.IsEnabled() and addon.accountWide.diagnosticLoggingEnabled,
+                "Protecting an incident must not stop background logging")
+            local reload, reloaded = LoadLog(saved, true)
+            reload.Initialize()
+            reload.Start()
+            reload.Event("trackerMismatch", "after reload")
+            local restored = reloaded.InventoryCompanion_Diagnostics.trackerMismatchEvidence
+            assert(restored.event.message == "first incident" and restored.event.details[1] == "first evidence"
+                and restored.samples.trackerScan[1].value == 11)
+        end },
+        { name = "Quiet tracker resync stays rolling without arming or replacing protected evidence", run = function()
+            local log, environment = LoadLog(nil, true)
+            log.Initialize()
+            log.Start()
+            assert(log.Event("trackerResync", "expected bulk change", { "count differences=1" }))
+            local saved = environment.InventoryCompanion_Diagnostics
+            assert(saved.trackerMismatchEvidence == nil and saved.events[2].kind == "trackerResync")
+            log.Event("trackerMismatch", "unexpected drift", { "genuine evidence" })
+            local evidence = saved.trackerMismatchEvidence
+            assert(log.Event("trackerResync", "later bulk change", { "count differences=2" }))
+            assert(saved.trackerMismatchEvidence == evidence
+                and evidence.event.message == "unexpected drift"
+                and saved.events[4].kind == "trackerResync" and log.IsEnabled())
+        end },
+        { name = "Protected tracker evidence follows committed early events and disabled logging", run = function()
+            for _, enabled in ipairs({ false, true }) do
+                local log, environment = LoadLog(nil, enabled)
+                log.Initialize()
+                log.Event("trackerMismatch", "first pending")
+                log.Event("trackerMismatch", "second pending")
+                assert(environment.InventoryCompanion_Diagnostics.trackerMismatchEvidence == nil)
+                log.Start()
+                local saved = environment.InventoryCompanion_Diagnostics
+                if enabled then
+                    local evidence = saved.trackerMismatchEvidence
+                    assert(evidence.event.message == "first pending" and evidence.session.kind == "session")
+                    assert(#evidence.samples.trackerScan == 0 and #evidence.samples.trackerRefresh == 0)
+                else
+                    assert(not log.Event("trackerMismatch", "still disabled")
+                        and saved.trackerMismatchEvidence == nil and #saved.events == 0)
+                    log.SetEnabled(true)
+                    log.Event("trackerMismatch", "enabled later")
+                    assert(saved.trackerMismatchEvidence.event.message == "enabled later"
+                        and saved.trackerMismatchEvidence.session == nil)
+                end
+            end
+        end },
+        { name = "Clear removes protected tracker evidence and rearms capture without changing settings", run = function()
+            local log, environment, _, addon = LoadLog(nil, true)
+            log.Initialize()
+            log.Start()
+            log.RecordTestReport({ "report" })
+            log.Event("trackerMismatch", "old incident")
+            local saved = environment.InventoryCompanion_Diagnostics
+            saved.unrelated = { keep = true }
+            log.Clear()
+            assert(saved.trackerMismatchEvidence == nil and #saved.events == 0
+                and next(saved.samples) == nil and #saved.testReports == 0)
+            assert(saved.schemaVersion == 4 and saved.nextTestReportSequence == 2
+                and saved.unrelated.keep and addon.accountWide.diagnosticLoggingEnabled)
+            local reload, reloaded = LoadLog(saved, true)
+            reload.Initialize()
+            reload.Start()
+            reload.Event("trackerMismatch", "new incident")
+            assert(reloaded.InventoryCompanion_Diagnostics.trackerMismatchEvidence.event.message == "new incident")
+        end },
+        { name = "Malformed protected tracker evidence is reported without modifying saved data", run = function()
+            local function Valid()
+                local event = Event()
+                event.kind = "trackerMismatch"
+                return { event = event, samples = { trackerScan = {}, trackerRefresh = {} } }
+            end
+            local wrongKind, wrongSession, sparse, oversized = Valid(), Valid(), Valid(), Valid()
+            wrongKind.event.kind = "other"
+            wrongSession.session = Event()
+            sparse.samples.trackerScan[2] = Sample()
+            for index = 1, 51 do oversized.samples.trackerRefresh[index] = Sample() end
+            for _, evidence in ipairs({ false, {}, wrongKind, wrongSession, sparse, oversized }) do
+                local original = { schemaVersion = 4, events = {}, samples = {},
+                    testReports = {}, nextTestReportSequence = 1, trackerMismatchEvidence = evidence }
+                local log, environment, messages = LoadLog(original, true)
+                log.Initialize()
+                assert(not log.IsAvailable() and environment.InventoryCompanion_Diagnostics == original
+                    and original.trackerMismatchEvidence == evidence and #original.events == 0)
+                assert(#messages == 1 and messages[1]:find("unchanged", 1, true))
+            end
+            local old = { schemaVersion = 3, events = {}, samples = {}, testReports = {},
+                nextTestReportSequence = 1, trackerMismatchEvidence = Valid() }
+            local log, environment = LoadLog(old)
+            log.Initialize()
+            assert(not log.IsAvailable() and environment.InventoryCompanion_Diagnostics == old
+                and old.schemaVersion == 3)
         end },
         { name = "Early diagnostic failures follow the session marker only when enabled", run = function()
             for _, enabled in ipairs({ false, true }) do

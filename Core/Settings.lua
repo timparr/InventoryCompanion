@@ -85,7 +85,7 @@ local fcoActions = {
     Enable = { "Enable", "Enable marker-linked matching without creating groups. Requires FCO ItemSaver to be ready." },
     Suspend = { "Suspend", "Suspend matching while preserving configuration. Does not require FCO ItemSaver to be available." },
     Resume = { "Resume", "Resume matching. Requires FCO ItemSaver to be ready." },
-    TurnOff = { "Turn Off", "Delete all FCO-dependent groups and owned references from all profiles and backups." },
+    TurnOff = { "Turn Off", "Delete FCO-dependent custom groups and reset affected built-in groups in all profiles and backups." },
 }
 
 local function RefreshFCOActions(control)
@@ -185,7 +185,7 @@ local function RegisterFCOTestGroupDialogs()
     ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_CONFIRM_FCO_TURN_OFF", {
         gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
         title = { text = "Turn Off FCO Integration" },
-        mainText = { text = "This turns off FCO ItemSaver integration. Any groups containing FCO marker matches will be deleted from all profiles. If you re-enable FCO ItemSaver integration in the future, you will have to rebuild these groups and reorder them in AutoCategory.\n\nYou could suspend the integration instead, which marks all the groups inactive without deleting them. Do you want to proceed?" },
+        mainText = { text = "This turns off FCO ItemSaver integration. Custom groups containing FCO marker matches will be deleted from all profiles and backups. Affected built-in groups will be restored to their defaults, including display and participation settings; their AutoCategory positions will be kept. Re-enabling requires rebuilding deleted groups.\n\nYou could suspend the integration instead, which marks the groups inactive without deleting them. Do you want to proceed?" },
         buttons = {
             { text = "Yes, delete my groups", callback = function()
                 this.FCOItemSaver.TurnOff()
@@ -216,7 +216,7 @@ local function RegisterFCOTestGroupDialogs()
     ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_CONFIRM_CLEAR_DIAGNOSTICS", {
         gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
         title = { text = "Clear Diagnostic Log" },
-        mainText = { text = "Clear all saved diagnostic events, samples, test reports, and session history? This cannot be undone." },
+        mainText = { text = "Clear all saved diagnostic events, samples, test reports, session history, and protected tracker evidence? Archive any evidence you need first. This cannot be undone." },
         buttons = {
             { text = "Clear", callback = function()
                 this.DiagnosticLog.Clear()
@@ -556,7 +556,7 @@ function this.CreateSettingsPanel()
         }
         if integration == "FCO ItemSaver" then
             controls = {
-                { type = "description", text = "FCO ItemSaver integration controls. Marker-group creation and editing are planned future development." },
+                { type = "description", text = "FCO ItemSaver integration controls. Add and edit marker rules in Manage Groups." },
                 { type = "custom", reference = "InventoryCompanion_FCOActions",
                     minHeight = 68, maxHeight = 68,
                     createFunc = CreateFCOActions, refreshFunc = RefreshFCOActions },

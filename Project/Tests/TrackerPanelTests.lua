@@ -374,9 +374,86 @@ local function RenderedGroupCount(name)
     end
 end
 
+local function WithTrackerInventoryTrace(run)
+    local oldLog, oldGetItemId, oldStackSize = this.DiagnosticLog, GetItemId, GetSlotStackSize
+    local oldUserError = this.Utils.UserError
+    local enabled, revision, mismatches = true, 1, {}
+    local events, alerts = {}, {}
+    this.DiagnosticLog = {
+        IsEnabled = function() return enabled end,
+        GetEnableRevision = function() return revision end,
+        Sample = function() end,
+        Event = function(kind, message, details)
+            if not enabled then return false end
+            events[#events + 1] = { kind = kind, message = message, details = details }
+            if kind == "trackerMismatch" then mismatches[#mismatches + 1] = details end
+            return true
+        end,
+    }
+    this.Utils.UserError = function(chat, hud) alerts[#alerts + 1] = { chat = chat, hud = hud } end
+    GetItemId = function(bagId, slot)
+        assert(enabled, "Disabled diagnostics must not make extra raw slot reads")
+        local item = this.Scanning.ReadSlot(bagId, slot)
+        return item and item.itemId or 0
+    end
+    GetSlotStackSize = function(bagId, slot)
+        assert(enabled, "Disabled diagnostics must not make extra raw stack reads")
+        local item = this.Scanning.ReadSlot(bagId, slot)
+        return item and item.count or 0
+    end
+    local ok, err = pcall(run, mismatches, function(value)
+        enabled, revision = value, revision + 1
+    end, events, alerts)
+    this.DiagnosticLog, GetItemId, GetSlotStackSize = oldLog, oldGetItemId, oldStackSize
+    this.Utils.UserError = oldUserError
+    assert(ok, err)
+end
+
 function this.GetTrackerPanelTests()
     local tests = {}
     local function Add(name, run) tests[#tests + 1] = { name = name, run = run } end
+
+    Add("Acceptance F16 checks restore pending live tracker work on success and injected failure", function()
+        WithTrackerRefreshClock(function(advance, pending)
+            Setup({ 1 }, 20, true)
+            this.RefreshItemTrackerPanel()
+            this.RefreshItemTrackerPanel("inventory")
+            local key, timer = next(pending)
+            assert(key and timer, "Expected a pending live tracker timer")
+            local clock, later, remove, log, account = GetGameTimeMilliseconds, zo_callLater,
+                zo_removeCallLater, this.DiagnosticLog, this.accountWide
+            local contents, scanner = this.Scanning.GetBagContents, this.GetMasterItemListForPreparedMatchingDiagnostics
+            local function verify()
+                assert(pending[key] == timer and GetGameTimeMilliseconds == clock
+                    and zo_callLater == later and zo_removeCallLater == remove)
+                assert(this.DiagnosticLog == log and this.accountWide == account
+                    and this.Scanning.GetBagContents == contents)
+            end
+            local lines = this.RunTrackerAcceptanceTests()
+            assert(#lines >= 4)
+            for _, line in ipairs(lines) do assert(line:find("^PASS Acceptance F16:"), line) end
+            verify()
+            local scans = 0
+            this.GetMasterItemListForPreparedMatchingDiagnostics = function(...)
+                scans = scans + 1
+                if scans == 2 then error("injected tracker failure") end
+                return scanner(...)
+            end
+            lines = this.RunTrackerAcceptanceTests()
+            this.GetMasterItemListForPreparedMatchingDiagnostics = scanner
+            local failed = false
+            for _, line in ipairs(lines) do
+                if line:find("^FAIL Acceptance F16:") and line:find("injected tracker failure", 1, true) then
+                    failed = true
+                end
+            end
+            assert(failed, "Injected tracker failure must be reported")
+            verify()
+            advance(1000)
+            assert(pending[key] == nil and RenderedGroupCount("group1") ~= nil,
+                "Original tracker timer must still execute")
+        end)
+    end)
 
     Add("Tracker opens preferred categories at the exact row budget without saving layout decisions", function()
         Setup({ 2, 2 }, 6, true)
@@ -1201,12 +1278,14 @@ function this.GetTrackerPanelTests()
                 "HasCapacityNotifications", "HasCurrencyResourcesToTrack", "HasCurrencyNotifications",
                 "HasVisibleCurrencyProgressBars", "HasVisibleCappedCurrencyResources",
                 "HasVisibleCappedProgressBars", "IsProgressBarVisible", "IsCapacityResourceVisible",
-                "HandleTrackedItemInventoryUpdate", "GetMasterItemList", "UpdateEventRegistry" }
+                "HandleTrackedItemInventoryUpdate", "GetMasterItemList", "UpdateEventRegistry",
+                "NoteTrackerInventoryEvent" }
             local globals, methods = {}, {}
             for _, name in ipairs(globalNames) do globals[name] = _G[name] end
             for _, name in ipairs(methodNames) do methods[name] = this[name] end
             local oldReadSlot, oldGetBagContents = this.Scanning.ReadSlot, this.Scanning.GetBagContents
             local oldWarning, warnings = this.Utils.UserWarning, {}
+            local oldLogging = this.DiagnosticLog.IsEnabled
             local ok, err = pcall(function()
                 local itemId = fixture.index.group1[1]
                 local backpack = fixture.slotRecords[BAG_BACKPACK][0]
@@ -1228,6 +1307,7 @@ function this.GetTrackerPanelTests()
                 function GetItemLinkIcon() return "icon" end
                 function GetBagSize(bagId) return fixture.slotCount[bagId] end
                 function IsBankOpen() return true end
+                this.DiagnosticLog.IsEnabled = function() return true end
                 this.Scanning.ReadSlot, this.Scanning.GetBagContents = productionReadSlot, productionGetBagContents
                 this.GetMasterItemList = productionGetMasterItemList
                 FCOIS_CON_ICON_DECONSTRUCTION, FCOIS_CON_ICON_SELL, FCOIS_CON_ICON_SELL_AT_GUILDSTORE = 1, 2, 3
@@ -1276,6 +1356,13 @@ function this.GetTrackerPanelTests()
                     AddFilterForEvent = function() end,
                 }
                 for _, name in ipairs(methodNames) do this[name] = function() return false end end
+                local received = {}
+                this.NoteTrackerInventoryEvent = function(phase, bagId, slot, detail)
+                    if phase == "slot-event" then
+                        received[#received + 1] = { bagId = bagId, slot = slot, detail = detail }
+                    end
+                    methods.NoteTrackerInventoryEvent(phase, bagId, slot, detail)
+                end
                 this.HandleTrackedItemInventoryUpdate = productionHandleTrackedItemInventoryUpdate
                 this.GetMasterItemList = productionGetMasterItemList
                 this.Utils.UserWarning = function(chat, hud) warnings[#warnings + 1] = { chat, hud } end
@@ -1301,6 +1388,10 @@ function this.GetTrackerPanelTests()
                     Equal(#warnings, 1)
                     assert(warnings[1][1] and not warnings[1][2], "Chat-only notification must remain chat-only")
                 end
+                Equal(#received, 2, "Both source and destination inventory events must be traced")
+                assert(received[1].detail:find("delta=-", 1, true)
+                    and received[2].detail:find("newItem=true", 1, true),
+                    "Trace must retain the original inventory event arguments")
                 Equal(serial, 1, "The operation's slot events must share one queued update")
                 local callback = assert(pending[1])
                 pending[1] = nil
@@ -1319,6 +1410,7 @@ function this.GetTrackerPanelTests()
             for _, name in ipairs(methodNames) do this[name] = methods[name] end
             this.Scanning.ReadSlot, this.Scanning.GetBagContents = oldReadSlot, oldGetBagContents
             this.Utils.UserWarning = oldWarning
+            this.DiagnosticLog.IsEnabled = oldLogging
             assert(ok, err)
         end)
     end
@@ -1727,6 +1819,7 @@ function this.GetTrackerPanelTests()
         this.RefreshResourceProgressBars = function() demand.progressRefreshes = (demand.progressRefreshes or 0) + 1 end
         this.RefreshProgressBarResourceDiscovery = function() end
         this.HandleTrackedItemInventoryUpdate = function() end
+        local previousFullUpdate = this.NoteTrackerFullInventoryUpdate
         this.NoteTrackerFullInventoryUpdate = function() end
         assert(loadstring(TrackerEventSource))()
         this.UpdateEventRegistry()
@@ -1840,6 +1933,7 @@ function this.GetTrackerPanelTests()
             return count
         end)
         Equal(CountListeners(), 1, "The in-game diagnostic must restore the original event ownership")
+        this.NoteTrackerFullInventoryUpdate = previousFullUpdate
         EVENT_MANAGER = previousManager
         zo_callLater, zo_removeCallLater = previousCallLater, previousRemoveCallLater
     end)
@@ -2060,6 +2154,219 @@ function this.GetTrackerPanelTests()
         assert(text:find("scan: replayed slots=1", 1, true), text)
         assert(text:find("bag 2 slot 0 previous=", 1, true) and text:find("replayed=false", 1, true), text)
         assert(text:find("bag 1 slot 0", 1, true) == nil, "A replayed slot that matches must not be listed: " .. text)
+    end)
+
+    Add("Tracker mismatch includes bounded event queue and index-write history", function()
+        WithTrackerRefreshClock(function(Advance)
+            WithTrackerInventoryTrace(function(mismatches)
+                Setup({ 1 }, 20, true)
+                this.RefreshItemTrackerPanel()
+                for index = 1, 1200 do
+                    this.NoteTrackerInventoryEvent("slot-event", BAG_BANK, 0,
+                        index == 1 and "expired-history" or "reason=7 delta=-1 newItem=false")
+                end
+                local itemId = fixture.index.group1[1]
+                fixture.items[itemId].bankCount = 2
+                this.QueueTrackerSlotUpdate(BAG_BANK, 0)
+                Advance(0)
+                fixture.items[itemId].bankCount = 3
+                this.RefreshItemTrackerPanel("inventory")
+                Advance(1000)
+                Equal(#mismatches, 1)
+                assert(#mismatches[1] <= 100, "Trace must fit the diagnostic detail limit")
+                local text = table.concat(mismatches[1], "\n")
+                for _, expected in ipairs({ "retained=1024/1024", "reason=7 delta=-1 newItem=false",
+                    "queue-slot bag=2 slot=0", "apply-pending bag=2 slot=0",
+                    "raw=" .. itemId .. " x2", "before=" .. itemId .. " x1 after=" .. itemId .. " x2",
+                    "scan-start", "scan-complete", "generation=", "targetIndex=" }) do
+                    assert(text:find(expected, 1, true), "Missing diagnostic evidence: " .. expected)
+                end
+                assert(not text:find("expired-history", 1, true), "Ring must evict old history")
+            end)
+        end)
+    end)
+
+    Add("Tracker inventory trace gates raw reads and resets after logging changes", function()
+        WithTrackerRefreshClock(function(Advance)
+            WithTrackerInventoryTrace(function(mismatches, SetLogging)
+                Setup({ 1 }, 20, true)
+                this.RefreshItemTrackerPanel()
+                this.NoteTrackerInventoryEvent("old-session", BAG_BANK, 0)
+                SetLogging(false)
+                this.NoteTrackerInventoryEvent("disabled-session", BAG_BANK, 0)
+                this.QueueTrackerSlotUpdate(BAG_BANK, 0)
+                Advance(0)
+                SetLogging(true)
+                this.NoteTrackerInventoryEvent("new-session", BAG_BANK, 0)
+                fixture.items[fixture.index.group1[1]].bankCount = 3
+                this.RefreshItemTrackerPanel("inventory")
+                Advance(1000)
+                Equal(#mismatches, 1)
+                local text = table.concat(mismatches[1], "\n")
+                assert(text:find("new-session", 1, true))
+                assert(not text:find("old-session", 1, true) and not text:find("disabled-session", 1, true))
+            end)
+        end)
+    end)
+
+    Add("Tracker bulk resync logs differences quietly and rearms unexpected drift alerts", function()
+        WithTrackerRefreshClock(function(Advance)
+            WithTrackerInventoryTrace(function(mismatches, _, events, alerts)
+                Setup({ 1 }, 20, true)
+                this.RefreshItemTrackerPanel()
+                local itemId = fixture.index.group1[1]
+                fixture.items[itemId].bagCount = 2
+                this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
+                Advance(0)
+                fixture.items[itemId].bagCount = 1
+                this.NoteTrackerFullInventoryUpdate()
+                Advance(1000)
+                Equal(#mismatches, 0)
+                Equal(#alerts, 0)
+                Equal(#events, 1)
+                Equal(events[1].kind, "trackerResync")
+                local text = table.concat(events[1].details, "\n")
+                assert(text:find("EVENT_INVENTORY_FULL_UPDATE", 1, true), text)
+                assert(text:find("count differences=1", 1, true), text)
+                assert(text:find("item " .. itemId, 1, true), text)
+                assert(#events[1].details <= 100)
+                Equal(RenderedGroupCount("group1"), 1)
+                Equal(counters.scans, 1 + #this.GetTrackerBagIdList(), "Bulk classification must not add bag scans")
+                fixture.items[itemId].bagCount = 3
+                this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
+                Advance(1000)
+                fixture.items[itemId].bagCount = 4
+                this.RefreshItemTrackerPanel("inventory")
+                Advance(2000)
+                Equal(#mismatches, 1)
+                Equal(#alerts, 1)
+                Equal(events[2].kind, "trackerMismatch")
+                Equal(RenderedGroupCount("group1"), 4)
+            end)
+        end)
+    end)
+
+    Add("Tracker bulk resync logs a clean baseline and respects disabled logging", function()
+        WithTrackerRefreshClock(function(Advance)
+            WithTrackerInventoryTrace(function(mismatches, SetLogging, events, alerts)
+                Setup({ 1 }, 20, true)
+                this.RefreshItemTrackerPanel()
+                this.NoteTrackerFullInventoryUpdate()
+                Advance(1000)
+                Equal(#events, 1)
+                Equal(events[1].kind, "trackerResync")
+                assert(table.concat(events[1].details, "\n"):find("count differences=0", 1, true))
+                Equal(#mismatches, 0)
+                Equal(#alerts, 0)
+                SetLogging(false)
+                this.NoteTrackerFullInventoryUpdate()
+                Advance(2000)
+                Equal(#events, 1)
+                Equal(#alerts, 0)
+                Equal(counters.scans, 1 + 2 * #this.GetTrackerBagIdList())
+            end)
+        end)
+    end)
+
+    Add("Tracker cancelled bulk resync retains invalidation until a clean scan completes", function()
+        WithTrackerRefreshClock(function(Advance)
+            WithTrackerInventoryTrace(function(mismatches, _, events, alerts)
+                Setup({ 1 }, 20, true)
+                this.RefreshItemTrackerPanel()
+                local itemId = fixture.index.group1[1]
+                fixture.items[itemId].bagCount = 2
+                this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
+                Advance(0)
+                fixture.items[itemId].bagCount = 1
+                this.NoteTrackerFullInventoryUpdate()
+                this.CancelSlicedTrackerRefresh()
+                this.RefreshItemTrackerPanel("inventory")
+                Advance(1000)
+                Equal(#mismatches, 0)
+                Equal(#alerts, 0)
+                Equal(#events, 1)
+                Equal(events[1].kind, "trackerResync")
+                Equal(RenderedGroupCount("group1"), 1)
+            end)
+        end)
+    end)
+
+    Add("Tracker synchronous refresh records a pending bulk resync before replacing its baseline", function()
+        WithTrackerRefreshClock(function(Advance)
+            WithTrackerInventoryTrace(function(mismatches, _, events, alerts)
+                Setup({ 1 }, 20, true)
+                this.GetMasterItemList = productionGetMasterItemList
+                this.RefreshItemTrackerPanel()
+                local itemId = fixture.index.group1[1]
+                fixture.items[itemId].bagCount = 2
+                this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
+                Advance(0)
+                fixture.items[itemId].bagCount = 1
+                this.NoteTrackerFullInventoryUpdate()
+                this.RefreshItemTrackerPanel("settings")
+                Advance(1000)
+                Equal(#mismatches, 0)
+                Equal(#alerts, 0)
+                Equal(#events, 1)
+                Equal(events[1].kind, "trackerResync")
+                assert(table.concat(events[1].details, "\n"):find("count differences=1", 1, true))
+                Equal(RenderedGroupCount("group1"), 1)
+                Equal(counters.scans, 2 * #this.GetTrackerBagIdList(),
+                    "Synchronous refresh must cancel rather than duplicate the queued scan")
+                fixture.items[itemId].bagCount = 3
+                this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
+                Advance(1000)
+                fixture.items[itemId].bagCount = 4
+                this.RefreshItemTrackerPanel("inventory")
+                Advance(2000)
+                Equal(#mismatches, 1)
+                Equal(#alerts, 1)
+            end)
+        end)
+    end)
+
+    Add("Tracker full update during a yielded scan keeps its rerun quiet then restores the canary", function()
+        WithTrackerRefreshClock(function(Advance)
+            WithTrackerInventoryTrace(function(mismatches, _, events, alerts)
+                Setup({ 1 }, 20, true)
+                this.RefreshItemTrackerPanel()
+                local itemId = fixture.index.group1[1]
+                fixture.items[itemId].bagCount = 2
+                this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
+                Advance(0)
+                local contents, yielded = this.Scanning.GetBagContents, false
+                this.Scanning.GetBagContents = function(bags, selectFunc, checkpoint)
+                    if checkpoint and not yielded then
+                        yielded = true
+                        coroutine.yield()
+                    end
+                    return contents(bags, selectFunc, checkpoint)
+                end
+                this.RefreshItemTrackerPanel("inventory")
+                Advance(0)
+                assert(yielded)
+                fixture.items[itemId].bagCount = 1
+                this.NoteTrackerFullInventoryUpdate()
+                Advance(1000)
+                Equal(#mismatches, 0)
+                Equal(#alerts, 0)
+                Equal(#events, 2)
+                Equal(events[1].kind, "trackerResync")
+                Equal(events[2].kind, "trackerResync")
+                Equal(RenderedGroupCount("group1"), 1)
+                Equal(counters.scans, 1 + 2 * #this.GetTrackerBagIdList(),
+                    "Only the existing interrupted scan and rerun should scan bags")
+                fixture.items[itemId].bagCount = 3
+                this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
+                Advance(1000)
+                fixture.items[itemId].bagCount = 4
+                this.RefreshItemTrackerPanel("inventory")
+                Advance(2000)
+                Equal(#mismatches, 1)
+                Equal(#alerts, 1)
+                Equal(events[3].kind, "trackerMismatch")
+            end)
+        end)
     end)
 
     Add("Cancelling a yielded tracker scan removes its delayed continuation and suppresses stale rendering", function()
@@ -2453,9 +2760,9 @@ function this.GetTrackerPanelTests()
             previousConstants[1], previousConstants[2], previousConstants[3]
     end)
 
-    Add("DEV FCO priority watcher gates on logging, deduplicates, and resets after a logging toggle", function()
+    Add("FCO priority watcher gates on logging, deduplicates, and resets after a logging toggle", function()
         Setup({ 1 }, 20, true)
-        local previousDevelopment, previousLog = this.IsDevelopment, this.DiagnosticLog
+        local previousLog = this.DiagnosticLog
         local integration = this.AutoCategoryIntegration
         local previousStatus, previousResolve = integration.GetStatus, integration.ResolveAutoCategoryOrder
         local previousCallLater, previousRemoveCallLater = zo_callLater, zo_removeCallLater
@@ -2468,7 +2775,6 @@ function this.GetTrackerPanelTests()
         local enabled, revision = false, 1
         local pending, serial, clock = {}, 0, 0
 
-        this.IsDevelopment = true
         this.accountWide.fcoIntegrationState = "enabled"
         this.FCOItemSaver.RegisterBuiltInGroups(true)
         for _, group in ipairs(groups) do
@@ -2561,15 +2867,15 @@ function this.GetTrackerPanelTests()
         RefreshAndDrain()
         Equal(LastEventKind(), "acPriorityRecovered")
 
+        local callsBeforeDisable = revisionCalls
         enabled, revision = false, revision + 1
         RefreshAndDrain()
+        Equal(revisionCalls, callsBeforeDisable, "Disabled diagnostics must not query the logging revision")
         enabled = true
         RefreshAndDrain()
         Equal(LastEventKind(), "acPriorityBaseline",
             "A logging revision change must establish a new baseline even without an intervening enabled scan")
-        Equal(revisionCalls, 5)
-
-        this.IsDevelopment, this.DiagnosticLog = previousDevelopment, previousLog
+        this.DiagnosticLog = previousLog
         integration.GetStatus, integration.ResolveAutoCategoryOrder = previousStatus, previousResolve
         zo_callLater, zo_removeCallLater, GetGameTimeMilliseconds =
             previousCallLater, previousRemoveCallLater, previousClock

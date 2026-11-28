@@ -1,4 +1,4 @@
-local function LoadAddon(saved, releaseReader, development)
+local function LoadAddon(saved, releaseReader, development, packagedRelease)
     function GetDisplayName() return "account" end
     local calls = { constructors = 0, modules = 0, strings = 0, warnings = {} }
     EVENT_ADD_ON_LOADED = 1
@@ -9,14 +9,19 @@ local function LoadAddon(saved, releaseReader, development)
     SLASH_COMMANDS = {}
     ZO_CreateStringId = function() calls.strings = calls.strings + 1 end
     d = function(message) calls.warnings[#calls.warnings + 1] = message end
-    InventoryCompanion = { IsDevelopment = development == true }
-    assert(loadstring(releaseReader == 14 and Schema14DevInitSource
+    -- Only historical readers still consume the old mode flag.
+    InventoryCompanion = releaseReader and { IsDevelopment = development == true } or nil
+    assert(loadstring(packagedRelease and PackagedReleaseInitSource
+        or releaseReader == 15 and Schema15DevInitSource
+        or releaseReader == 14 and Schema14DevInitSource
         or releaseReader == 11 and Schema11ReleaseInitSource
         or releaseReader and Schema10ReleaseInitSource or SavedVariablesInitSource))()
-    assert(loadstring(releaseReader == 14 and Schema14DevConstantsSource
+    assert(loadstring(releaseReader == 15 and Schema15DevConstantsSource
+        or releaseReader == 14 and Schema14DevConstantsSource
         or releaseReader == 11 and Schema11ReleaseConstantsSource
         or releaseReader and Schema10ReleaseConstantsSource or SavedVariablesConstantsSource))()
     local addon = InventoryCompanion
+    local loggingDefault = addon.defaultsAccount.diagnosticLoggingEnabled
     _G[addon.SettingsName] = saved
     addon.FCOItemSaver = {
         GetGroups = function() return {} end,
@@ -33,10 +38,12 @@ local function LoadAddon(saved, releaseReader, development)
         IsEnabled = function() return false end,
         GetEnableRevision = function() return 0 end,
     }
-    assert(loadstring(releaseReader == 14 and Schema14DevDatabaseSource
+    assert(loadstring(releaseReader == 15 and Schema15DevDatabaseSource
+        or releaseReader == 14 and Schema14DevDatabaseSource
         or releaseReader == 11 and Schema11ReleaseDatabaseSource
         or releaseReader and Schema10ReleaseDatabaseSource or SavedVariablesDatabaseSource))()
-    assert(loadstring(releaseReader == 14 and Schema14DevIntegrationSource
+    assert(loadstring(releaseReader == 15 and Schema15DevIntegrationSource
+        or releaseReader == 14 and Schema14DevIntegrationSource
         or releaseReader == 11 and Schema11ReleaseIntegrationSource
         or releaseReader and Schema10ReleaseIntegrationSource or SavedVariablesIntegrationSource))()
     addon.preLoadedRulesets = {
@@ -46,7 +53,7 @@ local function LoadAddon(saved, releaseReader, development)
         },
     }
     addon.defaultsAccount = { trackedRules = {}, debug = {}, bankItemDelay = 100, guildBankPartialWithdrawEnabled = true,
-        diagnosticLoggingEnabled = addon.IsDevelopment == true, fcoIntegrationState = "off",
+        diagnosticLoggingEnabled = loggingDefault == true, fcoIntegrationState = "off",
         PanelSettings = {
             Tracker = {
                 showTrackedItemsPanel = true, showEmptyTrackedItems = true, wrapTrackedItemNames = false,
@@ -164,6 +171,32 @@ end
 
 function GetSavedVariablesTests()
     return {
+        {
+            name = "Actual prior schema 15 reader preserves edited built-in and custom marker conditions",
+            run = function()
+                local function Rules()
+                    return {
+                        builtin = { markerConditions = { include = { 2 }, exclude = { 1 } },
+                            display = { notify = true } },
+                        custom = { displayName = "Custom", patterns = { "*map*" },
+                            markerConditions = { include = { 1, 3 }, exclude = { 3 } } },
+                    }
+                end
+                local account = { version = 15, fcoIntegrationState = "enabled", trackedRules = Rules(),
+                    trackedItems = {}, unrelated = { keep = true } }
+                local character = { version = 15, itemListInitialized = true, useCharacterItemList = true,
+                    trackedRules = Rules(), trackedItems = {} }
+                local saved = { Default = { account = { ["$AccountWide"] = account, character = character } } }
+                local addon = LoadAddon(saved, 15, true)
+                assert(addon.SettingsVersion == 15)
+                local beforeAccount = addon.CopySavedValue(account.trackedRules)
+                local beforeCharacter = addon.CopySavedValue(character.trackedRules)
+                addon.PrepareSavedVariables()
+                assert(addon.SavedValuesEqual(account.trackedRules, beforeAccount)
+                    and addon.SavedValuesEqual(character.trackedRules, beforeCharacter)
+                    and account.unrelated.keep)
+            end,
+        },
         {
             name = "Actual schema 14 DEV reader refuses schema 15 in all profile locations",
             run = function()
@@ -306,10 +339,11 @@ function GetSavedVariablesTests()
             end,
         },
         {
-            name = "Actual released schema 11 refuses schema 14 in all profile locations without mutation",
+            name = "Actual released schema 11 refuses schemas 14 and 15 in all profile locations without mutation",
             run = function()
+              for _, newerVersion in ipairs({ 14, 15 }) do
                 for _, location in ipairs({ "$AccountWide", "inactive", "otherAccount" }) do
-                    local newer = { version = 14, fcoTestGroupsCreated = true,
+                    local newer = { version = newerVersion, fcoTestGroupsCreated = true,
                         fcoIntegrationState = "enabled", diagnosticLoggingEnabled = true,
                         trackedRules = { __ic_fco_deconstruct = {} }, unrelated = { keep = true } }
                     local saved = { Default = { account = {
@@ -325,8 +359,9 @@ function GetSavedVariablesTests()
                     local before = addon.CopySavedValue(saved)
                     AssertStopped(addon, calls, "supports version 11")
                     assert(addon.SavedValuesEqual(saved, before),
-                        "Released schema-11 reader must refuse 14 before any saved-data mutation")
+                        "Released schema-11 reader must refuse newer data before any saved-data mutation")
                 end
+              end
             end,
         },
         {
@@ -722,7 +757,7 @@ function GetSavedVariablesTests()
                     account = { ["$AccountWide"] = account, character = character, inactive = inactive, caseOnly = caseOnly },
                     other = { ["$AccountWide"] = otherAccount },
                 } }
-                _G.InventoryCompanion_SavedVariables = saved
+                _G[addon.SettingsName] = saved
                 addon.PrepareSavedVariables()
                 assert(account.version == 15 and character.version == 15 and inactive.version == 15
                     and otherAccount.version == 15 and caseOnly.version == 15)
@@ -796,7 +831,7 @@ function GetSavedVariablesTests()
                     hidden = { ["ic:custom_collision"] = false },
                     displayPositions = { ["ic:custom_collision"] = 11 },
                 }
-                _G.InventoryCompanion_SavedVariables = {
+                _G[addon.SettingsName] = {
                     Default = { account = { ["$AccountWide"] = profile } },
                 }
 
@@ -857,7 +892,7 @@ function GetSavedVariablesTests()
                 }
                 local savedRules, savedOrder = colliding.trackedRules, colliding.autoCategoryOrder
                 local otherRules, otherOrder = other.trackedRules, other.autoCategoryOrder
-                _G.InventoryCompanion_SavedVariables = { Default = { account = {
+                _G[addon.SettingsName] = { Default = { account = {
                     ["$AccountWide"] = colliding, inactive = other,
                 } } }
                 local ok, failure = pcall(addon.PrepareSavedVariables)
@@ -1169,19 +1204,22 @@ function GetSavedVariablesTests()
             end,
         },
         {
-            name = "AutoCategory saved-data slash test is registered only in DEV and dispatches explicit actions",
+            name = "AutoCategory saved-data slash test requests confirmation for mutations and verifies directly",
             run = function()
-                InventoryCompanion = { IsDevelopment = false }
-                LoadAddon(nil)
-                assert(SLASH_COMMANDS["/icactest"] == nil)
-                local addon = LoadAddon(nil, nil, true)
+                local addon = LoadAddon(nil)
                 local injected, removed, verified = 0, 0, 0
                 local scenarios = {}
-                addon.AutoCategoryIntegration.InjectTestAssignment = function(scenario)
-                    injected = injected + 1
-                    if scenario then scenarios[#scenarios + 1] = scenario end
+                addon.AutoCategoryIntegration.ShowTestMutation = function(action, scenario)
+                    if action == "inject" then
+                        injected = injected + 1
+                        if scenario then scenarios[#scenarios + 1] = scenario end
+                    else
+                        assert(action == "remove")
+                        removed = removed + 1
+                    end
                 end
-                addon.AutoCategoryIntegration.RemoveTestAssignment = function() removed = removed + 1 end
+                addon.AutoCategoryIntegration.InjectTestAssignment = function() error("Unconfirmed injection") end
+                addon.AutoCategoryIntegration.RemoveTestAssignment = function() error("Unconfirmed removal") end
                 addon.AutoCategoryIntegration.ShowTestVerification = function() verified = verified + 1 end
                 SLASH_COMMANDS["/icactest"](" INJECT ")
                 for index = 1, 4 do SLASH_COMMANDS["/icactest"]("inject" .. index) end
@@ -1191,7 +1229,43 @@ function GetSavedVariablesTests()
                 SLASH_COMMANDS["/icactest"]("")
                 assert(injected == 5 and table.concat(scenarios, ",") == "1,2,3,4"
                     and removed == 1 and verified == 1)
-                InventoryCompanion.IsDevelopment = false
+            end,
+        },
+        {
+            name = "Fresh logging defaults off and explicit enabled settings survive initialization",
+            run = function()
+                local addon, calls = LoadAddon(nil)
+                assert(addon.Name == "InventoryCompanion_DEV"
+                    and addon.SettingsName == "InventoryCompanion_SavedVariables_dev")
+                assert(addon.defaultsAccount.diagnosticLoggingEnabled == false)
+                calls.initialize()
+                assert(addon.accountWide.diagnosticLoggingEnabled == false)
+                addon, calls = LoadAddon({ Default = { account = {
+                    ["$AccountWide"] = { version = 15, trackedRules = {},
+                        diagnosticLoggingEnabled = true },
+                } } })
+                calls.initialize()
+                assert(addon.accountWide.diagnosticLoggingEnabled == true,
+                    "Changing a default must not disable an existing saved choice")
+            end,
+        },
+        {
+            name = "Actual packaging transform selects release settings without touching DEV data",
+            run = function()
+                local dev, devCalls = LoadAddon(nil)
+                devCalls.initialize()
+                local saved = InventoryCompanion_SavedVariables_dev
+                local before = dev.CopySavedValue(saved)
+                local addon, calls = LoadAddon(nil, nil, nil, true)
+                assert(addon.Name == "InventoryCompanion"
+                    and addon.SettingsName == "InventoryCompanion_SavedVariables")
+                calls.initialize()
+                assert(addon.accountWide.diagnosticLoggingEnabled == false
+                    and addon.defaultsAccount.diagnosticLoggingEnabled == false)
+                assert(SLASH_COMMANDS["/icactest"] ~= nil)
+                assert(InventoryCompanion_SavedVariables_dev == saved
+                    and addon.SavedValuesEqual(before, saved),
+                    "Packaged release constructors must not touch DEV settings")
             end,
         },
         {

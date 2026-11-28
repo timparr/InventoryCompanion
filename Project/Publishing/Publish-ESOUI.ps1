@@ -120,6 +120,45 @@ if ($Action -in @("Test", "Publish")) {
     $archive = [System.IO.Compression.ZipFile]::OpenRead($retainedArchive)
     $documentationMismatches = [System.Collections.Generic.List[string]]::new()
     try {
+        $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        $expectedEntries = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+        foreach ($name in @("ReadMe.bbcode", "Changelog.bbcode", "ReleaseReview.md")) {
+            $null = $expectedEntries.Add("InventoryCompanion/$name")
+        }
+        $initBytes = $null
+        foreach ($path in @("InventoryCompanion.txt") + @($state.RuntimeFiles)) {
+            if (-not $seen.Add($path)) { throw "Duplicate candidate runtime or manifest path: '$path'." }
+            $records = @($state.Candidate | Where-Object { $_.Path -eq $path })
+            $entryName = "InventoryCompanion/" + $path.Replace('\', '/')
+            if (-not $expectedEntries.Add($entryName)) { throw "Duplicate candidate archive path: '$path'." }
+            $entries = @($archive.Entries | Where-Object { $_.FullName -eq $entryName })
+            if ($records.Count -ne 1 -or $entries.Count -ne 1 -or $entries[0].FullName -cne $entryName) {
+                throw "Archive requires exactly one runtime entry and record for '$path'."
+            }
+            $stream = $entries[0].Open()
+            $memory = [System.IO.MemoryStream]::new()
+            try {
+                $stream.CopyTo($memory)
+                $bytes = $memory.ToArray()
+            } finally {
+                $stream.Dispose()
+                $memory.Dispose()
+            }
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try {
+                $hash = [System.BitConverter]::ToString($sha.ComputeHash($bytes)).Replace("-", "")
+            } finally { $sha.Dispose() }
+            if ($hash -ne $records[0].Hash) {
+                throw "Archive runtime or manifest entry differs from its frozen candidate record: '$path'."
+            }
+            if ($path -eq "Core\Init.lua") { $initBytes = $bytes }
+        }
+        if ($null -eq $initBytes) { throw "Archive requires Core\Init.lua." }
+        foreach ($entry in $archive.Entries) {
+            if (-not $entry.FullName.EndsWith('/') -and -not $expectedEntries.Contains($entry.FullName)) {
+                throw "Unexpected archive entry: '$($entry.FullName)'."
+            }
+        }
         foreach ($name in @("ReadMe.bbcode", "Changelog.bbcode", "ReleaseReview.md")) {
             $entries = @($archive.Entries | Where-Object { $_.FullName -ceq "InventoryCompanion/$name" })
             if ($entries.Count -ne 1) {
@@ -161,7 +200,7 @@ if ($Action -in @("Test", "Publish")) {
         }
         Assert-HotfixReleaseWaiver $review $version $candidateHash "Publish"
         Assert-HotfixRuntimeIdentity $review @($state.Sources) @($state.RuntimeFiles)
-        Assert-HotfixRuntimeIdentity $review @($state.Candidate) @($state.RuntimeFiles)
+        Assert-HotfixRuntimeIdentity $review @($state.Candidate) @($state.RuntimeFiles) $initBytes
     } elseif ($review -notmatch '(?m)^Status: \[Approved for Release\]\s*$' -or
         $review -notmatch "(?m)^Release version: $([regex]::Escape($version))\s*$") {
         throw "The finalized review must approve this version for release."

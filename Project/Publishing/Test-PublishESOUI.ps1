@@ -4,7 +4,8 @@ param()
 
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
-$fixture = Join-Path ([System.IO.Path]::GetTempPath()) ("InventoryCompanion-upload-test-" + [guid]::NewGuid().ToString("N"))
+. (Join-Path $PSScriptRoot "ReleaseWaiver.ps1")
+$fixture = Join-Path (Join-Path $PSScriptRoot "..\..") (".upload-test-" + [guid]::NewGuid().ToString("N"))
 $originalToken = $env:ESOUI_TOKEN
 $originalLocalAppData = $env:LOCALAPPDATA
 $requests = [System.Collections.Generic.List[object]]::new()
@@ -57,7 +58,7 @@ function Write-FixtureArchive {
     param([string]$Path, [string]$Omit = "", [string]$Duplicate = "")
     $archive = [System.IO.Compression.ZipFile]::Open($Path, [System.IO.Compression.ZipArchiveMode]::Create)
     try {
-        foreach ($name in $documents.Keys) {
+        foreach ($name in @($documents.Keys) + @($runtimeEntries.Keys)) {
             if ($name -eq $Omit) { continue }
             $copies = if ($name -eq $Duplicate) { 2 } else { 1 }
             for ($index = 0; $index -lt $copies; $index++) {
@@ -76,6 +77,34 @@ function Write-FixtureArchive {
     }
 }
 
+function Assert-ArchiveIntegrityFailures {
+    $cleanBytes = [System.IO.File]::ReadAllBytes($retainedZip)
+    foreach ($case in @(
+        @{ Name = "InventoryCompanion/InventoryCompanion.txt"; Mode = "change"; Error = "differs from its frozen candidate record" }
+        @{ Name = "InventoryCompanion/Core/Init.lua"; Mode = "change"; Error = "differs from its frozen candidate record" }
+        @{ Name = "InventoryCompanion/Core/Extra.lua"; Mode = "add"; Error = "Unexpected archive entry" }
+        @{ Name = "InventoryCompanion/Core/Init.lua"; Mode = "missing"; Error = "exactly one runtime entry" }
+        @{ Name = "InventoryCompanion/Core/Init.lua"; Mode = "duplicate"; Error = "exactly one runtime entry" }
+    )) {
+        [System.IO.File]::WriteAllBytes($retainedZip, $cleanBytes)
+        $archive = [System.IO.Compression.ZipFile]::Open($retainedZip, [System.IO.Compression.ZipArchiveMode]::Update)
+        try {
+            if ($case.Mode -in @("change", "missing")) { $archive.GetEntry($case.Name).Delete() }
+            if ($case.Mode -ne "missing") {
+                $entry = $archive.CreateEntry($case.Name)
+                $writer = [System.IO.StreamWriter]::new($entry.Open())
+                try { $writer.Write("synthetic modification") } finally { $writer.Dispose() }
+            }
+        } finally { $archive.Dispose() }
+        Copy-Item -LiteralPath $retainedZip -Destination $currentZip -Force
+        $requests.Clear()
+        Assert-Fails { & $scriptPath @arguments } $case.Error
+        Assert ($requests.Count -eq 0) "Invalid archive must not contact ESOUI."
+    }
+    [System.IO.File]::WriteAllBytes($retainedZip, $cleanBytes)
+    Copy-Item -LiteralPath $retainedZip -Destination $currentZip -Force
+}
+
 try {
     $null = New-Item -ItemType Directory -Path $fixture
     $env:LOCALAPPDATA = $fixture
@@ -91,7 +120,6 @@ try {
         $null = New-Item -ItemType Directory -Path $directory -Force
     }
     $statePath = Join-Path $stateRoot "state.json"
-    '{"Completed":true,"Version":"1.2.3"}' | Set-Content -LiteralPath $statePath
     $documents = @{
         "ReadMe.bbcode" = "[b]Synthetic description[/b]"
         "Changelog.bbcode" = "[b]Synthetic changes[/b]"
@@ -100,6 +128,27 @@ try {
     foreach ($name in $documents.Keys) {
         $documents[$name] | Set-Content -LiteralPath (Join-Path $current $name)
     }
+    $runtimeEntries = @{
+        "InventoryCompanion.txt" = "## Title: InventoryCompanion"
+        "Core/Init.lua" = "synthetic release runtime"
+    }
+    $runtimePath = Join-Path $current "Core\Init.lua"
+    $null = New-Item -ItemType Directory -Path (Split-Path $runtimePath -Parent) -Force
+    $devInitBytes = [System.Text.Encoding]::UTF8.GetBytes("    Name = `"InventoryCompanion_DEV`",`n    SettingsName = `"InventoryCompanion_SavedVariables_dev`",`n")
+    $releaseInitBytes = Convert-InstallationInit $devInitBytes "DEV"
+    [System.IO.File]::WriteAllBytes($runtimePath, $releaseInitBytes)
+    [System.IO.File]::WriteAllText((Join-Path $current "InventoryCompanion.txt"), $runtimeEntries["InventoryCompanion.txt"])
+    $candidateRecords = @(
+        @{ Path = "InventoryCompanion.txt"; Hash = (Get-FileHash -LiteralPath (Join-Path $current "InventoryCompanion.txt")).Hash }
+        @{ Path = "Core\Init.lua"; Hash = (Get-FileHash -LiteralPath $runtimePath).Hash }
+    )
+    $normalState = @{
+        Completed = $true
+        Version = "1.2.3"
+        RuntimeFiles = @("Core\Init.lua")
+        Candidate = $candidateRecords
+    }
+    $normalState | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $statePath
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $currentZip = Join-Path $current "InventoryCompanion-v1.2.3.zip"
     $retainedZip = Join-Path $archiveRoot "InventoryCompanion-v1.2.3.zip"
@@ -119,6 +168,7 @@ try {
     Assert ($form.changelog.Trim() -eq $documents["Changelog.bbcode"]) "Incorrect changelog."
     Assert ($form.updatefile -is [System.IO.FileInfo]) "Upload must be a multipart file."
     Assert ($form.Count -eq 6) "Unexpected upload fields."
+    Assert-ArchiveIntegrityFailures
 
     $requests.Clear()
     & $scriptPath @arguments -Action Publish | Out-Null
@@ -172,8 +222,10 @@ try {
     $requests.Clear()
     '{"Completed":false,"Version":"1.2.3"}' | Set-Content -LiteralPath $statePath
     Assert-Fails { & $scriptPath @arguments } "Finalize"
-    '{"Completed":true,"Version":"1.2.3"}' | Set-Content -LiteralPath $statePath
-    "changed ZIP" | Set-Content -LiteralPath $currentZip
+    $normalState | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $statePath
+    $changedZip = Join-Path $current "changed.zip"
+    [System.IO.File]::WriteAllText($changedZip, "changed ZIP")
+    Move-Item -LiteralPath $changedZip -Destination $currentZip -Force
     Assert-Fails { & $scriptPath @arguments } "ZIP differs"
     Copy-Item -LiteralPath $retainedZip -Destination $currentZip
     foreach ($name in $documents.Keys) {
@@ -191,7 +243,8 @@ try {
     Assert (@($mismatchWarnings).Count -eq 1 -and $mismatchWarnings[0].Message.Contains("Changelog.bbcode")) "Documentation override must report the differing file."
     $documents["Changelog.bbcode"] | Set-Content -LiteralPath (Join-Path $current "Changelog.bbcode")
     $requests.Clear()
-    "changed ZIP" | Set-Content -LiteralPath $currentZip
+    [System.IO.File]::WriteAllText($changedZip, "changed ZIP")
+    Move-Item -LiteralPath $changedZip -Destination $currentZip -Force
     Assert-Fails { & $scriptPath @arguments -AllowDocumentationMismatch } "ZIP differs"
     Copy-Item -LiteralPath $retainedZip -Destination $currentZip
     Assert-Fails { & $scriptPath -Action List -AllowDocumentationMismatch -Confirm:$false } "requires -Action Test or Publish"
@@ -215,8 +268,10 @@ try {
     $waiverEvidence = Join-Path $fixture "Project\Tests\Evidence\synthetic-diagnostic.txt"
     $null = New-Item -ItemType Directory -Path (Split-Path $waiverEvidence -Parent) -Force
     Set-Content -LiteralPath $waiverEvidence -Value "Synthetic diagnostic." -Encoding UTF8
-    $candidateFileHash = "A" * 64
-    $candidateIdentity = "Core\Init.lua|$candidateFileHash"
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { $sourceFileHash = [System.BitConverter]::ToString($sha.ComputeHash($devInitBytes)).Replace("-", "") } finally { $sha.Dispose() }
+    $runtimeIdentity = Get-HotfixRuntimeIdentity @([pscustomobject]@{ Path = "Core\Init.lua"; Hash = $sourceFileHash }) @("Core\Init.lua")
+    $candidateIdentity = (@($candidateRecords | ForEach-Object { "$($_.Path)|$($_.Hash)" } | Sort-Object) -join "`n")
     $candidateSha = [System.Security.Cryptography.SHA256]::Create()
     try {
         $candidateHash = [System.BitConverter]::ToString(
@@ -228,8 +283,8 @@ try {
         Version = "1.2.3"
         ReleaseMode = "Hotfix"
         RuntimeFiles = @("Core\Init.lua")
-        Sources = @(@{ Path = "Core\Init.lua"; Hash = $candidateFileHash })
-        Candidate = @(@{ Path = "Core\Init.lua"; Hash = $candidateFileHash })
+        Sources = @(@{ Path = "Core\Init.lua"; Hash = $sourceFileHash })
+        Candidate = $candidateRecords
     } | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $statePath
     $documents["ReleaseReview.md"] = @"
 # Hotfix Release Waiver
@@ -246,7 +301,7 @@ Candidate SHA256: $candidateHash
 Focused synthetic tests: 1/1 passed
 DEV diagnostic: 88/88 passed; runtime version=1.2.3
 DEV diagnostic evidence: Project\Tests\Evidence\synthetic-diagnostic.txt
-UAT runtime identity: $candidateHash
+UAT runtime identity: $runtimeIdentity
 DEV UAT report: The user confirms DEV testing was fine with no issues.
 Package verification: PASS — Finalize verified the package and retained archive.
 Publication approval: NOT GRANTED
@@ -258,6 +313,7 @@ Publication approval: NOT GRANTED
     $requests.Clear()
     & $scriptPath @arguments | Out-Null
     Assert ($requests.Count -eq 1 -and $requests[0].Uri.EndsWith("/updatetest")) "Authorized hotfix waiver must permit a non-saving test upload."
+    Assert-ArchiveIntegrityFailures
     $requests.Clear()
     $invalidWaiver = $documents["ReleaseReview.md"].Replace("Full standards review: SKIPPED", "Full standards review: COMPLETE")
     Set-Content -LiteralPath (Join-Path $current "ReleaseReview.md") -Value $invalidWaiver -Encoding UTF8

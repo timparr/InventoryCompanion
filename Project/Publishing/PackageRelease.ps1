@@ -563,6 +563,18 @@ if (-not (Test-Path -LiteralPath $sourceManifestPath -PathType Leaf)) {
     throw "Development manifest not found: $sourceManifestPath"
 }
 $manifestLines = @(Get-Content -LiteralPath $sourceManifestPath)
+$manifestBytes = [System.IO.File]::ReadAllBytes($sourceManifestPath)
+$byteEncoding = [System.Text.Encoding]::GetEncoding(28591)
+$manifestContent = $byteEncoding.GetString($manifestBytes)
+foreach ($declaration in @(
+    @{ Name = "Title"; Expected = '(?m)^## Title: InventoryCompanion \[DEV\](?: - [^\r\n]+)?(?=\r?$)' }
+    @{ Name = "SavedVariables"; Expected = '(?m)^## SavedVariables: InventoryCompanion_SavedVariables_dev InventoryCompanion_Diagnostics(?=\r?$)' }
+)) {
+    if ([regex]::Matches($manifestContent, "(?m)^##[ `t]*$($declaration.Name)[ `t]*:").Count -ne 1 -or
+        [regex]::Matches($manifestContent, $declaration.Expected).Count -ne 1) {
+        throw "Expected exactly one DEV manifest $($declaration.Name) declaration with the expected identity."
+    }
+}
 $versionLines = @($manifestLines | Where-Object { $_ -match '^##\s*Version:\s*(.+?)\s*$' })
 if ($versionLines.Count -ne 1) {
     throw "The manifest must define exactly one ## Version."
@@ -603,10 +615,20 @@ foreach ($line in $manifestLines) {
     }
     $manifestFiles.Add($relativePath)
 }
-if ($manifestFiles.Count -eq 0 -or -not $manifestFiles.Contains("Core\Development.lua")) {
-    throw "The development manifest must include runtime files and Core/Development.lua."
+if (-not $manifestFiles.Contains("Core\LoadCheck.lua") -or -not $manifestFiles.Contains("Core\Init.lua") -or
+    $manifestFiles.IndexOf("Core\LoadCheck.lua") -ge $manifestFiles.IndexOf("Core\Init.lua")) {
+    throw "The development manifest must include Core\LoadCheck.lua before Core\Init.lua."
 }
-$runtimeFiles = @($manifestFiles | Where-Object { $_ -ne "Core\Development.lua" })
+$runtimeFiles = @($manifestFiles)
+$sourceInitBytes = [System.IO.File]::ReadAllBytes((Join-Path $addonRoot "Core\Init.lua"))
+$sourceInitContent = $byteEncoding.GetString($sourceInitBytes)
+if ([regex]::Matches($sourceInitContent, '(?m)^[ \t]*Version[ \t]*=').Count -ne 1 -or
+    [regex]::Matches($sourceInitContent, "(?m)^    Version = `"$([regex]::Escape($version))`",(?=\r?$)").Count -ne 1) {
+    throw "Runtime version must match the manifest version $version."
+}
+$releaseInitBytes = Convert-InstallationInit $sourceInitBytes "DEV"
+$releaseManifestContent = [regex]::Replace($manifestContent, '(?m)^(## Title: InventoryCompanion) \[DEV\](?= - |[\r\n]|$)', '$1')
+$releaseManifestContent = [regex]::Replace($releaseManifestContent, '(?m)^(## SavedVariables: )InventoryCompanion_SavedVariables_dev(?= )', '${1}InventoryCompanion_SavedVariables')
 foreach ($relativePath in $sourceDocumentPaths) {
     $documentPath = Join-Path $addonRoot $relativePath
     if (-not (Test-Path -LiteralPath $documentPath -PathType Leaf) -or
@@ -647,28 +669,31 @@ if ($releaseMode -eq "Hotfix") {
 }
 
     Backup-SavedVariables
-    $releaseManifest = @($manifestLines | Where-Object {
-        $_.Trim().Replace('/', '\') -ne "Core\Development.lua"
-    } | ForEach-Object {
-        $releaseLine = $_ -replace '^(##\s*Title:.*?) \[DEV\]', '$1'
-        $releaseLine -replace '^(##\s*SavedVariables:\s*)InventoryCompanion_SavedVariables_dev(\s|$)',
-            '${1}InventoryCompanion_SavedVariables${2}'
-    })
     $null = New-Item -ItemType Directory -Path $stateDirectory -Force
     $null = New-Item -ItemType Directory -Path $candidateRoot
     try {
-        [System.IO.File]::WriteAllLines(
+        [System.IO.File]::WriteAllBytes(
             (Join-Path $candidateRoot "InventoryCompanion.txt"),
-            [string[]]$releaseManifest,
-            [System.Text.UTF8Encoding]::new($false)
+            $byteEncoding.GetBytes($releaseManifestContent)
         )
         foreach ($relativePath in $runtimeFiles) {
             $destination = Join-Path $candidateRoot $relativePath
             $null = New-Item -ItemType Directory -Path (Split-Path $destination -Parent) -Force
             Copy-Item -LiteralPath (Join-Path $addonRoot $relativePath) -Destination $destination
         }
+        [System.IO.File]::WriteAllBytes((Join-Path $candidateRoot "Core\Init.lua"), $releaseInitBytes)
+        $candidateManifest = $byteEncoding.GetString([System.IO.File]::ReadAllBytes((Join-Path $candidateRoot "InventoryCompanion.txt")))
+        if ($candidateManifest -notmatch '(?m)^## Title: InventoryCompanion(?: - [^\r\n]+)?\r?$' -or
+            $candidateManifest -notmatch '(?m)^## SavedVariables: InventoryCompanion_SavedVariables InventoryCompanion_Diagnostics\r?$') {
+            throw "Candidate manifest identity does not agree with the release runtime."
+        }
+        $null = Convert-InstallationInit ([System.IO.File]::ReadAllBytes((Join-Path $candidateRoot "Core\Init.lua"))) "Release"
         Copy-Item -LiteralPath $readmePath -Destination (Join-Path $candidateRoot "ReadMe.bbcode")
         $candidateRecords = @(Get-CandidateRecords)
+        if ($releaseMode -eq "Hotfix") {
+            Assert-HotfixRuntimeIdentity $initialReviewContent $candidateRecords $runtimeFiles `
+                ([System.IO.File]::ReadAllBytes((Join-Path $candidateRoot "Core\Init.lua")))
+        }
         $candidateIdentity = (@($candidateRecords | ForEach-Object { "$($_.Path)|$($_.Hash)" } | Sort-Object) -join "`n")
         $identitySha = [System.Security.Cryptography.SHA256]::Create()
         try {
@@ -711,10 +736,10 @@ if ($releaseMode -eq "Hotfix") {
     if ($releaseMode -eq "Hotfix") {
         Write-Output "DEV UAT was accepted before staging under the explicit hotfix waiver. Verify the staged candidate identity; reloading the release installation is not required."
     } else {
-        Write-Output "Select only InventoryCompanion in your release-test add-on profile, then reload the UI. Verify Installation=InventoryCompanion, runtime version=$version, DEV=false, AddOnVersion=$integerVersion, and no enabled DEV copy."
+        Write-Output "Select only InventoryCompanion in your release-test add-on profile, then reload the UI. Verify Installation=InventoryCompanion, runtime version=$version, AddOnVersion=$integerVersion, and no enabled DEV copy."
         Write-Output "Verify the candidate identity, then run the agreed in-game diagnostics, feature/transfer checks, and brief load/function smoke. Record actual results; do not infer success from staging."
     }
-    Write-Output "Both versions share saved variables. Any automatic backup is only the last-on-disk snapshot."
+    Write-Output "Installations use separate settings globals. Any automatic backup is only the last-on-disk snapshot."
     if ($releaseMode -eq "Hotfix") {
         Write-Output "Hotfix waiver accepted. Full standards review is explicitly skipped; focused tests, DEV UAT evidence, and all package integrity checks remain required."
     }
@@ -754,7 +779,8 @@ $releaseMode = if ($state.PSObject.Properties["ReleaseMode"] -and $state.Release
 if ($releaseMode -eq "Hotfix") {
     Assert-HotfixReleaseWaiver $reviewContent $version $candidateHash "Finalize"
     Assert-HotfixRuntimeIdentity $reviewContent @($state.Sources) @($state.RuntimeFiles)
-    Assert-HotfixRuntimeIdentity $reviewContent @($state.Candidate) @($state.RuntimeFiles)
+    Assert-HotfixRuntimeIdentity $reviewContent @($state.Candidate) @($state.RuntimeFiles) `
+        ([System.IO.File]::ReadAllBytes((Join-Path $candidateRoot "Core\Init.lua")))
 } else {
     Assert-ReleaseReview $reviewContent $version $candidateHash $true $true
 }

@@ -20,9 +20,48 @@ specifications may also be retained with their archived records. Active work liv
   Subsequent work is split into
   [Scanning Refactor](<ScanningRefactor/001 ScanningRefactor - Specification.md>),
   [Diagnostic Logging](<DiagnosticLogging/001 DiagnosticLogging - Specification.md>)
-  and deferred [FCO Integration](<../Features/FCOItemSaverUI/001 FCOItemSaverUI - Specification.md>).
+  and subsequently completed [FCO Integration](<FCOItemSaverUI/001 FCOItemSaverUI - Specification.md>).
 
 ## Verified Addon Work
+
+- **FCO ItemSaver marker editor:** Accepted by Tim on 26 November 2026;
+  finished-feature archive and commit authorized on 28 November. Adds marker
+  Include/Exclude rows to custom and built-in groups, draft preservation and
+  duplicate movement, and restores built-in defaults while retaining AutoCategory
+  positions on Turn Off. Corrected selector accepted in game; actual schema-11
+  migration and real mark/unmark, persistence and Suspend/Resume checks passed.
+  Latest full offline suite: 386/386. See the
+  [specification](<FCOItemSaverUI/001 FCOItemSaverUI - Specification.md>),
+  [implementation record](<FCOItemSaverUI/002 FCOItemSaverUI - Implementation Plan.md>)
+  and [retained findings](<FCOItemSaverUI/003 FCOItemSaverUI - Post-Implementation Findings.md>).
+  Normal F16 crafting/banking observation remains separate in the
+  [active handoff](<../../Tasks/Find this file when Tim reports an F16 error.md>);
+  synthetic checks do not certify every live built-in/profile variant.
+
+- **Debug Key acceptance checks:** Completed and archived at Tim's request on
+  28 November. Adds safe production-path matching/editor/lifecycle, tracker-resync
+  and protected-evidence checks to Debug Key and `/ictest`. Persisted in-game
+  report: 106/106 overall, including 17/17 acceptance checks, on 27 November.
+  See the [specification](<DebugKeyAcceptanceTests/001 DebugKeyAcceptanceTests - Specification.md>),
+  [implementation record](<DebugKeyAcceptanceTests/002 DebugKeyAcceptanceTests - Implementation Plan.md>)
+  and [sanitized evidence](../../Tests/Evidence/DebugKeyAcceptance-20261127.txt).
+
+- **Installation identity:** Completed and archived at Tim's request on
+  28 November. Removes runtime DEV-mode behavior; packaging substitutes only
+  installation identities, while diagnostics and confirmed AutoCategory mutation
+  commands are shared. Logging defaults off, preserving existing choices.
+  Verification: 386/386 Lua tests, 227 packaging and 168 publication assertions;
+  Tim reported reload/smoke and warning/Cancel checks passed. No real release
+  staging or publication performed. See the
+  [specification](<InstallationIdentity/001 InstallationIdentity - Specification.md>)
+  and [implementation record](<InstallationIdentity/002 InstallationIdentity - Implementation Plan.md>).
+
+- **Selective-test isolation (PIF.2):** Completed and archived at Tim's request
+  on 28 November. The profile-copy fixture drains its actual queued reconciliation;
+  production behavior and burst thresholds are unchanged. Pair 2/2, original
+  selector 41/41 and full suite 386/386 pass; independent review clear.
+  See the [specification](<SelectiveTestIsolation/001 SelectiveTestIsolation - Specification.md>)
+  and [implementation record](<SelectiveTestIsolation/002 SelectiveTestIsolation - Implementation Plan.md>).
 
 - **Scanning Refactor and shared FCO condition framework:** Implementation
   accepted by Tim on 2026-11-26 after independent review, 352/352 offline

@@ -172,7 +172,10 @@ lua.globals().GetGameTimeMilliseconds = lambda: int(perf_counter() * 1000)
 compile_lua = lua.eval("function(source, name) assert(loadstring(source, name)) end")
 for folder in ("Core", "Banking", "Tracking"):
     for path in sorted((root / folder).glob("*.lua")):
-        compile_lua(path.read_text(encoding="utf-8-sig"), str(path.relative_to(root)))
+        source = path.read_text(encoding="utf-8-sig")
+        assert not re.search(r"\b(?:IsDevelopment|isDevelopment)\b", source), \
+            f"Runtime mode branching is not permitted: {path.relative_to(root)}"
+        compile_lua(source, str(path.relative_to(root)))
 
 lua.execute((root / "Core\\Constants.lua").read_text(encoding="utf-8-sig"), name="Core\\Constants.lua")
 lua.execute("""
@@ -232,6 +235,17 @@ persistence_lua.globals().RuleDatabaseSource = (root / "Tracking\\ItemDatabase.l
 persistence_lua.globals().RuleConstantsSource = (root / "Core\\Constants.lua").read_text(encoding="utf-8-sig")
 saved_variables_lua = LuaRuntime(unpack_returned_tuples=True)
 saved_variables_lua.globals().SavedVariablesInitSource = (root / "Core\\Init.lua").read_text(encoding="utf-8-sig")
+saved_variables_lua.globals().PackagedReleaseInitSource = subprocess.check_output(
+    [
+        "pwsh", "-NoProfile", "-Command",
+        "$ErrorActionPreference = 'Stop'; "
+        "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
+        ". '.\\Project\\Publishing\\ReleaseWaiver.ps1'; "
+        "$bytes = Convert-InstallationInit ([System.IO.File]::ReadAllBytes('Core\\Init.lua')) 'DEV'; "
+        "[Console]::Write([System.Text.Encoding]::UTF8.GetString($bytes))",
+    ],
+    cwd=root,
+).decode("utf-8-sig")
 saved_variables_lua.globals().SavedVariablesConstantsSource = (root / "Core\\Constants.lua").read_text(encoding="utf-8-sig")
 saved_variables_lua.globals().SavedVariablesDatabaseSource = (root / "Tracking\\ItemDatabase.lua").read_text(encoding="utf-8-sig")
 saved_variables_lua.globals().SavedVariablesIntegrationSource = (
@@ -240,6 +254,16 @@ saved_variables_lua.globals().SavedVariablesIntegrationSource = (
 saved_variables_lua.globals().SavedVariablesFCOSource = (
     root / "Core\\FCOItemSaver.lua"
 ).read_text(encoding="utf-8-sig")
+# Unmodified schema-15 DEV reader from before the marker editor.
+for field, relative in (
+    ("Schema15DevInitSource", "Core/Init.lua"),
+    ("Schema15DevConstantsSource", "Core/Constants.lua"),
+    ("Schema15DevDatabaseSource", "Tracking/ItemDatabase.lua"),
+    ("Schema15DevIntegrationSource", "Tracking/AutoCategoryIntegration.lua"),
+):
+    saved_variables_lua.globals()[field] = subprocess.check_output(
+        ["git", "--no-pager", "show", f"df78101732d2ae97b73a148615131e0357079edc:{relative}"], cwd=root
+    ).decode("utf-8-sig")
 # Unmodified schema-14 DEV reader from checkpoint 50cc70a5c4d26e4e0f13674fb9e4a5cc1f313739.
 for field, relative in (
     ("Schema14DevInitSource", "Core\\Init.lua"),
@@ -283,6 +307,9 @@ diagnostic_log_lua.globals().TestReportSource = (
 ).read_text(encoding="utf-8-sig")
 diagnostic_log_lua.globals().HistoricalDiagnosticSchema2Source = subprocess.check_output(
     ["git", "--no-pager", "show", "spike/fco-itemsaver:Core/DiagnosticLog.lua"], cwd=root
+).decode("utf-8-sig")
+diagnostic_log_lua.globals().HistoricalDiagnosticSchema3Source = subprocess.check_output(
+    ["git", "--no-pager", "show", "df78101732d2ae97b73a148615131e0357079edc:Core/DiagnosticLog.lua"], cwd=root
 ).decode("utf-8-sig")
 diagnostic_log_lua.globals().HistoricalDiagnosticSchema1Source = subprocess.check_output(
     ["git", "--no-pager", "show", "383644c^:Core/FCOItemSaverSpike.lua"], cwd=root
@@ -421,7 +448,7 @@ for relative in (
 ):
     autocategory_lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
 fco_lua = LuaRuntime(unpack_returned_tuples=True)
-fco_lua.execute('InventoryCompanion = { IsDevelopment = true }')
+fco_lua.execute('InventoryCompanion = {}')
 for relative in ("Core\\Constants.lua", "Core\\FCOItemSaver.lua", "Project\\Tests\\FCOItemSaverTests.lua"):
     fco_lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
 prepared_scanning_lua = LuaRuntime(unpack_returned_tuples=True)
@@ -448,6 +475,32 @@ currency_grid_lua = LuaRuntime(unpack_returned_tuples=True)
 currency_grid_lua.globals().CurrencyGridSource = (root / "Tracking\\CurrencyPanel.lua").read_text(encoding="utf-8-sig")
 currency_grid_lua.execute((root / "Project\\Tests\\CurrencyGridColumnsTests.lua").read_text(encoding="utf-8-sig"))
 tests = []
+acceptance_lua = LuaRuntime(unpack_returned_tuples=True)
+acceptance_lua.execute("""
+SLASH_COMMANDS = {}; EVENT_MANAGER = { RegisterForEvent = function() end }
+function d() end
+function GetTimeStamp() return 1 end
+function GetGameTimeMilliseconds() return 0 end
+function GetDisplayName() return "account" end
+function IsBankOpen() return false end
+function IsESOPlusSubscriber() return false end
+function GetAPIVersion() return 101051 end
+function GetUnitName() return "test" end
+function GetCurrentCharacterId() return 1 end
+function zo_removeCallLater() end
+BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK, BAG_VIRTUAL = 1, 2, 3, 4
+""")
+acceptance_lua.globals().AcceptanceInGameTestSource = (root / "Core\\Tests.lua").read_text(encoding="utf-8-sig")
+acceptance_lua.globals().AcceptanceLoadCheckSource = (root / "Core\\LoadCheck.lua").read_text(encoding="utf-8-sig")
+for relative in (
+    "Core\\Init.lua", "Core\\Constants.lua", "Core\\DiagnosticLog.lua",
+    "Core\\Scanning.lua", "Core\\FCOItemSaver.lua", "Core\\AcceptanceTests.lua",
+    "Tracking\\ItemDatabase.lua", "Tracking\\PreparedScanning.lua",
+    "Tracking\\AutoCategoryIntegration.lua", "Project\\Tests\\GroupEditorTests.lua",
+    "Tracking\\EditPanelTabManager.lua", "Tracking\\EditPanelGroupsTab.lua",
+    "Tracking\\ItemTrackerPanel.lua", "Project\\Tests\\FeatureAcceptanceTests.lua",
+):
+    acceptance_lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
 suites = (item_editor_lua.globals().InventoryCompanion.GetItemEditorTests(),)
 if not args.item_editor_only:
     notification_lua = LuaRuntime(unpack_returned_tuples=True)
@@ -455,6 +508,7 @@ if not args.item_editor_only:
     for relative in ("Core\\Utils.lua", "Project\\Tests\\ItemNotificationTests.lua"):
         notification_lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
     suites += (
+        acceptance_lua.globals().GetFeatureAcceptanceTests(),
         diagnostic_log_lua.globals().GetDiagnosticLogTests(),
         panel_layout_lua.globals().GetPanelLayoutTests(),
         currency_grid_lua.globals().GetCurrencyGridColumnsTests(),

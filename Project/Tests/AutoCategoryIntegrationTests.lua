@@ -241,7 +241,8 @@ SI_DIALOG_CANCEL = "Cancel"
 function ZO_Dialogs_RegisterCustomDialog(name, definition) setupDialogs[name] = definition end
 function ZO_Dialogs_ShowDialog(name, data)
     local definition = assert(setupDialogs[name])
-    if name == "InventoryCompanion_AUTOCATEGORY_REPAIR" or name == "InventoryCompanion_AUTOCATEGORY_RESET" then
+    if name == "InventoryCompanion_AUTOCATEGORY_REPAIR" or name == "InventoryCompanion_AUTOCATEGORY_RESET"
+        or name == "InventoryCompanion_AUTOCATEGORY_TEST_MUTATION" then
         assert(#definition.buttons == 2 and type(definition.mainText.text) == "function")
         shownSetup = { definition = definition, data = data }
         return
@@ -342,6 +343,44 @@ end
 
 function this.GetAutoCategoryIntegrationTests()
     return {
+        {
+            name = "AutoCategory test mutations require confirmation and reject either profile changing",
+            run = function()
+                PrepareActive({ alpha = { autoCategoryEnabled = true } })
+                this.RefreshAutoCategoryUI = function() end
+                assert(integration.ProjectAutoCategory())
+                local bag = AutoCategory.saved.bags[1].rules
+                local before = this.CopySavedValue(bag)
+                integration.ShowTestMutation("inject")
+                assert(shownSetup.definition.mainText.text(shownSetup):find("malformed", 1, true))
+                assert(this.SavedValuesEqual(before, bag), "Preview must not mutate assignments")
+                assert(shownSetup.definition.buttons[2].text == SI_DIALOG_CANCEL
+                    and shownSetup.definition.buttons[2].callback == nil)
+                shownSetup = nil
+                assert(this.SavedValuesEqual(before, bag), "Declining must leave assignments unchanged")
+                integration.ShowTestMutation("inject")
+                ConfirmSetup()
+                assert(#bag == #before + 1 and integration.NeedsRecovery())
+                integration.ShowTestMutation("remove")
+                assert(#bag == #before + 1, "Removal preview must not mutate assignments")
+                local characterMode = this.character.useCharacterItemList
+                this.character.useCharacterItemList = true
+                local ok, err = pcall(ConfirmSetup)
+                this.character.useCharacterItemList = characterMode
+                assert(not ok and tostring(err):find("IC profile changed", 1, true) and #bag == #before + 1)
+                integration.ShowTestMutation("remove")
+                local saved = AutoCategory.saved
+                AutoCategory.saved = {}
+                ok, err = pcall(ConfirmSetup)
+                AutoCategory.saved = saved
+                assert(not ok and tostring(err):find("AC profile changed", 1, true) and #bag == #before + 1)
+                integration.ShowTestMutation("remove")
+                ConfirmSetup()
+                assert(#bag == #before and not integration.NeedsRecovery())
+                local verification = integration.VerifyTestAssignment()
+                assert(verification and #bag == #before, "Verification remains read-only")
+            end,
+        },
         {
             name = "AutoCategory debug report identifies duplicate saved and runtime group names",
             run = function()
@@ -593,8 +632,6 @@ function this.GetAutoCategoryIntegrationTests()
                 PrepareActive({ alpha = { autoCategoryEnabled = true } })
                 this.RefreshAutoCategoryUI = function() end
                 assert(integration.ProjectAutoCategory())
-                local previousDevelopment = this.IsDevelopment
-                this.IsDevelopment = true
                 local groups = this.accountWide.trackedRules
                 local savedOrder = this.accountWide.autoCategoryOrder
                 local expectedCounts = { 3, 7, 30, 5 }
@@ -645,7 +682,6 @@ function this.GetAutoCategoryIntegrationTests()
                 integration.InjectTestAssignment(2)
                 assert(integration.RemoveTestAssignment() == 7)
                 assert(not integration.NeedsRecovery() and integration.VerifyTestAssignment().test == 0)
-                this.IsDevelopment = previousDevelopment
             end,
         },
         {
@@ -654,8 +690,6 @@ function this.GetAutoCategoryIntegrationTests()
                 PrepareActive({ alpha = { autoCategoryEnabled = true } })
                 this.RefreshAutoCategoryUI = function() end
                 assert(integration.ProjectAutoCategory())
-                local previousDevelopment = this.IsDevelopment
-                this.IsDevelopment = true
                 integration.InjectTestAssignment(3)
                 local bag = AutoCategory.saved.bags[1].rules
                 local real = Assignment("Real malformed row", "invalid priority", 43,
@@ -666,7 +700,6 @@ function this.GetAutoCategoryIntegrationTests()
                 local counts = integration.VerifyTestAssignment()
                 assert(counts.test == 0 and counts.unavailable == 1 and bag[#bag] == real)
                 assert(not pcall(integration.InjectTestAssignment, 9))
-                this.IsDevelopment = previousDevelopment
             end,
         },
         {
@@ -799,8 +832,6 @@ function this.GetAutoCategoryIntegrationTests()
                 PrepareActive({ alpha = { autoCategoryEnabled = true } })
                 this.RefreshAutoCategoryUI = function() end
                 assert(integration.ProjectAutoCategory())
-                local previousDevelopment = this.IsDevelopment
-                this.IsDevelopment = true
                 AutoCategory.acctSaved.bags = AutoCategory.saved.bags
                 local order, groups = this.accountWide.autoCategoryOrder, this.accountWide.trackedRules
                 for _, context in ipairs(contexts) do
@@ -824,7 +855,6 @@ function this.GetAutoCategoryIntegrationTests()
                     local rows = AutoCategory.saved.bags[context.bag].rules
                     assert(rows[#rows].icRuleKey == "real_missing_group")
                 end
-                this.IsDevelopment = previousDevelopment
             end,
         },
         {
@@ -833,8 +863,6 @@ function this.GetAutoCategoryIntegrationTests()
                 PrepareActive({ alpha = { autoCategoryEnabled = true } })
                 this.RefreshAutoCategoryUI = function() end
                 assert(integration.ProjectAutoCategory())
-                local previousDevelopment = this.IsDevelopment
-                this.IsDevelopment = true
                 local messages = {}
                 d = function(message) messages[#messages + 1] = message end
                 local function Verify(expected)
@@ -903,7 +931,6 @@ function this.GetAutoCategoryIntegrationTests()
                 assert(integration.lastResetBackup.fields.autoCategoryOrder == order)
                 assert(profile.autoCategorySetupComplete and integration.IsEditorActive()
                     and not integration.IsAwaitingSetup())
-                this.IsDevelopment = previousDevelopment
             end,
         },
         {
@@ -912,10 +939,7 @@ function this.GetAutoCategoryIntegrationTests()
                 PrepareActive({ alpha = { autoCategoryEnabled = true } })
                 this.RefreshAutoCategoryUI = function() end
                 assert(integration.ProjectAutoCategory())
-                local previousDevelopment = this.IsDevelopment
-                this.IsDevelopment = true
                 integration.InjectTestAssignment()
-                this.IsDevelopment = previousDevelopment
                 local profile = this.accountWide
                 local order, bag = profile.autoCategoryOrder, AutoCategory.saved.bags[1].rules
                 local count, injected = #bag, bag[#bag]
@@ -965,10 +989,7 @@ function this.GetAutoCategoryIntegrationTests()
                 PrepareActive({ alpha = { autoCategoryEnabled = true } })
                 this.RefreshAutoCategoryUI = function() end
                 assert(integration.ProjectAutoCategory())
-                local previousDevelopment = this.IsDevelopment
-                this.IsDevelopment = true
                 integration.InjectTestAssignment()
-                this.IsDevelopment = previousDevelopment
                 local previousIntegration = this.AutoCategoryIntegration
                 local previousRepairDialog = setupDialogs["InventoryCompanion_AUTOCATEGORY_REPAIR"]
                 assert(loadstring(AutoCategoryIntegrationSource))()
@@ -1014,10 +1035,7 @@ function this.GetAutoCategoryIntegrationTests()
                     Assignment("Inactive", 91, 92, { icOwned = true, icRuleKey = "other_character" }),
                 } } } }
                 ac.charSaved = inactive
-                local wasDevelopment = this.IsDevelopment
-                this.IsDevelopment = true
                 integration.InjectTestAssignment()
-                this.IsDevelopment = wasDevelopment
                 local bag = ac.saved.bags[1].rules
                 local injected = bag[#bag]
                 assert(#bag == #before.backpack + 1 and injected.icOwned == true
@@ -1073,8 +1091,6 @@ function this.GetAutoCategoryIntegrationTests()
                 end
                 assert(profile.trackedRules == groups and ac.charSaved == inactive
                     and inactive.bags[1].rules[1].icRuleKey == "other_character")
-                assert(not pcall(integration.InjectTestAssignment)
-                    and not pcall(integration.RemoveTestAssignment), "Saved-data tests must be DEV-only")
             end,
         },
         {
@@ -1085,15 +1101,12 @@ function this.GetAutoCategoryIntegrationTests()
                 assert(integration.ProjectAutoCategory())
                 local bag = AutoCategory.saved.bags[1].rules
                 local count = #bag
-                local wasDevelopment = this.IsDevelopment
-                this.IsDevelopment = true
                 integration.InjectTestAssignment()
                 integration.InjectTestAssignment()
                 assert(#bag == count + 1, "Repeated injection must replace the prior row without accumulating rows")
                 assert(integration.RemoveTestAssignment() == 1)
                 assert(#bag == count and not integration.NeedsRecovery())
                 assert(integration.RemoveTestAssignment() == 0 and #bag == count)
-                this.IsDevelopment = wasDevelopment
             end,
         },
         {
@@ -1102,10 +1115,7 @@ function this.GetAutoCategoryIntegrationTests()
                 PrepareActive({ alpha = { autoCategoryEnabled = true } })
                 this.RefreshAutoCategoryUI = function() end
                 assert(integration.ProjectAutoCategory())
-                local wasDevelopment = this.IsDevelopment
-                this.IsDevelopment = true
                 integration.InjectTestAssignment()
-                this.IsDevelopment = wasDevelopment
                 local bag = AutoCategory.saved.bags[1].rules
                 local injected = bag[#bag]
                 local count, order = #bag, this.accountWide.autoCategoryOrder
@@ -1130,10 +1140,7 @@ function this.GetAutoCategoryIntegrationTests()
                 PrepareActive({ alpha = { autoCategoryEnabled = true } })
                 this.RefreshAutoCategoryUI = function() end
                 assert(integration.ProjectAutoCategory())
-                local wasDevelopment = this.IsDevelopment
-                this.IsDevelopment = true
                 integration.InjectTestAssignment()
-                this.IsDevelopment = wasDevelopment
                 local bag = AutoCategory.saved.bags[1].rules
                 local count, injected, order = #bag, bag[#bag], this.accountWide.autoCategoryOrder
                 assert(integration.ShowAssignmentRepair())
@@ -1152,10 +1159,7 @@ function this.GetAutoCategoryIntegrationTests()
                 PrepareActive({ alpha = { autoCategoryEnabled = true } })
                 this.RefreshAutoCategoryUI = function() end
                 assert(integration.ProjectAutoCategory())
-                local wasDevelopment = this.IsDevelopment
-                this.IsDevelopment = true
                 integration.InjectTestAssignment()
-                this.IsDevelopment = wasDevelopment
                 assert(integration.ShowAssignmentRepair())
                 local bag = AutoCategory.saved.bags[1].rules
                 local count = #bag
@@ -2161,9 +2165,7 @@ function this.GetAutoCategoryIntegrationTests()
                 this.ValidateSavedRuleProfiles()
                 local savedOrder = profile.autoCategoryOrder
                 local savedRules = profile.trackedRules
-                local previousDevelopment = this.IsDevelopment
                 local previousState = this.state
-                this.IsDevelopment = true
                 this.state = { isLoaded = false }
                 local passiveSnapshot = this.GetRuntimeRuleDiagnostics("custom_missing")
                 assert(passiveSnapshot.cacheInvalid,
@@ -2199,7 +2201,6 @@ function this.GetAutoCategoryIntegrationTests()
                 assert(AutoCategory.saved.bags[1].icAssignmentTemplates.custom_missing.icRuleKey == "custom_missing")
                 assert(this.character.trackedRules.custom_missing.addedPatterns[1] == "synthetic missing group")
                 assert(not integration.NeedsRecovery() and #integration.unavailableAssignments == 0)
-                this.IsDevelopment = previousDevelopment
                 this.state = previousState
             end,
         },
@@ -2722,8 +2723,10 @@ function this.GetAutoCategoryIntegrationTests()
                 source.trackedItems[99] = { link = "item", display = { isHidden = true, isExpanded = false,
                     notifyChat = false, notifyHud = true }, extra = { keep = true } }
                 _G[this.SettingsName] = { Default = { account = { source = source } } }
-                InstallHooks()
+                local _, scheduled = InstallHooks()
                 assert(this.CopyProfile("source"))
+                assert(#scheduled == 1, "Profile copy must schedule its deferred reconciliation")
+                for _, callback in ipairs(scheduled) do callback() end
                 local destination = this.accountWide
                 local order = destination.autoCategoryOrder.contexts.backpack
                 assert(order.hidden["ac:Selling"] and order.displayPositions["ac:Selling"] == 2)
@@ -2794,7 +2797,9 @@ function this.GetAutoCategoryIntegrationTests()
                 for _ = 1, 100 do integration.OnRuleMutation("patterns", "burst_1") end
                 assert(#scheduled == 100)
                 for _, callback in ipairs(scheduled) do callback() end
-                assert(refreshes == 7 and caches == 0 and not integration.NeedsRecovery())
+                assert(refreshes == 7 and caches == 0 and not integration.NeedsRecovery(),
+                    string.format("Expected seven refreshes, zero cache rebuilds and no recovery; got %d/%d/%s",
+                        refreshes, caches, tostring(integration.NeedsRecovery())))
                 assert(this.accountWide.autoCategoryOrder == order and this.accountWide.trackedRules == sourceRules)
                 for _, context in ipairs(contexts) do
                     assert(#AutoCategory.saved.bags[context.bag].rules == 135)

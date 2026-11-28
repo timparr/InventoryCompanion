@@ -613,8 +613,8 @@ local function CollectTestDiscovery(lines)
         tostring(GetTimeStamp()), GetESOVersionString(), apiVersion, GetWorldName(), GetCVar("language.2")
     ))
     table.insert(lines, string.format(
-        "INFO Installation: %s; runtime version=%s; DEV=%s; ESO Plus=%s; bank=%s",
-        this.Name, this.Version, tostring(this.IsDevelopment == true),
+        "INFO Installation: %s; runtime version=%s; ESO Plus=%s; bank=%s",
+        this.Name, this.Version,
         tostring(IsESOPlusSubscriber()), IsBankOpen() and "open" or "closed"
     ))
 
@@ -2442,6 +2442,8 @@ local function RunTests(arguments)
         local _, message = autoCategory.GetStatus()
         table.insert(results, "FAIL AutoCategory faulted during diagnostics: " .. message)
     end
+
+    passed = this.AppendFeatureAcceptanceResults(results, passed)
 
     local total = 0
     for _, result in ipairs(results) do

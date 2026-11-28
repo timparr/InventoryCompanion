@@ -1347,7 +1347,6 @@ local function DescribeSavedAssignments(profile, ruleKey, assignmentName)
 end
 
 local function CaptureMissingGroupDiagnostics(context, assignment, ruleKey, rules, definitions)
-    if this.IsDevelopment ~= true then return end
     local ac = AutoCategory
     local runtime = this.GetRuntimeRuleDiagnostics(ruleKey)
     local accountAssignments = DescribeSavedAssignments(ac.acctSaved, ruleKey, assignment.name)
@@ -1361,7 +1360,7 @@ local function CaptureMissingGroupDiagnostics(context, assignment, ruleKey, rule
     end
     local first = runtime.firstAccess
     local lines = {
-        "Inventory Companion DEV AutoCategory diagnostic (read-only; no saved variables changed):",
+        "Inventory Companion AutoCategory diagnostic (read-only; no saved variables changed):",
         "Reconcile trigger: " .. tostring(currentReconcileReason or "direct projection"),
         "IC fully loaded: " .. tostring(this.state.isLoaded == true)
             .. "; selected list: " .. runtime.selectedProfile,
@@ -1398,7 +1397,7 @@ local function CaptureMissingGroupDiagnostics(context, assignment, ruleKey, rule
             .. ", cachePath=" .. tostring(first.cachePath)
             .. ", returnedRules=" .. tostring(first.returnedRuleCount)
     else
-        lines[#lines + 1] = "First natural GetRuntimeRules call: not observed in DEV mode."
+        lines[#lines + 1] = "First natural GetRuntimeRules call: not observed."
     end
     integration.failureDiagnostics = table.concat(lines, "\n")
 end
@@ -2456,11 +2455,53 @@ local function RemoveTestRows()
 end
 
 local function GetTestAssignmentList()
-    assert(this.IsDevelopment == true, "AutoCategory saved-data testing is DEV-only")
     CheckExternalShape(AutoCategory)
     assert(AutoCategory.Inited == true, "AutoCategory must finish loading before saved-data testing")
     CheckActiveAssignments(AutoCategory)
     return AutoCategory.saved.bags[contextByKey.backpack.bagType()].rules
+end
+
+local testMutationDialogRegistered = false
+
+function integration.ShowTestMutation(action, scenario)
+    assert(action == "inject" or action == "remove", "Unknown AutoCategory test mutation")
+    assert(scenario == nil or action == "inject" and testScenarios[scenario] ~= nil,
+        "Unknown AutoCategory injection scenario")
+    GetTestAssignmentList()
+    if not testMutationDialogRegistered then
+        ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_AUTOCATEGORY_TEST_MUTATION", {
+            gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
+            title = { text = "Modify AutoCategory Test Data" },
+            mainText = { text = function(dialog)
+                if dialog.data.action == "inject" then
+                    return "Insert deliberately malformed test assignments into the current AutoCategory profile?"
+                        .. "\nThis modifies saved settings and may put the integration into recovery."
+                        .. "\nBack up your settings first. Use /icactest remove to clean up test assignments."
+                end
+                return "Remove reserved Inventory Companion test assignments from the current AutoCategory profile?"
+                    .. "\nThis modifies saved settings and may retry synchronization. Other assignments are preserved."
+            end },
+            buttons = {
+                { text = SI_DIALOG_CONFIRM, callback = function(dialog)
+                    assert(dialog.data.profile == this.GetAutoCategoryProfile(),
+                        "AutoCategory test IC profile changed")
+                    assert(dialog.data.autoCategoryProfile == AutoCategory.saved,
+                        "AutoCategory test AC profile changed")
+                    if dialog.data.action == "inject" then
+                        integration.InjectTestAssignment(dialog.data.scenario)
+                    else
+                        integration.RemoveTestAssignment()
+                    end
+                end },
+                { text = SI_DIALOG_CANCEL },
+            },
+        })
+        testMutationDialogRegistered = true
+    end
+    ZO_Dialogs_ShowDialog("InventoryCompanion_AUTOCATEGORY_TEST_MUTATION", {
+        action = action, scenario = scenario, profile = this.GetAutoCategoryProfile(),
+        autoCategoryProfile = AutoCategory.saved,
+    })
 end
 
 function integration.InjectTestAssignment(scenario)
@@ -2477,7 +2518,7 @@ function integration.InjectTestAssignment(scenario)
     end
     local removed = RemoveTestRows()
     if removed > 0 then
-        d("[InventoryCompanion] Removed " .. removed .. " prior DEV scenario row(s) from the active AC profile.")
+        d("[InventoryCompanion] Removed " .. removed .. " prior test scenario row(s) from the active AC profile.")
         if integration.NeedsRecovery() then integration.RetrySynchronization() end
     end
     assert(integration.IsEditorActive(), "Start with a working enabled integration before injecting test data")
@@ -2490,14 +2531,14 @@ function integration.InjectTestAssignment(scenario)
     end
     d("[InventoryCompanion] Inserted " .. #records .. " malformed-priority IC-owned assignment(s) for "
         .. (scenario and ("scenario " .. scenario) or "the original single-row test") .. " into the active AC profile."
-        .. " Use Repair affected assignments in the IC AutoCategory panel, or /icactest remove in this same AC profile.")
+        .. " Use Repair affected assignments in the IC AutoCategory panel, or confirm /icactest remove in this same AC profile.")
     integration.ProjectAutoCategory()
 end
 
 function integration.RemoveTestAssignment()
     GetTestAssignmentList()
     local removed = RemoveTestRows()
-    d("[InventoryCompanion] Removed " .. removed .. " DEV test assignment(s) from the active AC profile.")
+    d("[InventoryCompanion] Removed " .. removed .. " test assignment(s) from the active AC profile.")
     if integration.NeedsRecovery() then integration.RetrySynchronization() end
     return removed
 end

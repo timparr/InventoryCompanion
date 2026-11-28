@@ -44,6 +44,19 @@ function CreateControlFromVirtual(prefix, parent, template, index)
     return Control(prefix .. index)
 end
 
+function ZO_ComboBox_ObjectFromContainer(control)
+    if not control.combo then
+        local combo = { items = {} }
+        function combo:SetSortsItems() end
+        function combo:ClearItems() self.items = {} end
+        function combo:CreateItemEntry(name, callback) return { name = name, callback = callback } end
+        function combo:AddItem(entry) self.items[#self.items + 1] = entry end
+        function combo:SetSelectedItem(name) self.selected = name end
+        control.combo = combo
+    end
+    return control.combo
+end
+
 TOPLEFT, TOPRIGHT = "TOPLEFT", "TOPRIGHT"
 TOP = "TOP"
 SCENE_SHOWING, SCENE_HIDDEN = "showing", "hidden"
@@ -72,7 +85,8 @@ function zo_callLater(callback) callback() end
 function SetGameCameraUIMode() end
 this.RefreshItemTrackerPanel = function() hudRefreshes = hudRefreshes + 1 end
 this.UpdateEventRegistry = function() end
-this.Utils = { UserWarning = function(message) error(message) end, UserMessage = function() end }
+this.Utils = { UserWarning = function(message) error(message) end, UserMessage = function() end,
+    UserError = function(message) this.groupEditorError = message end }
 
 local function Click(control)
     local handler = control.handlers.OnClicked or control.handlers.OnMouseDown
@@ -85,6 +99,14 @@ local function Action(name) return GetControl(Right("ActionBar"), name) end
 local function Pattern(index) return GetControl(controls["InventoryCompanion_PatternEditRow_" .. index], "Edit") end
 local function PatternKind(index) return GetControl(controls["InventoryCompanion_PatternEditRow_" .. index], "LblKind") end
 local function PatternKindButton(index) return GetControl(controls["InventoryCompanion_PatternEditRow_" .. index], "BtnKind") end
+local function MarkerRow(index) return controls["InventoryCompanion_MarkerEditRow_" .. index] end
+local function MarkerCombo(index) return GetControl(MarkerRow(index), "Marker").combo end
+local function SelectMarker(index, markerId)
+    for _, item in ipairs(MarkerCombo(index).items) do
+        if item.markerId == markerId then item.callback(nil, item.name, item, true); return end
+    end
+    error("Marker is not offered: " .. markerId)
+end
 local function Equal(actual, expected, message) assert(actual == expected, message) end
 
 function this.GetGroupEditorTests()
@@ -96,8 +118,18 @@ function this.GetGroupEditorTests()
     local tests = {}
     local function Add(name, run)
         table.insert(tests, { name = name, run = function()
-            this.accountWide = { trackedRules = {} }
+            this.accountWide = { trackedRules = {}, fcoIntegrationState = "off" }
             this.character = { trackedRules = {}, useCharacterItemList = false }
+            this.FCOItemSaver.IsReady = function() return true end
+            this.FCOItemSaver.IsMarkerIdAvailable = function(id) return id >= 1 and id <= 3 end
+            this.FCOItemSaver.GetConditionsInactiveReason = function() return nil end
+            this.FCOItemSaver.GetAvailableMarkerChoices = function()
+                return {
+                    { id = 2, name = "Alpha", label = "icon Alpha" },
+                    { id = 1, name = "Beta", label = "icon Beta" },
+                    { id = 3, name = "Gamma", label = "icon Gamma" },
+                }
+            end
             this.preLoadedRulesets = {
                 default = {
                     displayName = "Default", patterns = { "a", "b", "c" },
@@ -110,6 +142,170 @@ function this.GetGroupEditorTests()
             run()
         end })
     end
+
+    Add("Group editor marker draft survives redraw and is discarded on leaving", function()
+        this.accountWide.fcoIntegrationState = "enabled"
+        this.RefreshGroupsEditor()
+        assert(not Right("BtnAddMarker").hidden and Right("BtnAddMarker").enabled)
+        Click(Right("BtnAddMarker"))
+        assert(MarkerCombo(1).selected:find("Select a marker", 1, true))
+        assert(this.accountWide.trackedRules.default == nil)
+        this.RefreshGroupsEditor()
+        assert(not MarkerRow(1).hidden and this.accountWide.trackedRules.default == nil)
+        Click(GetControl(MarkerRow(1), "BtnKind"))
+        assert(GetControl(MarkerRow(1), "LblKind").color[1] == 1)
+        Click(GetControl(MarkerRow(1), "BtnDelete"))
+        assert(MarkerRow(1).hidden and this.accountWide.trackedRules.default == nil)
+        Click(Right("BtnAddMarker"))
+        this.CreateCustomRule("other", "Other")
+        this.RefreshGroupsEditor()
+        Click(controls["InventoryCompanion_GroupRow_2"])
+        Click(controls["InventoryCompanion_GroupRow_1"])
+        assert(MarkerRow(1).hidden and this.accountWide.trackedRules.default == nil)
+        Click(Right("BtnAddMarker"))
+        local updateLayout = this.UpdateEditorLayout
+        this.UpdateEditorLayout = function() end
+        InventoryCompanion_GroupsWindow.handlers.OnEffectivelyHidden()
+        this.UpdateEditorLayout = updateLayout
+        this.RefreshGroupsEditor()
+        assert(MarkerRow(1).hidden and this.accountWide.trackedRules.default == nil)
+    end)
+
+    Add("Group editor marker selection moves and replaces without duplicating markers", function()
+        this.accountWide.fcoIntegrationState = "enabled"
+        this.RefreshGroupsEditor()
+        Click(Right("BtnAddMarker"))
+        SelectMarker(1, 1)
+        local saved = this.accountWide.trackedRules.default
+        assert(saved.markerConditions.include[1] == 1 and #saved.markerConditions.exclude == 0)
+        assert(MarkerCombo(1).selected == "icon Beta" and #MarkerCombo(1).items == 2)
+        Click(Right("BtnAddMarker"))
+        SelectMarker(2, 2)
+        assert(MarkerCombo(1).selected == "icon Alpha" and MarkerCombo(2).selected == "icon Beta")
+        Click(GetControl(MarkerRow(1), "BtnKind"))
+        assert(saved.markerConditions.include[1] == 1 and saved.markerConditions.exclude[1] == 2)
+        SelectMarker(1, 2)
+        assert(#saved.markerConditions.include == 1 and saved.markerConditions.include[1] == 2
+            and #saved.markerConditions.exclude == 0)
+        assert(this.GetRuntimeRules().default.patterns[1] == "a")
+        Click(GetControl(MarkerRow(1), "BtnDelete"))
+        assert(this.accountWide.trackedRules.default == nil)
+    end)
+
+    Add("Group editor marker rows preserve cross-side duplicates and section order", function()
+        this.accountWide.fcoIntegrationState = "enabled"
+        this.UpdateRulePatterns("default", { "a", "z" .. this.constants.RULE_PATTERN_EXCLUSION_SUFFIX })
+        this.UpdateRuleMarkerConditions("default", { include = { 1, 2 }, exclude = { 1 } })
+        this.RefreshGroupsEditor()
+        assert(MarkerCombo(1).selected == "icon Alpha" and MarkerCombo(2).selected == "icon Beta"
+            and MarkerCombo(3).selected == "icon Beta")
+        assert(controls["InventoryCompanion_PatternEditRow_1"].anchor.y < MarkerRow(1).anchor.y
+            and MarkerRow(2).anchor.y < controls["InventoryCompanion_PatternEditRow_2"].anchor.y
+            and controls["InventoryCompanion_PatternEditRow_2"].anchor.y < MarkerRow(3).anchor.y)
+        Click(GetControl(MarkerRow(3), "BtnKind"))
+        local conditions = this.accountWide.trackedRules.default.markerConditions
+        assert(#conditions.include == 2 and #conditions.exclude == 0)
+    end)
+
+    Add("Group editor marker availability and marker-only reset", function()
+        assert(Right("BtnAddMarker").hidden)
+        this.accountWide.fcoIntegrationState = "suspended"
+        this.RefreshGroupsEditor()
+        assert(not Right("BtnAddMarker").hidden and not Right("BtnAddMarker").enabled)
+        this.accountWide.fcoIntegrationState = "enabled"
+        this.FCOItemSaver.IsReady = function() return false end
+        this.RefreshGroupsEditor()
+        assert(not Right("BtnAddMarker").hidden and not Right("BtnAddMarker").enabled)
+        this.FCOItemSaver.IsReady = function() return true end
+        this.UpdateRuleMarkerConditions("default", { include = { 1 }, exclude = {} })
+        this.SetRuleFlag("default", "notify", true)
+        this.RefreshGroupsEditor()
+        assert(not Action("BtnReset").hidden)
+        Click(Action("BtnReset"))
+        assert(this.accountWide.trackedRules.default.markerConditions == nil
+            and this.accountWide.trackedRules.default.display.notify == true)
+    end)
+
+    Add("Group editor keeps saved marker identity when dropdown metadata is unavailable", function()
+        this.accountWide.fcoIntegrationState = "enabled"
+        this.UpdateRuleMarkerConditions("default", { include = { 1 }, exclude = {} })
+        this.FCOItemSaver.GetAvailableMarkerChoices = function()
+            return nil, "FCO marker metadata unavailable"
+        end
+        this.RefreshGroupsEditor()
+        assert(MarkerCombo(1).selected == "FCO marker 1 (name unavailable)"
+            and #MarkerCombo(1).items == 0)
+        assert(not Right("BtnAddMarker").enabled and this.groupEditorError == "FCO marker metadata unavailable")
+        assert(this.accountWide.trackedRules.default.markerConditions.include[1] == 1)
+    end)
+
+    Add("Group editor marker edits refresh matching and support undo and profile isolation", function()
+        this.accountWide.fcoIntegrationState = "enabled"
+        this.RefreshTrackedItemsEditor, this.RefreshAutoCategoryEditor = function() end, function() end
+        this.EndEditorVisit(InventoryCompanion_GroupsWindow)
+        this.RefreshGroupsEditor()
+        local mutation = this.AutoCategoryIntegration.OnRuleMutation
+        local notifications, polls = {}, 0
+        this.AutoCategoryIntegration.OnRuleMutation = function(kind, key)
+            notifications[#notifications + 1] = { kind, key }
+            mutation(kind, key)
+        end
+        local poll = this.StartTrackerMarkerPolling
+        this.StartTrackerMarkerPolling = function() polls = polls + 1 end
+        local oldRules, hud = this.GetRuntimeRules(), hudRefreshes
+        Click(Right("BtnAddMarker"))
+        SelectMarker(1, 1)
+        assert(this.GetRuntimeRules() ~= oldRules and hudRefreshes == hud + 1 and polls > 0)
+        assert(#notifications == 1 and notifications[1][1] == "patterns" and notifications[1][2] == "default")
+        local undo = GetControl(InventoryCompanion_GroupsWindow, "BtnUndo")
+        assert(not undo.hidden)
+        Click(undo)
+        assert(this.accountWide.trackedRules.default == nil)
+        Click(Right("BtnAddMarker"))
+        this.character.useCharacterItemList = true
+        this.InvalidateRuleCache()
+        this.RefreshGroupsEditor()
+        assert(MarkerRow(1).hidden and this.character.trackedRules.default == nil)
+        this.AutoCategoryIntegration.OnRuleMutation = mutation
+        this.StartTrackerMarkerPolling = poll
+    end)
+
+    Add("Group editor rejects unavailable marker selection without saving", function()
+        this.accountWide.fcoIntegrationState = "enabled"
+        this.RefreshGroupsEditor()
+        Click(Right("BtnAddMarker"))
+        this.FCOItemSaver.IsMarkerIdAvailable = function() return false end
+        SelectMarker(1, 1)
+        assert(this.groupEditorError:find("no longer available", 1, true))
+        assert(this.accountWide.trackedRules.default == nil and not MarkerRow(1).hidden)
+    end)
+
+    Add("Group editor preserves unsaved pattern text across marker redraws and undo discards it", function()
+        this.accountWide.fcoIntegrationState = "enabled"
+        this.RefreshTrackedItemsEditor, this.RefreshAutoCategoryEditor = function() end, function() end
+        this.EndEditorVisit(InventoryCompanion_GroupsWindow)
+        this.RefreshGroupsEditor()
+        local edit = Pattern(1)
+        edit:SetText("unsaved")
+        edit.handlers.OnTextChanged(edit)
+        this.RefreshGroupsEditor()
+        assert(Pattern(1):GetText() == "unsaved" and this.accountWide.trackedRules.default == nil)
+        Click(Right("BtnAddMarker"))
+        Click(GetControl(MarkerRow(1), "BtnKind"))
+        assert(Pattern(1):GetText() == "unsaved" and this.accountWide.trackedRules.default == nil)
+        SelectMarker(1, 1)
+        assert(Pattern(1):GetText() == "unsaved"
+            and this.GetRuntimeRules().default.patterns[1] == "a")
+        Click(GetControl(InventoryCompanion_GroupsWindow, "BtnUndo"))
+        assert(Pattern(1):GetText() == "a" and this.accountWide.trackedRules.default == nil)
+
+        edit = Pattern(1)
+        edit:SetText("saved after redraw")
+        edit.handlers.OnTextChanged(edit)
+        this.RefreshGroupsEditor()
+        Pattern(1):LoseFocus()
+        assert(this.accountWide.trackedRules.default.addedPatterns[1] == "saved after redraw")
+    end)
 
     Add("Group editor undo updates on focus-loss without rebuilding rows and resets its visit", function()
         this.RefreshTrackedItemsEditor, this.RefreshAutoCategoryEditor = function() end, function() end

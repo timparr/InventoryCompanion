@@ -556,6 +556,21 @@ end
 
 local trackerContextRevision = 0
 
+function this.RunWithIsolatedRuleState(callback)
+    local counts, invalid = itemCountsCache, cacheInvalid
+    local rules, saved, baseline = runtimeRules, cachedSavedRules, cachedBaseline
+    local diagnostics, revision = runtimeRuleDiagnostics, trackerContextRevision
+    itemCountsCache, cacheInvalid = {}, true
+    runtimeRules, cachedSavedRules, cachedBaseline = nil, nil, nil
+    runtimeRuleDiagnostics, trackerContextRevision = {}, 0
+    local ok, result = pcall(callback)
+    itemCountsCache, cacheInvalid = counts, invalid
+    runtimeRules, cachedSavedRules, cachedBaseline = rules, saved, baseline
+    runtimeRuleDiagnostics, trackerContextRevision = diagnostics, revision
+    if not ok then error(result, 0) end
+    return result
+end
+
 local function CopyValues(values)
     local copy = {}
     for key, value in pairs(values) do copy[key] = value end
@@ -1645,7 +1660,7 @@ function this.GetRuntimeRules(candidateSavedRules, candidateFCOCreated)
         fcoGroupsCreated = this.GetAutoCategoryProfile().fcoTestGroupsCreated == true
     end
     local firstAccess
-    if candidateSavedRules == nil and this.IsDevelopment == true and runtimeRuleDiagnostics.firstAccess == nil then
+    if candidateSavedRules == nil and runtimeRuleDiagnostics.firstAccess == nil then
         local caller = "unavailable"
         if type(debug) == "table" and type(debug.getinfo) == "function" then
             local callerInfo = debug.getinfo(2, "Sl")
@@ -2053,10 +2068,24 @@ function this.UpdateRulePatterns(ruleName, uiPatterns)
     this.AutoCategoryIntegration.OnRuleMutation("patterns", ruleName)
 end
 
+function this.UpdateRuleMarkerConditions(ruleName, conditions)
+    assert(type(ruleName) == "string" and ruleName ~= "" and ruleName ~= "miscellaneous",
+        "Marker conditions require an editable group")
+    if conditions ~= nil then CheckMarkerConditions(conditions, "Rule marker conditions") end
+    local savedRules = GetRawSavedRules()
+    assert(GetBaseline(ruleName) ~= nil or savedRules[ruleName] ~= nil,
+        "Marker conditions reference an unknown group: " .. ruleName)
+    if savedRules[ruleName] == nil then savedRules[ruleName] = {} end
+    savedRules[ruleName].markerConditions = conditions and CopySavedValue(conditions) or nil
+    PruneRule(savedRules, ruleName)
+    this.InvalidateRuleCache()
+    this.AutoCategoryIntegration.OnRuleMutation("patterns", ruleName)
+end
+
 function this.HasResettableRuleOverrides(ruleName)
     local saved = GetRawSavedRules()[ruleName]
     return saved ~= nil and (saved.displayName ~= nil or saved.patterns ~= nil
-        or saved.addedPatterns ~= nil or saved.removedPatterns ~= nil)
+        or saved.addedPatterns ~= nil or saved.removedPatterns ~= nil or saved.markerConditions ~= nil)
 end
 
 function this.CreateCustomRule(ruleName, displayName)
@@ -2091,6 +2120,7 @@ function this.ResetRule(ruleName)
         saved.patterns = nil
         saved.addedPatterns = nil
         saved.removedPatterns = nil
+        saved.markerConditions = nil
         PruneRule(savedRules, ruleName)
     end
     this.InvalidateRuleCache()

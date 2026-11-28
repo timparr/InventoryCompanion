@@ -105,6 +105,64 @@ function adapter.IsMarkerIdAvailable(markerId)
     return true
 end
 
+function adapter.GetAvailableMarkerChoices()
+    local reason = ReadinessFailure()
+    if reason then return nil, reason end
+    if type(FCOIS.GetLAMMarkerIconsDropdown) ~= "function" or type(FCOIS.BuildIconText) ~= "function" then
+        return nil, "FCO ItemSaver marker names and icons are unavailable"
+    end
+    local enabled = FCOIS.settingsVars.settings.isIconEnabled
+    if type(enabled) ~= "table" then
+        return nil, "FCO ItemSaver marker settings are unavailable"
+    end
+    for markerId, isEnabled in pairs(enabled) do
+        if type(markerId) ~= "number" or markerId < 1 or markerId >= math.huge
+            or markerId % 1 ~= 0 or type(isEnabled) ~= "boolean" then
+            return nil, "FCO ItemSaver marker settings are malformed"
+        end
+    end
+    -- GetIconText alone omits markers that use FCO's localized default names.
+    local names, markerIds = FCOIS.GetLAMMarkerIconsDropdown("standard", false, false)
+    if type(names) ~= "table" or type(markerIds) ~= "table" then
+        return nil, "FCO ItemSaver marker names and icons are unavailable"
+    end
+    local markerCount = 0
+    for index in pairs(markerIds) do
+        if type(index) ~= "number" or index < 1 or index >= math.huge or index % 1 ~= 0 then
+            return nil, "FCO ItemSaver marker metadata is malformed"
+        end
+        markerCount = markerCount + 1
+    end
+    local choices, seen = {}, {}
+    for index = 1, markerCount do
+        local markerId = markerIds[index]
+        if type(markerId) ~= "number" or markerId < 1 or markerId >= math.huge
+            or markerId % 1 ~= 0 or seen[markerId] then
+            return nil, "FCO ItemSaver marker metadata is malformed"
+        end
+        seen[markerId] = true
+        if enabled[markerId] == true then
+            local available, unavailableReason = adapter.IsMarkerIdAvailable(markerId)
+            if not available then return nil, unavailableReason end
+            local name = names[index]
+            if type(name) ~= "string" or name == "" then
+                return nil, "FCO ItemSaver marker " .. markerId .. " has no usable name or icon"
+            end
+            local label = FCOIS.BuildIconText(name, markerId)
+            if type(label) ~= "string" or label == "" then
+                return nil, "FCO ItemSaver marker " .. markerId .. " has no usable name or icon"
+            end
+            choices[#choices + 1] = { id = markerId, name = name, label = label }
+        end
+    end
+    table.sort(choices, function(a, b)
+        local left, right = a.name:lower(), b.name:lower()
+        if left == right then return a.id < b.id end
+        return left < right
+    end)
+    return choices
+end
+
 function adapter.GetInactiveReason(ruleKey)
     local state = this.accountWide.fcoIntegrationState
     if state == "suspended" then return "FCO suspended" end
@@ -553,23 +611,21 @@ end
 local function RemoveProfileFCOData(profile, keys)
     if profile.trackedRules then
         for key in pairs(keys) do
-            local baseline = this.preLoadedRulesets[key]
-            if baseline and not baseline.isFCOGroup then
-                profile.trackedRules[key] = { deletedBuiltIn = true }
-            else
-                profile.trackedRules[key] = nil
-            end
+            profile.trackedRules[key] = nil
         end
     end
     local contexts = profile.autoCategoryOrder and profile.autoCategoryOrder.contexts
     if contexts then
         for _, context in pairs(contexts) do
             for key in pairs(keys) do
-                local reference = "ic:" .. key
-                if context.display then RemoveReference(context.display, reference) end
-                if context.matching then RemoveReference(context.matching, reference) end
-                if context.hidden then context.hidden[reference] = nil end
-                if context.displayPositions then context.displayPositions[reference] = nil end
+                local baseline = this.preLoadedRulesets[key]
+                if not baseline or baseline.isFCOGroup then
+                    local reference = "ic:" .. key
+                    if context.display then RemoveReference(context.display, reference) end
+                    if context.matching then RemoveReference(context.matching, reference) end
+                    if context.hidden then context.hidden[reference] = nil end
+                    if context.displayPositions then context.displayPositions[reference] = nil end
+                end
             end
         end
     end
@@ -590,7 +646,10 @@ function adapter.TurnOff()
     end
     local removed, surviving = {}, {}
     for _, entry in ipairs(cleanup) do
-        for key in pairs(entry.keys) do removed[key] = true end
+        for key in pairs(entry.keys) do
+            local baseline = this.preLoadedRulesets[key]
+            if not baseline or baseline.isFCOGroup then removed[key] = true end
+        end
     end
     for key in pairs(removed) do
         local baseline = this.preLoadedRulesets[key]

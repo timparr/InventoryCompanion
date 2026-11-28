@@ -18,11 +18,11 @@ material, not approved implementation scope.
 
 ## Section A: 🛠️ In Progress & Immediate Tasks
 
-- **Final acceptance: schema-15 migration:** Exercise migration using an
-  actual older-schema DEV SavedVariables backup, with the required backup,
-  logout, restore, verification and recovery safeguards. This was deferred by
-  Tim on 2026-11-26; it is not yet a passed test. See the
-  [Scanning Refactor implementation record](<../DevDocs/Archive/ScanningRefactor/002 ScanningRefactor - Implementation Plan.md>).
+- No immediate tasks listed. FCO marker editing, Debug Key acceptance checks,
+  installation identity and selective-test isolation are completed and archived;
+  see the [completed-work index](../DevDocs/Archive/CompletedWork.md).
+  Actual schema-11 to schema-15 migration passed on 26 November 2026.
+  Normal F16 crafting/banking observation remains open under F16 below.
 
 ---
 
@@ -178,12 +178,34 @@ They may be refined or discarded during future triage.
 
 - **F16. Tracker Drift Verification (Idea):** Two linked options arising from the
   unexplained 25 November tracker mismatch (see the Scanning Refactor plan).
+  Start with [Find this file when Tim reports an F16 error](<Find this file when Tim reports an F16 error.md>)
+  when presented with `Tracker mismatch logged - see TODO F16` or a
+  `trackerMismatch` event; it records repeat evidence, diagnostic limits and
+  the next-recurrence procedure.
   (a) Visible alert: IMPLEMENTED in DEV 25 November for the acceptance pass.
   A chat/HUD error "Tracker mismatch logged - see TODO F16" appears only when
   logging is on and the mismatch was recorded; the item-detail log entry holds
-  the evidence. Decide later whether it stays, becomes DEV-only, or is removed
-  for release. The addon already detects drift, because every completed
-  full scan is compared with the incremental index.
+  the evidence. It is now shared by DEV and release; no runtime DEV-mode flag
+  remains. Eligible sliced scans compare against a current incrementally
+  updated index; synchronous scans do not, and absence of an alert does not
+  establish a verified clean result. Expanded event-history capture is
+  implemented; diagnostic format 4 additionally protects the first recorded
+  incident and recent context until explicit Clear while logging continues.
+  The investigation procedure requires verified archival before clearing
+  live diagnostics to rearm capture. On 27 November, three captured incidents
+  and an isolated reproduction identified a bulk-restack/full-update canary
+  assumption, corroborated by PersonalAssistant stack timestamps. The approved
+  correction records known bulk resyncs quietly while retaining the protected
+  F16 alert for unexpected drift. All 375 offline tests pass and independent
+  re-review is clear; in-game acceptance remains pending in the standalone
+  investigation.
+  Safe Debug Key acceptance checks now cover quiet resync, subsequent genuine
+  drift, cancellation/synchronous replacement, yielded reruns and protected
+  evidence without touching live inventory or diagnostics. Tim's 27 November
+  in-game run passed all five F16 and three evidence checks, verified in the
+  persisted report. Those executable implementation checks are complete;
+  normal crafting/banking observations remain in the
+  [retained closeout findings](<../DevDocs/Archive/FCOItemSaverUI/003 FCOItemSaverUI - Post-Implementation Findings.md>).
   (b) Post-burst verification scan:
   one full scan shortly after a transfer or crafting burst settles, which gives
   more comparisons and a meaningful clean result. A scan that also replaces the

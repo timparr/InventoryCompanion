@@ -80,12 +80,19 @@ local function ShouldListenBankCapacity()
 end
 
 local function OnBankOpened(eventCode, bankType)
+    this.NoteTrackerInventoryEvent("bank-open", nil, nil, "bankType=" .. tostring(bankType))
     if this.accountWide.autoMergeChests ~= false then
         this.OnBankOpened(eventCode, bankType)
     end
 end
 
 local function OnInventorySlotUpdate(eventCode, bagId, slotIndex, isNewItem, itemSoundCategory, updateReason, stackCountChange)
+    if this.DiagnosticLog.IsEnabled() then
+        this.NoteTrackerInventoryEvent("slot-event", bagId, slotIndex, string.format(
+            "reason=%s delta=%s newItem=%s trackerEnabled=%s",
+            tostring(updateReason), tostring(stackCountChange), tostring(isNewItem),
+            tostring(this.GetPanelSettings("Tracker").showTrackedItemsPanel ~= false)))
+    end
     this.HandleTrackedItemInventoryUpdate(bagId, slotIndex, stackCountChange)
 
     if this.HasCapacityNotifications() then
@@ -226,6 +233,7 @@ function this.UpdateEventRegistry()
                 )
             end
             activeListeners[eventId] = listener.eventCode
+            this.NoteTrackerInventoryEvent("listener-added", nil, nil, eventId)
         end
     end
 
@@ -233,6 +241,7 @@ function this.UpdateEventRegistry()
         if not desiredListeners[eventId] then
             EVENT_MANAGER:UnregisterForEvent(eventId, eventCode)
             activeListeners[eventId] = nil
+            this.NoteTrackerInventoryEvent("listener-removed", nil, nil, eventId)
         end
     end
 end

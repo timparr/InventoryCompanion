@@ -1,3 +1,0 @@
-InventoryCompanion = {
-    IsDevelopment = true,
-}

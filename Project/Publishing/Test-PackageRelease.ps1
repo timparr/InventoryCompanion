@@ -4,7 +4,7 @@ param()
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 $sourceRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot "..\.."))
-$fixtureRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("InventoryCompanion-package-test-" + [guid]::NewGuid().ToString("N"))
+$fixtureRoot = Join-Path $sourceRoot (".package-test-" + [guid]::NewGuid().ToString("N"))
 $liveRoot = Join-Path $fixtureRoot "live"
 $addonsRoot = Join-Path $liveRoot "AddOns"
 $devRoot = Join-Path $addonsRoot "InventoryCompanion_DEV"
@@ -192,6 +192,7 @@ try {
     )
     $paths = @(
         "Project\Publishing\PackageRelease.ps1"
+        "Project\Publishing\Publish-ESOUI.ps1"
         "Project\Publishing\ReleaseWaiver.ps1"
         "Project\Processes\Release.md"
         "Project\Processes\Templates\ReleaseReview.md"
@@ -239,6 +240,66 @@ try {
     }
     [System.IO.File]::WriteAllBytes($manifest, $originalManifest)
 
+    $initPath = Join-Path $devRoot "Core\Init.lua"
+    $originalInitBytes = [System.IO.File]::ReadAllBytes($initPath)
+    $originalInit = [System.Text.Encoding]::GetEncoding(28591).GetString($originalInitBytes)
+    foreach ($lineEnding in @("`n", "`r`n")) {
+        foreach ($withBom in @($false, $true)) {
+            $prefix = if ($withBom) { [byte[]](0xEF, 0xBB, 0xBF) } else { [byte[]]@() }
+            $text = "-- fixture$lineEnding    Name = `"InventoryCompanion_DEV`",$lineEnding    SettingsName = `"InventoryCompanion_SavedVariables_dev`",$lineEnding-- café"
+            $inputBytes = [byte[]]($prefix + [System.Text.Encoding]::UTF8.GetBytes($text))
+            $releaseBytes = Convert-InstallationInit $inputBytes "DEV"
+            $roundtrip = Convert-InstallationInit $releaseBytes "Release"
+            Assert ([Convert]::ToBase64String($roundtrip) -ceq [Convert]::ToBase64String($inputBytes)) "Identity conversion did not preserve BOM, line endings and unrelated bytes."
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try {
+                $sourceHash = [BitConverter]::ToString($sha.ComputeHash($inputBytes)).Replace("-", "")
+                $candidateFileHash = [BitConverter]::ToString($sha.ComputeHash($releaseBytes)).Replace("-", "")
+            } finally { $sha.Dispose() }
+            $runtimePaths = @("Core\Init.lua")
+            $sourceRecords = @([pscustomobject]@{ Path = "Core\Init.lua"; Hash = $sourceHash })
+            $candidateRecords = @([pscustomobject]@{ Path = "Core\Init.lua"; Hash = $candidateFileHash })
+            Assert ((Get-HotfixRuntimeIdentity $sourceRecords $runtimePaths) -eq (Get-HotfixRuntimeIdentity $candidateRecords $runtimePaths $releaseBytes)) "Canonical runtime identity changed for equivalent bytes."
+            Assert-Fails { Get-HotfixRuntimeIdentity $sourceRecords $runtimePaths $releaseBytes } "do not match the frozen record"
+            $changed = [byte[]]($releaseBytes + [byte[]]@(10))
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try { $changedHash = [BitConverter]::ToString($sha.ComputeHash($changed)).Replace("-", "") } finally { $sha.Dispose() }
+            $changedRecords = @([pscustomobject]@{ Path = "Core\Init.lua"; Hash = $changedHash })
+            Assert ((Get-HotfixRuntimeIdentity $sourceRecords $runtimePaths) -ne (Get-HotfixRuntimeIdentity $changedRecords $runtimePaths $changed)) "Canonical identity concealed an unrelated Init change."
+        }
+    }
+    foreach ($malformed in @(
+        "    Name = `"wrong`",`n    SettingsName = `"InventoryCompanion_SavedVariables`","
+        "    Name = `"InventoryCompanion`",`n    Name = `"InventoryCompanion`",`n    SettingsName = `"InventoryCompanion_SavedVariables`","
+        "    Name = `"InventoryCompanion`",`n    SettingsName = `"wrong`","
+        "    Name = `"InventoryCompanion`",`n    SettingsName = `"InventoryCompanion_SavedVariables`",`n    SettingsName = `"InventoryCompanion_SavedVariables`","
+    )) {
+        Assert-Fails { Convert-InstallationInit ([System.Text.Encoding]::UTF8.GetBytes($malformed)) "Release" } "runtime identity assignment"
+    }
+    foreach ($case in @(
+        @{ Path = $initPath; Text = $originalInit.Replace('    Name = "InventoryCompanion_DEV",', ''); Message = "runtime identity assignment" }
+        @{ Path = $initPath; Text = $originalInit.Replace('    Name = "InventoryCompanion_DEV",', '    Name = "wrong",'); Message = "runtime identity assignment" }
+        @{ Path = $initPath; Text = $originalInit.Replace('    Name = "InventoryCompanion_DEV",', "    Name = `"InventoryCompanion_DEV`",`n    Name = `"InventoryCompanion_DEV`","); Message = "runtime identity assignment" }
+        @{ Path = $initPath; Text = $originalInit.Replace('    SettingsName = "InventoryCompanion_SavedVariables_dev",', ''); Message = "runtime identity assignment" }
+        @{ Path = $initPath; Text = $originalInit.Replace('    SettingsName = "InventoryCompanion_SavedVariables_dev",', '    SettingsName = "wrong",'); Message = "runtime identity assignment" }
+        @{ Path = $initPath; Text = $originalInit.Replace('    SettingsName = "InventoryCompanion_SavedVariables_dev",', "    SettingsName = `"InventoryCompanion_SavedVariables_dev`",`n    SettingsName = `"InventoryCompanion_SavedVariables_dev`","); Message = "runtime identity assignment" }
+        @{ Path = $initPath; Text = $originalInit.Replace("    Version = `"$version`",", '    Version = "0.0.1",'); Message = "Runtime version must match" }
+        @{ Path = $manifest; Text = $originalManifestText -replace '(?m)^## Title:.*\r?\n', ''; Message = "manifest Title" }
+        @{ Path = $manifest; Text = $originalManifestText.Replace('InventoryCompanion [DEV]', 'wrong'); Message = "manifest Title" }
+        @{ Path = $manifest; Text = $originalManifestText + "`n## Title: InventoryCompanion [DEV]"; Message = "manifest Title" }
+        @{ Path = $manifest; Text = $originalManifestText -replace '(?m)^## SavedVariables:.*\r?\n', ''; Message = "manifest SavedVariables" }
+        @{ Path = $manifest; Text = $originalManifestText.Replace('InventoryCompanion_SavedVariables_dev', 'wrong'); Message = "manifest SavedVariables" }
+        @{ Path = $manifest; Text = $originalManifestText + "`n## SavedVariables: InventoryCompanion_SavedVariables_dev InventoryCompanion_Diagnostics"; Message = "manifest SavedVariables" }
+        @{ Path = $manifest; Text = $originalManifestText -replace '(?m)^Core[/\\]LoadCheck\.lua\r?\n', ''; Message = "Core\LoadCheck.lua before Core\Init.lua" }
+    )) {
+        [System.IO.File]::WriteAllBytes($case.Path, [System.Text.Encoding]::GetEncoding(28591).GetBytes($case.Text))
+        Assert-Fails { & $script -Action Stage } $case.Message
+        Assert (-not (Test-Path -LiteralPath $candidate)) "Invalid identity created a candidate."
+        Assert (-not (Test-Path -LiteralPath (Join-Path $devRoot "SavedVariables"))) "Invalid identity created backups."
+        [System.IO.File]::WriteAllBytes($manifest, $originalManifest)
+        [System.IO.File]::WriteAllBytes($initPath, $originalInitBytes)
+    }
+
     $review = $review.
         Replace("Review status: COMPLETE - no findings", "Review status: COMPLETE - findings present").
         Replace("- No findings identified in the assessed scope.", "- **F-1 — RESOLVED. Synthetic issue was corrected.**").
@@ -260,10 +321,10 @@ try {
     Assert-Fails { & $script -Action Stage } "Refusing to overwrite"
     Remove-Item -LiteralPath $candidate
     $stageOutput = @(& $script -Action Stage)
-    Assert (($stageOutput -join "`n") -match "runtime version=$([regex]::Escape($version)), DEV=false") "Staging did not identify the release version."
+    Assert (($stageOutput -join "`n") -match "runtime version=$([regex]::Escape($version)), AddOnVersion=") "Staging did not identify the release version."
     Assert (($stageOutput -join "`n") -match "Only runtime files and the prepared combined ReadMe.bbcode") "Staging did not describe its limited file set."
     $backupDirectory = Join-Path $devRoot "SavedVariables"
-    $releaseBackups = @(Get-ChildItem -LiteralPath $backupDirectory -Filter "InventoryCompanion-*.lua" -File)
+    $releaseBackups = @(Get-ChildItem -LiteralPath $backupDirectory -Filter "InventoryCompanion_RELEASE-*.lua" -File)
     $devBackups = @(Get-ChildItem -LiteralPath $backupDirectory -Filter "InventoryCompanion_DEV-*.lua" -File)
     Assert ($releaseBackups.Count -eq 1 -and $devBackups.Count -eq 1) "Staging did not back up both SavedVariables files."
     Assert ((Get-FileHash -LiteralPath $savedVariables).Hash -eq (Get-FileHash -LiteralPath $releaseBackups[0].FullName).Hash) "Release SavedVariables backup differs from its source."
@@ -274,6 +335,15 @@ try {
     Assert (-not (Test-Path -LiteralPath (Join-Path $candidate "currency-panel-settings.svg"))) "Manual resource was staged."
     Assert (-not (Test-Path -LiteralPath (Join-Path $candidate "Core\Development.lua"))) "Development bootstrap leaked into candidate."
     $releaseManifest = Get-Content -LiteralPath (Join-Path $candidate "InventoryCompanion.txt") -Raw
+    $expectedManifest = $originalManifestText.Replace('InventoryCompanion [DEV]', 'InventoryCompanion').Replace('InventoryCompanion_SavedVariables_dev', 'InventoryCompanion_SavedVariables')
+    Assert ($releaseManifest -ceq $expectedManifest) "Release manifest differs beyond identity substitutions."
+    $expectedInitText = $originalInit.Replace('    Name = "InventoryCompanion_DEV",', '    Name = "InventoryCompanion",').
+        Replace('    SettingsName = "InventoryCompanion_SavedVariables_dev",', '    SettingsName = "InventoryCompanion_SavedVariables",')
+    $expectedInitBytes = [System.Text.Encoding]::GetEncoding(28591).GetBytes($expectedInitText)
+    Assert ([Convert]::ToBase64String([System.IO.File]::ReadAllBytes((Join-Path $candidate "Core\Init.lua"))) -ceq [Convert]::ToBase64String($expectedInitBytes)) "Packaged Init changed beyond identity substitutions."
+    foreach ($relativePath in @($manifestLines | ForEach-Object { $_.Trim().Replace('/', '\') } | Where-Object { $_ -and -not $_.StartsWith("#") -and -not $_.StartsWith("--") -and $_ -ne "Core\Init.lua" })) {
+        Assert ((Get-FileHash -LiteralPath (Join-Path $candidate $relativePath)).Hash -eq (Get-FileHash -LiteralPath (Join-Path $devRoot $relativePath)).Hash) "Packaged runtime differs: $relativePath"
+    }
     $releaseManifestBytes = [System.IO.File]::ReadAllBytes((Join-Path $candidate "InventoryCompanion.txt"))
     Assert (-not ($releaseManifestBytes.Length -ge 3 -and $releaseManifestBytes[0] -eq 0xEF -and
         $releaseManifestBytes[1] -eq 0xBB -and $releaseManifestBytes[2] -eq 0xBF)) "Release manifest contains a UTF-8 BOM."
@@ -400,7 +470,7 @@ try {
     Set-Content -LiteralPath $hotfixEvidence -Value "Synthetic DEV diagnostic evidence." -Encoding UTF8
     $waiverTemplate = Get-Content -LiteralPath (Join-Path $devRoot "Project\Processes\Templates\HotfixReleaseWaiver.md") -Raw
     $hotfixRuntimeFiles = @((Get-Content -LiteralPath $manifest | ForEach-Object { $_.Trim().Replace('/', '\') }) |
-        Where-Object { $_ -and -not $_.StartsWith("#") -and -not $_.StartsWith("--") -and $_ -ne "Core\Development.lua" })
+        Where-Object { $_ -and -not $_.StartsWith("#") -and -not $_.StartsWith("--") })
     $hotfixRuntimeRecords = @(foreach ($relativePath in $hotfixRuntimeFiles) {
         [pscustomobject]@{
             Path = $relativePath
@@ -437,6 +507,8 @@ try {
     Assert (($hotfixStageOutput -join "`n") -match "Hotfix waiver accepted") "Stage did not identify the hotfix waiver path."
     $hotfixState = Get-Content -LiteralPath (Join-Path $devRoot "Project\Publishing\.release-test\state.json") -Raw | ConvertFrom-Json
     Assert ($hotfixState.ReleaseMode -eq "Hotfix") "Staging did not retain the hotfix release mode."
+    $nextHotfixPatch = "{0}.{1}.{2}" -f [int]$hotfixVersion.Split('.')[0], [int]$hotfixVersion.Split('.')[1], (1 + [int]$hotfixVersion.Split('.')[2])
+    Assert ((Get-Content -LiteralPath $manifest -Raw) -match "(?m)^## Version: $([regex]::Escape($nextHotfixPatch))\s*$") "Hotfix Stage did not advance DEV version."
     $hotfixCandidateHash = Get-CandidateIdentity
     $stagedWaiver = Get-Content -LiteralPath $reviewPath -Raw
     Assert ($stagedWaiver -match "(?m)^Candidate SHA256: $hotfixCandidateHash\s*$") "Hotfix waiver did not receive the staged candidate hash."
@@ -449,6 +521,28 @@ try {
     Assert ($hotfixReport -match '(?m)^Status: \[Hotfix Waiver - Package Verified\]\s*$') "Finalization did not mark the hotfix package verified."
     Assert ($hotfixReport -match '(?m)^Full standards review: SKIPPED\s*$') "Finalization disguised the skipped standards review."
     Assert ($hotfixReport -match '(?m)^Package verification: PASS') "Finalization did not record package verification."
+    $publishScript = Join-Path $devRoot "Project\Publishing\Publish-ESOUI.ps1"
+    $publicationOutput = @(& $publishScript -Action Publish -Id 123 -Compatible "1.2.3" -WhatIf)
+    Assert (($publicationOutput -join "`n") -match "Package:") "Hotfix publication verification did not reach the no-upload approval boundary."
+    $originalZipBytes = [System.IO.File]::ReadAllBytes($hotfixArchive)
+    $archive = [System.IO.Compression.ZipFile]::Open($hotfixArchive, [System.IO.Compression.ZipArchiveMode]::Update)
+    try {
+        $entry = $archive.GetEntry("InventoryCompanion/Core/LoadCheck.lua")
+        $entry.Delete()
+        $entry = $archive.CreateEntry("InventoryCompanion/Core/LoadCheck.lua")
+        $writer = [System.IO.StreamWriter]::new($entry.Open())
+        try { $writer.Write("-- tampered runtime") } finally { $writer.Dispose() }
+    } finally { $archive.Dispose() }
+    Copy-Item -LiteralPath $hotfixArchive -Destination $hotfixZip -Force
+    Assert-Fails { & $publishScript -Action Publish -Id 123 -Compatible "1.2.3" -WhatIf } "differs from its frozen candidate record"
+    [System.IO.File]::WriteAllBytes($hotfixArchive, $originalZipBytes)
+    [System.IO.File]::WriteAllBytes($hotfixZip, $originalZipBytes)
+    $archive = [System.IO.Compression.ZipFile]::Open($hotfixArchive, [System.IO.Compression.ZipArchiveMode]::Update)
+    try { $null = $archive.CreateEntry("InventoryCompanion/Core/Init.lua") } finally { $archive.Dispose() }
+    Copy-Item -LiteralPath $hotfixArchive -Destination $hotfixZip -Force
+    Assert-Fails { & $publishScript -Action Publish -Id 123 -Compatible "1.2.3" -WhatIf } "exactly one runtime entry"
+    [System.IO.File]::WriteAllBytes($hotfixArchive, $originalZipBytes)
+    [System.IO.File]::WriteAllBytes($hotfixZip, $originalZipBytes)
     & $script -Action Cancel | Out-Null
     Assert (-not (Test-Path -LiteralPath $candidate)) "Hotfix cancellation left the managed test installation."
 

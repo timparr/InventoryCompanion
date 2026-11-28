@@ -2,15 +2,62 @@ function Test-HotfixReleaseWaiver([string]$Content) {
     return $Content -match '(?m)^# Hotfix Release Waiver\s*$'
 }
 
-function Get-HotfixRuntimeIdentity([object[]]$Records, [string[]]$RuntimeFiles) {
+function Convert-InstallationInit([byte[]]$Bytes, [ValidateSet("DEV", "Release")][string]$From) {
+    # Latin-1 maps each byte to one character, so unrelated bytes remain unchanged.
+    $encoding = [System.Text.Encoding]::GetEncoding(28591)
+    $content = $encoding.GetString($Bytes)
+    $values = if ($From -eq "DEV") {
+        @(
+            @{ Name = "Name"; Expected = "InventoryCompanion_DEV"; Replacement = "InventoryCompanion" }
+            @{ Name = "SettingsName"; Expected = "InventoryCompanion_SavedVariables_dev"; Replacement = "InventoryCompanion_SavedVariables" }
+        )
+    } else {
+        @(
+            @{ Name = "Name"; Expected = "InventoryCompanion"; Replacement = "InventoryCompanion_DEV" }
+            @{ Name = "SettingsName"; Expected = "InventoryCompanion_SavedVariables"; Replacement = "InventoryCompanion_SavedVariables_dev" }
+        )
+    }
+    foreach ($value in $values) {
+        $name, $expected, $replacement = $value.Name, $value.Expected, $value.Replacement
+        $assignments = [regex]::Matches($content, "(?m)^[ `t]*$name[ `t]*=")
+        $literal = "    $name = `"$expected`","
+        $pattern = "(?m)^$([regex]::Escape($literal))(?=\r?$)"
+        if ($assignments.Count -ne 1 -or [regex]::Matches($content, $pattern).Count -ne 1) {
+            throw "Expected exactly one $From runtime identity assignment: $literal"
+        }
+        $content = [regex]::Replace($content, $pattern, "    $name = `"$replacement`",")
+    }
+    return ,$encoding.GetBytes($content)
+}
+
+function Get-HotfixRuntimeIdentity([object[]]$Records, [string[]]$RuntimeFiles, [byte[]]$CandidateInitBytes = $null) {
     $identityLines = [System.Collections.Generic.List[string]]::new()
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($relativePath in $RuntimeFiles) {
+        if (-not $seen.Add($relativePath)) {
+            throw "Duplicate hotfix runtime path: '$relativePath'."
+        }
         $matches = @($Records | Where-Object { $_.Path -eq $relativePath })
         if ($matches.Count -ne 1) {
             throw "Hotfix runtime identity requires exactly one record for '$relativePath'."
         }
-        $identityLines.Add("$relativePath|$($matches[0].Hash)")
+        $hash = $matches[0].Hash
+        if ($relativePath -eq "Core\Init.lua" -and $null -ne $CandidateInitBytes) {
+            $sha = [System.Security.Cryptography.SHA256]::Create()
+            try {
+                $actualHash = [System.BitConverter]::ToString($sha.ComputeHash($CandidateInitBytes)).Replace("-", "")
+                if ($actualHash -ne $hash) {
+                    throw "Hotfix candidate Init bytes do not match the frozen record."
+                }
+                $canonicalBytes = Convert-InstallationInit $CandidateInitBytes "Release"
+                $hash = [System.BitConverter]::ToString($sha.ComputeHash($canonicalBytes)).Replace("-", "")
+            } finally {
+                $sha.Dispose()
+            }
+        }
+        $identityLines.Add("$relativePath|$hash")
     }
+    if (-not $seen.Contains("Core\Init.lua")) { throw "Hotfix runtime identity requires Core\Init.lua." }
     $identity = (@($identityLines | Sort-Object) -join "`n")
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try {
@@ -22,8 +69,8 @@ function Get-HotfixRuntimeIdentity([object[]]$Records, [string[]]$RuntimeFiles) 
     }
 }
 
-function Assert-HotfixRuntimeIdentity([string]$Content, [object[]]$Records, [string[]]$RuntimeFiles) {
-    $expected = Get-HotfixRuntimeIdentity $Records $RuntimeFiles
+function Assert-HotfixRuntimeIdentity([string]$Content, [object[]]$Records, [string[]]$RuntimeFiles, [byte[]]$CandidateInitBytes = $null) {
+    $expected = Get-HotfixRuntimeIdentity $Records $RuntimeFiles $CandidateInitBytes
     if ($Content -notmatch "(?m)^UAT runtime identity: $([regex]::Escape($expected))\s*$") {
         throw "Hotfix UAT runtime identity does not match the runtime files being staged or published."
     }

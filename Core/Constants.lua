@@ -226,7 +226,7 @@ this.defaultsAccount = {
     bankItemDelay = 100,
     guildBankPartialWithdrawEnabled = true,
     debugEnabled = false,
-    diagnosticLoggingEnabled = this.IsDevelopment == true,
+    diagnosticLoggingEnabled = false,
     fcoIntegrationState = "off",
     debug = {},
     autoCategoryTimingThresholdMs = 500,

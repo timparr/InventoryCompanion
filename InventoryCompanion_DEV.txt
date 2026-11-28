@@ -9,7 +9,6 @@
 ## OptionalDependsOn: AutoCategory
 
 Core/LoadCheck.lua
-Core/Development.lua
 Bindings.xml
 
 -- 1. Core Framework, Utilities & Settings
@@ -22,6 +21,7 @@ Core/ContextMenus.lua
 Core/Settings.lua
 Core/Scanning.lua
 Core/FCOItemSaver.lua
+Core/AcceptanceTests.lua
 
 -- 2. Banking & Inventory Progress Modules
 Banking/CurrencyHelper.lua

@@ -183,34 +183,77 @@ function GetFCOItemSaverTests()
         assert(next(this.preLoadedRulesets) == nil)
     end)
 
-    Add("FCO turn-off removes arbitrary marker groups and tombstones built-ins without harming unrelated rules", function()
+    Add("FCO turn-off removes custom marker groups and restores built-ins without losing their AC positions", function()
         local profile, saved = Setup()
         this.accountWide.fcoIntegrationState = "enabled"
         this.preLoadedRulesets.original = { displayName = "Original" }
         profile.trackedRules.custom = { markerConditions = { include = { 1, 2 }, exclude = { 3 } } }
-        profile.trackedRules.original = { markerConditions = { include = {}, exclude = { 1 } } }
+        profile.trackedRules.original = { markerConditions = { include = {}, exclude = { 1 } },
+            displayName = "Changed", display = { show = false }, autoCategoryEnabled = false }
         profile.trackedRules.__ic_fco_deconstruct = { patterns = { "ordinary" } }
         profile.trackedRules.unrelated = { patterns = { "keep" } }
         local order = profile.autoCategoryOrder.contexts.backpack
         order.display = { "ic:custom", "ic:original", "ic:unrelated" }
         order.matching = { "ic:original", "ic:custom", "ic:unrelated" }
         order.hidden["ic:custom"] = true
+        order.hidden["ic:original"] = true
         order.displayPositions["ic:original"] = 2
         local backup = { trackedRules = {
             backupCustom = { markerConditions = { include = { 3 }, exclude = {} } },
+            original = { markerConditions = { include = { 1 }, exclude = {} }, display = { show = false } },
             keep = { patterns = { "unchanged" } },
         }, autoCategoryOrder = NewOrder() }
+        backup.autoCategoryOrder.contexts.bank.display = { "ic:original" }
+        backup.autoCategoryOrder.contexts.bank.hidden["ic:original"] = true
         saved.Default.other = { character = { accountWideListBackup = backup } }
+        local removed
+        this.AutoCategoryIntegration.PreflightDeletedFCOGroups = function(keys) removed = keys; return {} end
         this.FCOItemSaver.TurnOff()
         assert(profile.trackedRules.custom == nil
-            and profile.trackedRules.original.deletedBuiltIn == true
+            and profile.trackedRules.original == nil
             and profile.trackedRules.__ic_fco_deconstruct.patterns[1] == "ordinary"
             and profile.trackedRules.unrelated.patterns[1] == "keep")
-        assert(table.concat(order.display, ",") == "ic:unrelated"
-            and table.concat(order.matching, ",") == "ic:unrelated"
-            and order.hidden["ic:custom"] == nil and order.displayPositions["ic:original"] == nil)
-        assert(backup.trackedRules.backupCustom == nil and backup.trackedRules.keep.patterns[1] == "unchanged")
+        assert(table.concat(order.display, ",") == "ic:original,ic:unrelated"
+            and table.concat(order.matching, ",") == "ic:original,ic:unrelated"
+            and order.hidden["ic:custom"] == nil and order.hidden["ic:original"] == true
+            and order.displayPositions["ic:original"] == 2)
+        assert(removed.custom and not removed.original)
+        assert(backup.trackedRules.backupCustom == nil and backup.trackedRules.original == nil
+            and backup.trackedRules.keep.patterns[1] == "unchanged"
+            and backup.autoCategoryOrder.contexts.bank.display[1] == "ic:original"
+            and backup.autoCategoryOrder.contexts.bank.hidden["ic:original"])
         assert(FCOIS.markedItems[1] and FCOIS.markedItems[2] and FCOIS.markedItems[3])
+    end)
+
+    Add("FCO marker choices expose enabled available names and report malformed metadata", function()
+        Setup()
+        local names = { [1] = "Beta", [2] = "Alpha", [3] = "Hidden" }
+        FCOIS.settingsVars.settings.isIconEnabled[3] = false
+        FCOIS.GetIconText = function() return nil end
+        FCOIS.GetLAMMarkerIconsDropdown = function(kind, withIcons, withNone)
+            assert(kind == "standard" and withIcons == false and withNone == false)
+            return names, { 1, 2, 3 }
+        end
+        FCOIS.BuildIconText = function(name, id)
+            assert(name == names[id])
+            return "icon " .. name
+        end
+        local choices = this.FCOItemSaver.GetAvailableMarkerChoices()
+        assert(#choices == 2 and choices[1].id == 2 and choices[1].label == "icon Alpha"
+            and choices[2].id == 1)
+        names[1] = nil
+        local result, reason = this.FCOItemSaver.GetAvailableMarkerChoices()
+        assert(result == nil and reason:find("no usable name or icon", 1, true))
+        names[1] = "Custom Beta"
+        choices = this.FCOItemSaver.GetAvailableMarkerChoices()
+        assert(choices[2].name == "Custom Beta" and choices[2].label == "icon Custom Beta")
+        FCOIS.markedItems[1] = false
+        result, reason = this.FCOItemSaver.GetAvailableMarkerChoices()
+        assert(result == nil and reason:find("storage is malformed", 1, true))
+        FCOIS.markedItems[1] = {}
+        FCOIS.GetLAMMarkerIconsDropdown = function() return names, { [2] = 1 } end
+        result, reason = this.FCOItemSaver.GetAvailableMarkerChoices()
+        assert(result == nil and reason:find("metadata is malformed", 1, true))
     end)
 
     Add("FCO marker collection uses changed custom conditions instead of legacy key identity", function()

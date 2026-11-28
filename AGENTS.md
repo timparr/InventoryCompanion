@@ -14,6 +14,7 @@
 - When the saved-variable schema version changes from the previous release, UAT must exercise migration using an actual older-schema SavedVariables backup. Follow the release checklist's backup, logout, restore, verification, and recovery safeguards; synthetic migration tests alone are insufficient.
 - After boundary validation, maintained internal code must rely on its established contracts and fail near the root cause when they are violated, rather than repeatedly guarding against defects we can fix.
 - Apply this rule to every implementation, refactor, bug fix, and review.
+- DEV/release differ only in installation names: packaging substitutes literal `Name` and `SettingsName` values in `Core/Init.lua` and the manifest. Do not introduce a runtime DEV-mode flag or DEV-only behavior; share diagnostics and guard saved-data test mutations with explicit confirmation.
 
 ## Instruction Maintenance
 
