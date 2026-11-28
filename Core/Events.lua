@@ -133,7 +133,8 @@ local function OnCurrencyUpdate(eventCode, currencyType, currencyLocation, newAm
     if not ShouldRefresh() then
         return
     end
-    Enqueue("RefreshFromCurrencyUpdate", function()
+    local key = string.format("RefreshFromCurrencyUpdate:%s:%s", tostring(currencyType), tostring(currencyLocation))
+    Enqueue(key, function()
         if this.IsCurrencyResourceVisible(currencyType, currencyLocation) then this.RefreshCurrencyPanel() end
         if this.IsCurrencyProgressBarVisible(currencyType) then this.RefreshResourceProgressBars() end
         this.UpdateEventRegistry()

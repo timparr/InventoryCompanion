@@ -58,7 +58,7 @@ function IsESOPlusSubscriber() return false end
 TOPLEFT, SCENE_SHOWING, SCENE_HIDDEN = "TOPLEFT", "showing", "hidden"
 TOPRIGHT, BOTTOMRIGHT, RIGHT, DT_HIGH, KEY_ESCAPE = "TOPRIGHT", "BOTTOMRIGHT", "RIGHT", 1, 27
 MOUSE_BUTTON_INDEX_LEFT, EVENT_GLOBAL_MOUSE_DOWN = 1, 9
-BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK = 1, 2, 3
+BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK, BAG_VIRTUAL = 1, 2, 3, 4
 SCENE_MANAGER = {}
 ZO_Scene = { New = function()
     return { AddFragment = function() end, RegisterCallback = function() end }
@@ -217,6 +217,38 @@ function this.GetItemEditorTests()
         this.RefreshTrackedItemsEditor()
         assert(not Row(1).hidden and Row(1).entry.key == "default")
         assert(this.accountWide.trackedRules.default == saved and saved.display.notify == true)
+    end)
+
+    Add("Item editor untracked filter evaluates marker groups by slot", function()
+        this.GetSettingsProfile().filterUntracked = true
+        this.GetSettingsProfile().filterCraftbag = true
+        local runtime = this.GetRuntimeRules()
+        runtime.default.markerConditions = { include = { 1 }, exclude = {} }
+        inventory = {
+            { itemId = 10, link = "A marked", icon = "icon", bagId = BAG_BACKPACK, slotIndex = 5 },
+            { itemId = 11, link = "B unmarked", icon = "icon", bagId = BAG_BANK, slotIndex = 6 },
+            { itemId = 12, link = "C craft bag", icon = "icon", bagId = BAG_VIRTUAL, slotIndex = 7 },
+        }
+        local previousReadMarkers = this.FCOItemSaver.ReadMarkers
+        local previousSubscriber = IsESOPlusSubscriber
+        IsESOPlusSubscriber = function() return true end
+        this.FCOItemSaver.ReadMarkers = function(ids, bagId, slotIndex)
+            assert(ids[1] == 1)
+            assert(bagId ~= BAG_VIRTUAL, "FCO markers must not be queried for the craft bag")
+            return nil, { [1] = bagId == BAG_BACKPACK and slotIndex == 5 }
+        end
+        local ok, failure = pcall(function()
+            this.RefreshTrackedItemsEditor()
+            assert(not Row(1).hidden and Row(1).entry.key == 11 and Row(1).entry.isUntracked,
+                "Only the item not matched by a marker should be listed as untracked")
+            assert(not Row(2).hidden and Row(2).entry.key == 12 and Row(2).entry.isUntracked,
+                "The craft bag item should remain untracked")
+            assert(not Row(3).hidden and Row(3).entry.key == "default",
+                "The marker group should remain visible")
+        end)
+        this.FCOItemSaver.ReadMarkers = previousReadMarkers
+        IsESOPlusSubscriber = previousSubscriber
+        assert(ok, failure)
     end)
 
     Add("Item editor toggles absent Show from its effective true default", function()

@@ -3,6 +3,7 @@
 ## Processes
 
 - Before starting any task, check [Project/Processes](Project/Processes/README.md) for an applicable process and follow its discussion, independent-review, and approval gates. Use [FeatureDevelopment.md](Project/Processes/FeatureDevelopment.md) for specification, planning, implementation, and acceptance; use [Release.md](Project/Processes/Release.md) for releases. If no process applies, follow these project rules.
+- During reviews, verify findings and fix obvious confirmed issues; stop for decisions or disagreements. Follow the [review findings workflow](Project/Processes/README.md#review-findings) and retain independent-review and approval gates.
 
 ## Fail Hard, Fail Fast - All Work
 

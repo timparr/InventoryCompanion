@@ -247,11 +247,15 @@ function Complete-PackageReview([string]$Content, [string]$Version) {
         foreach ($packageCheck in $packageChecks) {
             if ($cells[0].Contains($packageCheck.Marker)) {
                 if ($matched.ContainsKey($packageCheck.Marker) -or
-                    $cells[2] -notmatch '^PENDING(?:\s|:|$)') {
-                    throw "Expected one pending package check for '$($packageCheck.Marker)'."
+                    $cells[2] -notmatch '^(PENDING(?:\s|:|$)|ACCEPTED F-\d+: .*\S)') {
+                    throw "Expected one pending or author-accepted package check for '$($packageCheck.Marker)'."
                 }
                 $matched[$packageCheck.Marker] = $true
-                $cells[2] = $packageCheck.Result
+                if ($cells[2] -match '^PENDING(?:\s|:|$)') {
+                    $cells[2] = $packageCheck.Result
+                } else {
+                    $cells[2] += " Final package bytes verified against the frozen candidate."
+                }
                 $lines[$index] = "| $($cells[0]) | $($cells[1]) | $($cells[2]) |"
             }
         }
@@ -397,8 +401,9 @@ function Assert-ReleaseReview(
     if ($Content -match '(?m)^- \[ \] ') {
         throw "Release review contains unchecked requirements or unresolved/failed checks."
     }
-    if ($Content -notmatch '(?m)^- (\d+)/(\d+) synthetic tests passed\s*$' -or
-        $Matches[1] -ne $Matches[2]) {
+    $syntheticRate = [regex]::Match($Content, '(?m)^- (\d+)/(\d+) synthetic tests passed\s*$')
+    if (-not $syntheticRate.Success -or
+        [decimal]$syntheticRate.Groups[1].Value -gt [decimal]$syntheticRate.Groups[2].Value) {
         throw "Release review must record the synthetic unit-test pass/fail rate."
     }
     if ($RequireCandidateHash -and
@@ -406,9 +411,10 @@ function Assert-ReleaseReview(
          $Content -match '(?m)^- In-game UAT: (?:<|PENDING\b)')) {
         throw "Release review must record actual in-game UAT results and observations before finalization."
     }
-    $hasUserTestRate = $Content -match '(?m)^- (\d+)/(\d+) user driven unit tests passed\s*$'
-    if ($hasUserTestRate -and $Matches[1] -ne $Matches[2]) {
-        throw "Release review records failing user-driven unit tests."
+    $userTestRate = [regex]::Match($Content, '(?m)^- (\d+)/(\d+) user driven unit tests passed\s*$')
+    $hasUserTestRate = $userTestRate.Success
+    if ($hasUserTestRate -and [decimal]$userTestRate.Groups[1].Value -gt [decimal]$userTestRate.Groups[2].Value) {
+        throw "Release review must record a valid user-driven unit-test pass/fail rate."
     }
     $pendingUserTestLines = @($Content -split '\r?\n' | Where-Object { $_ -match '(?i)user.*PENDING' })
     $hasPendingUserTests = $pendingUserTestLines.Count -gt 0
@@ -432,8 +438,28 @@ function Assert-ReleaseReview(
     $findingLines = @($findingsMatch.Groups["body"].Value -split '\r?\n' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
     $noFindings = $findingLines.Count -eq 1 -and
         $findingLines[0] -eq "- No findings identified in the assessed scope."
-    $resolvedFindings = $findingLines.Count -gt 0 -and
-        @($findingLines | Where-Object { $_ -notmatch '^- \*\*F-\d+ — RESOLVED\.' }).Count -eq 0
+    $acceptedFindings = @{}
+    $findingIds = @{}
+    $resolvedFindings = $findingLines.Count -gt 0
+    foreach ($line in $findingLines) {
+        $resolved = [regex]::Match($line, '^- \*\*(F-\d+) — RESOLVED\.')
+        if ($resolved.Success) {
+            if ($findingIds.ContainsKey($resolved.Groups[1].Value)) { $resolvedFindings = $false }
+            $findingIds[$resolved.Groups[1].Value] = $true
+            continue
+        }
+        $accepted = [regex]::Match($line,
+            "^- \*\*(F-\d+) — ACCEPTED BY AUTHOR\.\*\* @Tim-P accepted for $([regex]::Escape($Version)) \[(review|synthetic-tests \d+/\d+|user-tests \d+/\d+)\]: .*\S")
+        if (-not $accepted.Success -or $findingIds.ContainsKey($accepted.Groups[1].Value)) {
+            $resolvedFindings = $false
+            continue
+        }
+        $findingIds[$accepted.Groups[1].Value] = $true
+        $acceptedFindings[$accepted.Groups[1].Value] = @{
+            Scope = $accepted.Groups[2].Value
+            Referenced = $false
+        }
+    }
     $validFindings = if ($reviewStatusMatch.Groups[1].Value -eq "COMPLETE - no findings") {
         $noFindings
     } else {
@@ -453,6 +479,15 @@ function Assert-ReleaseReview(
     if ($incompleteSections.Count) {
         throw "Release review must complete these sections: $($incompleteSections -join ', ')."
     }
+    $acceptResult = {
+        param([string]$Result)
+        $match = [regex]::Match($Result, '^ACCEPTED (F-\d+): .*\S')
+        if (-not $match.Success -or -not $acceptedFindings.ContainsKey($match.Groups[1].Value)) {
+            return $false
+        }
+        $acceptedFindings[$match.Groups[1].Value].Referenced = $true
+        return $true
+    }
     $checkSection = [regex]::Match($Content, '(?ms)^### Checks performed and results\s*\r?\n(?<body>.*?)(?=^### |\z)')
     $checkRows = @($checkSection.Groups["body"].Value -split '\r?\n' | Where-Object { $_ -match '^\| .+ \|$' -and $_ -notmatch '^\|[-| ]+\|$' })
     $pendingCheckLabels = [System.Collections.Generic.List[string]]::new()
@@ -462,7 +497,8 @@ function Assert-ReleaseReview(
             $cells[2] -in @("Certified by @Tim-P", "See documentation review")
         if ($cells.Count -ne 3 -or $cells[1] -notin @("Yes", "No") -or
             (-not $prefilledResult -and
-             $cells[2] -notmatch '^(PASS|FAIL|PENDING|UNRESOLVED|N/A)(?:\s|:|$)')) {
+             $cells[2] -notmatch '^(PASS|FAIL|PENDING|UNRESOLVED|N/A)(?:\s|:|$)' -and
+             -not (& $acceptResult $cells[2]))) {
             throw "Release review has an incomplete row in Checks performed and results: $row"
         }
         if ($cells[2] -match '^(FAIL|UNRESOLVED)(?:\s|:|$)') {
@@ -486,30 +522,34 @@ function Assert-ReleaseReview(
         throw "Release review still has Pending items before finalization."
     }
     if ($AllowPendingPackageChecks) {
-        $expectedPendingMarkers = @(
-            "Confirm the intended top-level add-on folder(s)"
-            "Exclude executables unless a documented ESOUI exception permits them"
-            "Required upload files are the ReadMe, Changelog, and ZIP file"
+        $packageChecks = @(
+            @{ Check = "Confirm the intended top-level add-on folder(s)"; Item = "runtime files and archive contents" }
+            @{ Check = "Exclude executables unless a documented ESOUI exception permits them"; Item = "(exclusions)" }
+            @{ Check = "Required upload files are the ReadMe, Changelog, and ZIP file"; Item = "(required upload files)" }
         )
-        $expectedPendingItemMarkers = @(
-            "runtime files and archive contents"
-            "(exclusions)"
-            "(required upload files)"
-        )
-        if ($pendingCheckLabels.Count -ne $expectedPendingMarkers.Count -or
-            $pendingItems.Count -ne $expectedPendingMarkers.Count -or
+        if ($pendingItems.Count -ne $pendingCheckLabels.Count -or
             @($pendingItems | Where-Object { $_ -notmatch '^- Package and installation \(' }).Count -gt 0) {
             throw "Only the three package-verification checks may remain pending before finalization."
         }
-        foreach ($marker in $expectedPendingMarkers) {
-            if (@($pendingCheckLabels | Where-Object { $_.Contains($marker) }).Count -ne 1) {
+        $matchedPending = 0
+        foreach ($packageCheck in $packageChecks) {
+            $rows = @($checkRows | Select-Object -Skip 1 | Where-Object { $_.Contains($packageCheck.Check) })
+            if ($rows.Count -ne 1) {
+                throw "Only the three package-verification checks may remain pending before finalization."
+            }
+            $cells = @($rows[0].Trim('|').Split('|') | ForEach-Object { $_.Trim() })
+            $itemCount = @($pendingItems | Where-Object { $_.Contains($packageCheck.Item) }).Count
+            if ($cells[2] -match '^PENDING(?:\s|:|$)') {
+                $matchedPending++
+                if ($itemCount -ne 1) {
+                    throw "Pending items must identify each package-verification check exactly once."
+                }
+            } elseif ($cells[2] -notmatch '^ACCEPTED F-\d+: .*\S' -or $itemCount -ne 0) {
                 throw "Only the three package-verification checks may remain pending before finalization."
             }
         }
-        foreach ($marker in $expectedPendingItemMarkers) {
-            if (@($pendingItems | Where-Object { $_.Contains($marker) }).Count -ne 1) {
-                throw "Pending items must identify each package-verification check exactly once."
-            }
+        if ($matchedPending -ne $pendingCheckLabels.Count) {
+            throw "Only the three package-verification checks may remain pending before finalization."
         }
     }
     $documentationSection = [regex]::Match($Content, '(?ms)^### Documentation review\s*\r?\n(?<body>.*?)(?=^### |\z)')
@@ -517,9 +557,24 @@ function Assert-ReleaseReview(
         Where-Object { $_ -match '^\| .+ \|$' -and $_ -notmatch '^\|[-| ]+\|$' })
     foreach ($row in $documentationRows | Select-Object -Skip 1) {
         $cells = @($row.Trim('|').Split('|') | ForEach-Object { $_.Trim() })
-        if ($cells.Count -ne 3 -or $cells[2] -notmatch '^PASS(?:\s|:|$)') {
+        if ($cells.Count -ne 3 -or
+            ($cells[2] -notmatch '^PASS(?:\s|:|$)' -and -not (& $acceptResult $cells[2]))) {
             throw "Release review has an incomplete row in Documentation review: $row"
         }
+    }
+    foreach ($id in $acceptedFindings.Keys) {
+        if (-not $acceptedFindings[$id].Referenced) {
+            throw "Release review must complete these sections: Findings (accepted finding $id is not referenced)."
+        }
+    }
+    $acceptedScopes = @($acceptedFindings.Values | Where-Object { $_.Referenced } | ForEach-Object { $_.Scope })
+    if ($syntheticRate.Groups[1].Value -ne $syntheticRate.Groups[2].Value -and
+        $acceptedScopes -notcontains "synthetic-tests $($syntheticRate.Groups[1].Value)/$($syntheticRate.Groups[2].Value)") {
+        throw "Release review records failing synthetic tests without author acceptance."
+    }
+    if ($hasUserTestRate -and $userTestRate.Groups[1].Value -ne $userTestRate.Groups[2].Value -and
+        $acceptedScopes -notcontains "user-tests $($userTestRate.Groups[1].Value)/$($userTestRate.Groups[2].Value)") {
+        throw "Release review records failing user-driven unit tests without author acceptance."
     }
 }
 

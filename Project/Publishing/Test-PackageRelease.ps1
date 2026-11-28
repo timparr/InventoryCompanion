@@ -302,9 +302,32 @@ try {
 
     $review = $review.
         Replace("Review status: COMPLETE - no findings", "Review status: COMPLETE - findings present").
-        Replace("- No findings identified in the assessed scope.", "- **F-1 — RESOLVED. Synthetic issue was corrected.**").
+        Replace("- No findings identified in the assessed scope.",
+            "- **F-1 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [review]: Synthetic wording limitation.`r`n- **F-2 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [synthetic-tests 0/1]: Synthetic test failure.").
+        Replace("- 1/1 synthetic tests passed", "- 0/1 synthetic tests passed").
         Replace("- 1/1 user driven unit tests passed", "- User-driven in-game tests: PENDING - not performed before stage.").
         Replace("- In-game UAT: <actual results and observations>", "- In-game UAT: PENDING — not performed before stage.")
+    $review = [regex]::Replace($review,
+        '(?m)^(\| `Project/Publishing/Source Documents/ReadMe-Body\.bbcode` \| [^\r\n]*\| )PASS: synthetic fixture( \|)\r?$',
+        '$1ACCEPTED F-1: author accepted the wording limitation.$2')
+    $review = Set-ReviewCheckResult $review "**Test discovery and coverage:** Identify existing test coverage" `
+        "ACCEPTED F-2: author accepted the synthetic test failure."
+    Assert ($review -match 'ACCEPTED F-1: author accepted') "Synthetic accepted finding was not linked to the documentation check."
+    foreach ($case in @(
+        @{ Text = $review.Replace("@Tim-P accepted", "@Tim-P proposed"); Message = "Findings" }
+        @{ Text = $review.Replace("accepted for $version", "accepted for 0.0.0"); Message = "Findings" }
+        @{ Text = $review.Replace("- **F-1 — ACCEPTED BY AUTHOR.**", "- **F-1 — RESOLVED. Synthetic fix.**`r`n- **F-1 — ACCEPTED BY AUTHOR.**"); Message = "Findings" }
+        @{ Text = $review.Replace("ACCEPTED F-1:", "ACCEPTED F-99:"); Message = "Documentation review" }
+        @{ Text = $review.Replace("ACCEPTED F-1:", "FAIL F-1:"); Message = "Documentation review" }
+        @{ Text = $review.Replace("ACCEPTED F-1: author accepted the wording limitation.", "PASS: synthetic fixture"); Message = "Findings" }
+        @{ Text = $review.Replace("[synthetic-tests 0/1]", "[review]"); Message = "failing synthetic tests without author acceptance" }
+        @{ Text = $review.Replace("[synthetic-tests 0/1]", "[synthetic-tests 0/2]"); Message = "failing synthetic tests without author acceptance" }
+        @{ Text = $review.Replace("- 0/1 synthetic tests passed", "- 2/1 synthetic tests passed"); Message = "synthetic unit-test pass/fail rate" }
+    )) {
+        Set-Content -LiteralPath $reviewPath -Value $case.Text -Encoding UTF8
+        Assert-Fails { & $script -Action Stage } $case.Message
+        Assert (-not (Test-Path -LiteralPath $candidate)) "Invalid acceptance created a candidate."
+    }
     $review = $review.Replace("Status: [Approved to Test]", "Status: [Not Approved]")
     Set-Content -LiteralPath $reviewPath -Value $review -Encoding UTF8
     Assert-Fails { & $script -Action Stage } "Release review Status"
@@ -381,10 +404,18 @@ try {
     $review = [regex]::Replace($review, '(?m)^- In-game UAT:.*$', "- In-game UAT: Synthetic fixture confirmed the expected behavior; no real in-game test claimed.")
     Set-Content -LiteralPath $reviewPath -Value $review -Encoding UTF8
     Assert-Fails { & $script -Action Finalize } "user-driven unit-test pass/fail rates"
-    $review = $review.Replace(
+    $reviewWithFailedUserTests = $review.Replace(
         "- User-driven in-game tests: PENDING - not performed before stage.",
-        "- 1/1 user driven unit tests passed"
+        "- 0/1 user driven unit tests passed"
     )
+    Set-Content -LiteralPath $reviewPath -Value $reviewWithFailedUserTests -Encoding UTF8
+    Assert-Fails { & $script -Action Finalize } "failing user-driven unit tests without author acceptance"
+    $review = $reviewWithFailedUserTests.Replace(
+        "- **F-2 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [synthetic-tests 0/1]: Synthetic test failure.",
+        "- **F-2 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [synthetic-tests 0/1]: Synthetic test failure.`r`n- **F-3 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [user-tests 0/1]: Synthetic user test failure."
+    )
+    $review = Set-ReviewCheckResult $review "**Test discovery and coverage:** Note significant gaps" `
+        "ACCEPTED F-3: author accepted the user test failure."
     $review = Set-ReviewCheckResult $review `
         "**Core behavior and correctness:** Identify the add-on's main responsibilities" `
         "PENDING: synthetic non-package check."
@@ -400,6 +431,25 @@ try {
         "**Core behavior and correctness:** Identify the add-on's main responsibilities" `
         "PASS: synthetic fixture"
     $review = Set-PackageChecksPending $review
+    $review = $review.Replace(
+        "- **F-3 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [user-tests 0/1]: Synthetic user test failure.",
+        "- **F-3 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [user-tests 0/1]: Synthetic user test failure.`r`n- **F-4 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [review]: Synthetic package-policy finding."
+    )
+    $review = Set-ReviewCheckResult $review `
+        "**Package and installation:** Exclude executables" `
+        "ACCEPTED F-4: author accepted the package-policy finding."
+    $review = Set-ReviewPendingItems $review @(
+        "- Package and installation (runtime files and archive contents): pending final package verification."
+        "- Package and installation (required upload files): pending final package verification."
+    )
+    $wrongPendingItems = Set-ReviewPendingItems $review @(
+        "- Package and installation (exclusions): pending final package verification."
+        "- Package and installation (required upload files): pending final package verification."
+    )
+    Set-Content -LiteralPath $reviewPath -Value $wrongPendingItems -Encoding UTF8
+    Assert-Fails { & $script -Action Finalize } "Pending items must identify"
+    Set-Content -LiteralPath $reviewPath -Value ($review.Replace("ACCEPTED F-4:", "ACCEPTED F-99:")) -Encoding UTF8
+    Assert-Fails { & $script -Action Finalize } "incomplete row"
     Set-Content -LiteralPath $reviewPath -Value $review -Encoding UTF8
     $approvedPendingReview = $review.Replace("Status: [Not Approved]", "Status: [Approved for Release]")
     Set-Content -LiteralPath $reviewPath -Value $approvedPendingReview -Encoding UTF8
@@ -419,6 +469,8 @@ try {
     Assert (-not (Test-Path -LiteralPath (Join-Path $candidate "Changelog.bbcode"))) "Archive collision changed the staged candidate."
     Remove-Item -LiteralPath $retainedZip
     $finalizeOutput = @(& $script -Action Finalize)
+    $finalReview = Get-Content -LiteralPath $reviewPath -Raw
+    Assert ($finalReview -match 'ACCEPTED F-4: author accepted the package-policy finding\.') "Finalization did not preserve the author-accepted package finding."
     $zip = Join-Path $currentRelease "InventoryCompanion-v$version.zip"
     Assert (Test-Path -LiteralPath $zip) "Finalization did not create the ZIP in Current release."
     $zipHash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash

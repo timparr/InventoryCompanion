@@ -119,7 +119,7 @@ Never use normal saved-data/inventory mutation for synthetic tests.>
 Reviewer: PENDING
 Reviewed plan/spec revision and source identity: PENDING
 
-| Finding | Evidence | Tim's decision | Resolution / re-review |
+| Finding | Evidence | Tim's decision (if needed) | Resolution / re-review |
 |---|---|---|---|
 | <Finding or explicit no-findings result after review> | <Reference> | PENDING | PENDING |
 
@@ -137,7 +137,7 @@ as work happens. Changes to approved behavior/design return to the process gates
 ## Independent code review and verification
 
 - Reviewer and reviewed diff/source identity: PENDING
-- Findings, agreed corrections, and re-review: PENDING
+- Findings, corrections, decisions where needed, and re-review: PENDING
 - Actual test results and retained evidence: PENDING
 - Unavailable checks and remaining limitations: PENDING
 

@@ -83,7 +83,7 @@ discussion. Link technical detail to the plan; flag effects on product choices.>
 Reviewer: PENDING
 Reviewed document revision/source identity: PENDING
 
-| Finding | Evidence | Tim's decision | Resolution / re-review |
+| Finding | Evidence | Tim's decision (if needed) | Resolution / re-review |
 |---|---|---|---|
 | <Finding or explicit no-findings result after review> | <Reference> | PENDING | PENDING |
 

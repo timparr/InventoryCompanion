@@ -15,11 +15,11 @@ For design context, start with [Work In Progress](<../../DevDocs/Work In Progres
 
 | Entry point | Purpose and cautions |
 |---|---|
-| `/ictest verbose copy` | Preferred complete report. Intentionally raises a copyable Lua error even if all cases pass; inspect PASS/FAIL/WARN content, not the mere existence of the window. Retain the whole report and disclose truncation. |
-| `/ictest verbose` | Prints cases/report in chat on success; failures still raise the report. Useful if copying the full error output is awkward. |
-| `/ictest veryverbose [copy]` | Includes archived AutoCategory assignment lines and any currently ignored profile mismatches; `copy` raises the full report in a copyable error window. |
+| `/ictest verbose copy` | Preferred complete report. Prints the report and records it in diagnostic SavedVariables memory; reload the UI or log out before reading the saved file. The `copy` option remains accepted but does not raise an error window. Retain the whole report and disclose truncation. |
+| `/ictest verbose` | Prints and records the complete report in the same way, without the legacy `copy` option. |
+| `/ictest veryverbose [copy]` | Includes archived AutoCategory assignment lines and any currently ignored profile mismatches. The full report is printed and recorded in diagnostic SavedVariables memory. |
 | `/ictest` | Summary, discovery where implemented, and failures/warnings; insufficient by itself to establish named-case coverage. |
-| Debug Key | Runs the same suite as `/ictest verbose copy` through [the debug endpoint](../../../Core/Init.lua). |
+| Debug Key | Runs the same suite as `/ictest verbose copy autocategory` through [the debug endpoint](../../../Core/Init.lua), without the long tracker benchmark. |
 | `/icbankitems [1-20]` | Optional read-only samples of standard/subscriber bank contents; requires an open bank/chest. Not a transfer test. |
 | `/icclean` | **Not a review prerequisite.** Intentionally prunes diagnostic saved data and updates currency-name history. |
 | `/icclearoverrides` | **Do not use as a diagnostic test.** Clears rule overrides for the active account/character mode. |
@@ -27,7 +27,7 @@ For design context, start with [Work In Progress](<../../DevDocs/Work In Progres
 
 The suite combines read-only real inventory/API queries with synthetic matching, messaging, preference, and event tests. Synthetic tests temporarily substitute runtime tables/helpers; the listener case also changes real event registrations before restoring them. It is not a wholly mocked/offline suite and must run in ESO, not during active transfers or a dual-loaded session. It does not intentionally transfer items or write persistent preferences. Back up saved variables before state-changing human tests; inspect restoration paths and report unexpected errors rather than assuming cleanup succeeded.
 
-Current DEV discovery includes the Unix UTC timestamp, game build/API, server/language, installation/runtime version, DEV flag, ESO Plus/bank state, enabled add-ons and their integer `AddOnVersion`, and conditional currency coverage. It does not prove candidate identity or newest published versions.
+Current discovery includes the Unix UTC timestamp, game build/API, server/language, installation/runtime version, ESO Plus/bank state, enabled add-ons and their integer `AddOnVersion`, and conditional currency coverage. It does not prove candidate identity or newest published versions.
 
 ## Existing coverage map
 

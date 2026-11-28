@@ -8,8 +8,8 @@ covers the requested work and current implementation; do not repeat settled
 discussion without a reason. Small, fully specified fixes need proportionate
 documents and review, not unnecessary planning machinery.
 
-Follow [project rules](../../AGENTS.md). Discuss decisions with Tim; do not treat
-silence, a draft, a review finding, or a passed test as approval. Keep product
+Follow [project rules](../../AGENTS.md) and the [review findings workflow](README.md#review-findings).
+Discuss decisions with Tim; do not treat silence, a draft, a review finding, or a passed test as approval. Keep product
 decisions in the spec and technical sequencing in the plan. Reading source and
 recording feasibility are allowed during planning; coding is a separate gate.
 
@@ -68,13 +68,15 @@ Follow the normal archive and acceptance rules below.
 - Use a different agent from the authoring agent, not a self-review. Give it the
   current spec, provisional plan, relevant source/context, and a bounded,
   read-only objective. Identify the reviewer and the document revision/commit
-  reviewed. Review does not authorize edits or implementation.
+  reviewed. Review permits obvious corrections under the review findings
+  workflow, but does not authorize implementation.
 - Assess clarity, consistency, completeness, user-visible edge cases,
   compatibility, scope, feasibility, and whether acceptance criteria are
   measurable. Separate confirmed defects, questions, and optional suggestions.
-- Present findings to Tim before changing agreed behavior. Record decisions,
-  revise both documents as needed, and repeat focused independent review of
-  revisions affecting the assessed requirements.
+- Verify findings and correct obvious defects under the review findings workflow.
+  Present decisions to Tim before changing agreed behavior. Record findings and
+  decisions, revise both documents as needed, and repeat focused independent
+  review of revisions affecting the assessed requirements.
 - Obtain explicit spec approval with no unresolved blocking findings or product
   questions. Plan drafting may continue; spec approval alone does not authorize
   coding.
@@ -107,7 +109,8 @@ Follow the normal archive and acceptance rules below.
   explicit method contracts/caller wiring, and adequacy of the verification
   strategy. Do not substitute product redesign
   for assessment of the agreed requirements.
-- Discuss findings with Tim, resolve blocking questions, update documents, and
+- Verify findings and correct obvious defects under the review findings workflow.
+  Discuss decisions with Tim, resolve blocking questions, update documents, and
   repeat focused independent review when relevant changes are made.
 - Record explicit plan approval and a separate explicit GO to code. Do not infer
   either from spec approval or a favorable review.
@@ -133,9 +136,9 @@ Follow the normal archive and acceptance rules below.
   behavior preservation, internal/external boundaries, migration, lifecycle,
   performance, and all relevant UX surfaces. Tests support review; they do not
   replace source inspection.
-- Present findings to Tim and agree corrections. Make only authorized changes,
-  run focused tests, and independently re-review material corrections. Product
-  or design changes return to their earlier approval gates.
+- Verify findings and correct obvious defects under the review findings workflow.
+  Record corrections, run focused tests, and independently re-review material
+  corrections. Product or design changes return to their earlier approval gates.
 - An exploitable-vulnerability review follows the dedicated security-review
   workflow; ordinary code review is not a substitute for it.
 

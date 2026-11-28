@@ -185,7 +185,7 @@ local function CollectUntrackedItems(trackedRules, seenItemIds, sortedEntries)
         if seenItemIds[item.itemId] or untrackedSeen[item.itemId] then return false end
         
         for _, ruleData in pairs(trackedRules) do
-            if this.ItemMatchesRuntimeRule(item.link, ruleData) then
+            if this.ItemMatchesRuntimeRule(item.link, ruleData, item.bagId, item.slotIndex) then
                 return false
             end
         end

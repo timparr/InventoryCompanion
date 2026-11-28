@@ -1905,6 +1905,27 @@ function this.GetTrackerPanelTests()
         callback()
         Equal(demand.panelRefreshes or 0, 0)
         Equal(demand.progressRefreshes or 0, 1)
+
+        demand.currencyPanel, demand.currencyBars = true, true
+        this.IsCurrencyResourceVisible = function(currencyType)
+            return currencyType == 2 and Demand("currencyPanel")
+        end
+        this.IsCurrencyProgressBarVisible = function(currencyType)
+            return currencyType == 1 and Demand("currencyBars")
+        end
+        for _, order in ipairs({ { 1, 2 }, { 2, 1 } }) do
+            local panelBefore, progressBefore = demand.panelRefreshes or 0, demand.progressRefreshes or 0
+            currency(203, order[1], 1, 7, 6, 0)
+            currency(203, order[2], 1, 7, 6, 0)
+            local queuedHandle, queuedCallback = next(pending)
+            assert(queuedHandle ~= nil)
+            pending[queuedHandle] = nil
+            queuedCallback()
+            Equal(demand.panelRefreshes or 0, panelBefore + 1, "Currency panel refresh must survive another currency update")
+            Equal(demand.progressRefreshes or 0, progressBefore + 1, "Currency bar refresh must survive another currency update")
+        end
+        this.IsCurrencyResourceVisible = function() return Demand("currencyPanel") end
+        this.IsCurrencyProgressBarVisible = function() return Demand("currencyBars") end
         demand.currencyBars = false
         demand.currencyPanel = true
         this.UpdateEventRegistry()
