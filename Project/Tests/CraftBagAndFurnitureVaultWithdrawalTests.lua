@@ -241,6 +241,47 @@ function GetCraftBagAndFurnitureVaultWithdrawalTests()
     SetStorageBagConstants()
     return {
         {
+            name = "Transfer hotkeys allow a listed drop without relaxing other creator restrictions",
+            run = function()
+                for _, sourceBag in ipairs({ BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK }) do
+                    local environment = CreateTransferEnvironment(sourceBag, 1, true, false)
+                    local items = {
+                        { name = "Helm of the Veiled Heritance", creator = "" },
+                        { name = "Helm of the Veiled Heritance", creator = "Other Character" },
+                        { name = "Rubedite Helm", creator = "Current Character" },
+                        { name = "Rubedite Helm", creator = "Other Character" },
+                        { name = "Rubedite Helm" },
+                        { name = "Unlisted Helm", creator = "Current Character" },
+                        { name = "Superb Glyph of Health", creator = "Current Character" },
+                    }
+                    environment.addon.TargetItems = {
+                        ["Helm of the Veiled Heritance"] = "anyCreator",
+                        ["Rubedite Helm"] = true,
+                        ["Superb Glyph of Health"] = false,
+                    }
+                    environment.addon.Utils.DebugMessage = function() end
+                    GetUnitName = function() return "Current Character" end
+                    GetBagSize = function() return #items end
+                    GetItemName = function(_, slot) return items[slot + 1].name end
+                    GetItemCreatorName = function(_, slot) return items[slot + 1].creator end
+                    GetItemInfo = function() return "icon", 1 end
+                    zo_strformat = function(_, name) return name end
+                    SI_TOOLTIP_ITEM_NAME = "item name"
+                    local targetBag = sourceBag == BAG_BACKPACK and BAG_BANK or BAG_BACKPACK
+                    environment.addon.ProcessBags({ sourceBag }, targetBag)
+                    assert(#environment.moveCalls == 6,
+                        "Only the listed drop and current-character crafted helm should transfer")
+                    for index = 1, 3 do
+                        local pickup = environment.moveCalls[index * 2 - 1]
+                        local placement = environment.moveCalls[index * 2]
+                        assert(pickup[1] == "PickupInventoryItem"
+                            and pickup[2] == sourceBag and pickup[3] == index - 1)
+                        assert(placement[1] == "PlaceInTransfer" and placement[2] == targetBag)
+                    end
+                end
+            end,
+        },
+        {
             name = "Craft Bag and Furniture Vault context menus offer 1 and N-1",
             run = function()
                 for _, sourceBag in ipairs({ BAG_VIRTUAL, BAG_FURNITURE_VAULT }) do

@@ -58,6 +58,26 @@ material, not approved implementation scope.
 
 ## Section D: 🚀 Features Roadmap (Pending)
 
+- **D12. User-Configurable Item Transfer List:** Reuse normal groups and familiar
+  Include/Exclude matches with independent on/off transfer participation.
+  Prefer a bank-side panel for initiating
+  group deposits/withdrawals. First version: existing normal groups, one group per
+  action, whole eligible stacks, normal/subscriber bank and house chests.
+  Furniture Vault is deferred for now. Transfer participation follows group
+  profile ownership; supported storage contexts have character-specific
+  remembered autoshow state. Guild bank is excluded. No automation, new hotkeys,
+  custom quantities or cross-group batches. Retain both existing hotkey identities/
+  assigned keys, repurposed to open the panel without moving items. Preserve the list
+  and Helm of the Veiled Heritance
+  exception until its normal-group replacement is verified. Complete the
+  technical contracts, reviews and approvals before implementation; two-line
+  cards are agreed as the initial layout.
+  [Draft specification](<../DevDocs/Work In Progress/ItemTransferList/001 ItemTransferList - Specification.md>)
+  and [provisional implementation outline](<../DevDocs/Work In Progress/ItemTransferList/002 ItemTransferList - Implementation Plan.md>).
+  Product decisions, reviews and implementation approval remain pending.
+  Targeted alongside Quieter Panels and Quick Controls for the next release;
+  this intent does not authorize coding or publication.
+
 - **D1. Auto-Restock & Stack Balancer:** Add `targetCount` settings and
   `autoBalance` toggles to tracked items to automatically queue
   deposits/withdrawals upon opening a bank or chest.
@@ -76,12 +96,33 @@ material, not approved implementation scope.
   house chests showing nicknames and stack states.
 - **D8. Wizard's Wardrobe Integration:** Add gear set checks, quick deposit
   keybinds, and inter-character gear sync.
-- **D9. Additional Virtual Groups:** Add virtual groups based on the game's
-  item classifications or flags, such as items marked as junk. Other candidates
-  include stolen items, self-crafted writ items, and sellable items. Inspect the existing
-  Miscellaneous virtual group before implementation and reuse or extend its
-  behavior where appropriate. Currency Panel group totals are tracked separately
-  under D11.
+- **D9. Group Pattern Filters:** Add reusable item-check filters to existing
+  groups, rather than creating separate virtual groups for each check. Provide
+  group-editor controls to combine these filters with existing name patterns
+  and marker conditions. Candidate checks:
+  - Marked as junk.
+  - Stolen.
+  - Crafted by me (the current character).
+  - Crafted by my account, subject to verifying reliable creator/account data.
+  - Self-crafted writ items.
+  - Sellable.
+  - Bind on equip (BoE).
+  - BoE tradeable.
+  - My alliance: match alliance-restricted PvP items usable by the current
+    character's alliance. Verify the relevant item restrictions and character
+    alliance APIs; define how unrestricted items are treated.
+  Define each check precisely, especially binding type versus current bound/
+  tradeable state, and agree how checks combine with Include/Exclude matches
+  (AND/OR, exclusions and empty conditions). Validate ESO API availability and
+  bag/slot requirements; unavailable data must not broaden matches. Reuse the
+  shared runtime group matcher so tracking, notifications, AutoCategory and
+  group transfers gain the filters without separate matching implementations.
+  Inspect the existing Miscellaneous virtual group for relevant prior art.
+  Preserve existing groups and add saved-schema/downgrade protection as needed.
+  This is separate from D12's initial group-transfer feature; retain the existing
+  crafted hotkeys until equivalent configurable groups are available and tested.
+  Currency Panel group totals remain separate under D11. Not yet specified or
+  approved for implementation.
 - **D11. Group Totals on the Currency Panel:** Show item-group counts as
   totals only, without individual item rows. Requested locations: "backpack/bag";
   clarify the intended location split when specifying this feature. Consider
@@ -217,6 +258,23 @@ They may be refined or discarded during future triage.
   index would hide the fault from the display, so decide deliberately whether it
   verifies and logs only or also heals; this needs a root-cause finding first
   and a spec change. Not started.
+
+- **F17. Debug Panel Shortcuts (Mini-TODO):** Consider making diagnostic
+  commands easier to run or copy from the debugging panel, such as buttons
+  for common scripts and a separate area for the existing Add Groups actions.
+  The Debug Key already runs `/ictest verbose copy autocategory`.
+
+- **F18. Improve First-Run Defaults:** Make notifications and the item tracker
+  panel less noisy by default. Improve initial panel positions so panels do not
+  start on top of each other. Agree the desired defaults before implementation;
+  preserve users' existing settings and positions.
+
+C1, D5, F8, F15, F17 and F18 are grouped for discussion as **Quieter Panels and Quick
+Controls**: [draft specification](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
+and [provisional implementation plan](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/002 QuieterPanelsAndQuickControls - Implementation Plan.md>).
+The bundle is approved for document drafting only; detailed behavior, independent
+reviews, spec/plan approvals and GO to code remain pending.
+C1 and D5 are provisional additions and may be removed during spec discussion.
 
 Source design history: [Currency Preferences](../DevDocs/Archive/CurrencyPanel/CurrencyPreferences.md)
 and [Currency Panel Implementation Plan](../DevDocs/Archive/CurrencyPanel/ImplementationPlan.md),

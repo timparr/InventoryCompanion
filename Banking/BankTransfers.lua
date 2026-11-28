@@ -813,11 +813,11 @@ function this.ProcessBags(sourceBags, targetBag)
                 local creator  = GetItemCreatorName(bagId, slotIndex)
                 local rule     = this.TargetItems and this.TargetItems[itemName]
 
-                if not creator or creator == "" then
+                if rule ~= "anyCreator" and (not creator or creator == "") then
                     -- Not crafted, ignore
                 elseif rule == nil or rule == false then
                     -- Skipped or blacklisted
-                elseif creator ~= myName then
+                elseif rule ~= "anyCreator" and creator ~= myName then
                     this.Utils.DebugMessage("|cFFA500Skipping (created by " .. creator .. "):|r " .. itemName)
                 else
                     table.insert(queue, {

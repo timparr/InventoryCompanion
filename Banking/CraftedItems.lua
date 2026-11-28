@@ -60,6 +60,9 @@ this.TargetItems = this.TargetItems or {
     ["Platinum Necklace"] = true,
     ["Platinum Ring"]     = true,
 
+    -- This listed drop may transfer without a current-character creator.
+    ["Helm of the Veiled Heritance"] = "anyCreator",
+
     ------------------------------------------------------------------
     -- GLYPHS (Superb)   
     ------------------------------------------------------------------
