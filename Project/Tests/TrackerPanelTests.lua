@@ -3055,7 +3055,7 @@ function this.GetTrackerPanelTests()
             end
             if option.name == "Simulate integration failure (DEV)" then simulateButton = option end
             if option.name == "Debugging" then debugging = option end
-            if option.name == "FCO ItemSaver (planned)" then fcoPanel = option end
+            if option.name == "FCO ItemSaver" then fcoPanel = option end
             if option.name == "TTC (planned)" then
                 assert(option.disabled == true, "TTC must remain a disabled future-development panel")
             end

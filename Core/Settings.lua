@@ -573,7 +573,7 @@ function this.CreateSettingsPanel()
                     getFunc = function() return tostring(value) end, disabled = true }
             end
         end
-        optionsData[#optionsData + 1] = { type = "submenu", name = integration .. " (planned)",
+        optionsData[#optionsData + 1] = { type = "submenu", name = integration == "TTC" and "TTC (planned)" or integration,
             disabled = integration == "TTC", controls = controls }
     end
     optionsData[#optionsData + 1] = { type = "submenu", name = "Debugging", controls = {
