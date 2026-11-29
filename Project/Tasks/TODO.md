@@ -80,18 +80,28 @@ material, not approved implementation scope.
 - **D9. Group Pattern Filters:** Add reusable item-check filters to existing
   groups, rather than creating separate virtual groups for each check. Provide
   group-editor controls to combine these filters with existing name patterns
-  and marker conditions. Candidate checks:
-  - Marked as junk.
-  - Stolen.
-  - Crafted by me (the current character).
-  - Crafted by my account, subject to verifying reliable creator/account data.
-  - Self-crafted writ items.
-  - Sellable.
-  - Bind on equip (BoE).
-  - BoE tradeable.
-  - My alliance: match alliance-restricted PvP items usable by the current
-    character's alliance. Verify the relevant item restrictions and character
-    alliance APIs; define how unrestricted items are treated.
+  and marker conditions. Tim selected these checks on 29 November:
+  - Items: Marked as junk.
+  - Items: Stolen.
+  - Crafting: Created by me (the current character): confirmed for D9; feasibility already established.
+  - Crafting: Created by selected character, subject to verifying reliable identity.
+  - Crafting: Created by my account, subject to verifying reliable creator/account data.
+  - Crafting: Daily Writ Items from the regular three-day cycle, across all crafting levels
+    and independently of creator.
+  - Crafting: Master writ items: items matching an available sealed writ's requirements; matching and feasibility need validation.
+  - Crafting: Master writs ready to turn in: independently check each sealed writ against matching quantities combined across current-character inventory and currently accessible bank or storage; matching and feasibility need validation.
+    Both master-writ checks must work without another addon.
+  - Items: Bind on equip.
+  - Tradeable: Bind on equip (tradeable).
+  - Tradeable: Tradeable bind on pickup: temporarily tradeable BoP items.
+  - PVP (My Alliance): match listed alliance-specific IDs for the current character's alliance.
+  - PVP (Not My Alliance): match listed IDs for another alliance, including in
+    combination with patterns or markers.
+    Both checks use the recorded alliance-specific IDs; shared and unlisted
+    items match neither check. Verify the IDs and storage contexts.
+  - Items: Treasures: items marked "Treasure" in game and sold to fences; verify API support.
+  Sellable is not a standalone check: a sellable group could combine treasure,
+  junk and possibly an FCO marker, subject to the agreed combination logic.
   Define each check precisely, especially binding type versus current bound/
   tradeable state, and agree how checks combine with Include/Exclude matches
   (AND/OR, exclusions and empty conditions). Validate ESO API availability and
@@ -100,10 +110,15 @@ material, not approved implementation scope.
   group transfers gain the filters without separate matching implementations.
   Inspect the existing Miscellaneous virtual group for relevant prior art.
   Preserve existing groups and add saved-schema/downgrade protection as needed.
-  This is separate from D12's initial group-transfer feature; retain the existing
-  crafted hotkeys until equivalent configurable groups are available and tested.
-  Currency Panel group totals remain separate under D11. Not yet specified or
-  approved for implementation.
+  Selected for specification by Tim on 29 November after D12 completion.
+  [Draft specification](<../DevDocs/Work In Progress/GroupPatternFilters/001 GroupPatternFilters - Specification.md>)
+  and [provisional implementation plan](<../DevDocs/Work In Progress/GroupPatternFilters/002 GroupPatternFilters - Implementation Plan.md>)
+  capture the selected checks, creator/alliance semantics, shared matching, editor
+  controls and schema/downgrade safeguards. Product/API decisions, independent
+  reviews and explicit coding approval remain pending.
+  Preserve D12's bank-only crafted compatibility row and existing key assignments
+  until equivalent configurable groups are available, tested and replacement is
+  explicitly agreed. Currency Panel group totals remain separate under D11.
 - **D11. Group Totals on the Currency Panel:** Show item-group counts as
   totals only, without individual item rows. Requested locations: "backpack/bag";
   clarify the intended location split when specifying this feature. Consider
