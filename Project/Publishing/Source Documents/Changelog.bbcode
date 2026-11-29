@@ -3,7 +3,18 @@
 [SIZE="2"][B][current version][/B][/SIZE]
 
 [LIST]
-[*]Added Helm of the Veiled Heritance to the deposit/withdraw hotkeys as a specific exception to the crafted-by-current-character restriction. Other listed items retain their existing restrictions.
+[*]Added Item Transfers for enabled normal groups at the bank, subscriber bank and house chests. Deposit and Withdraw tiles show matching item quantities, reuse the group's Include/Exclude rules and report confirmed progress.
+[*]By default, the transfer panel sits immediately left of the bank or house chest with bottom edges aligned, taking priority over displaced IC panels while keeping clear of the backdrop and keybind strip. Group titles show one representative marker/item icon, without an icon tooltip.
+[*]The transfer panel snaps and docks like other IC panels. Dragged positions survive reopening and UI reload, separately for bank and house chests per character; Shift-release keeps the exact drop. Automatic avoidance does not overwrite your saved position.
+[*]Transfer groups use compact rows with leading category icons, truncated long names and mirrored side-by-side route buttons. Deposit (left) reads quantity, bag, right arrow, bank; Withdraw (right) reads bag, left arrow, bank, quantity. Each number belongs to its source. Tighter spacing, soft charcoal backings, larger text and fixed blue bag/gold bank colours improve readability without changing progress-bar preferences. A fixed header shows bright help text with grey icons while idle, or progress during transfers, with the same blank line below either so the list never jumps. Short tooltips show only the action and quantity; a small gap separates usable from empty/inactive groups.
+[*]Both buttons in the active group remain full contrast as their quantities update; other groups dim while all conflicting actions stay blocked.
+[*]Normal-group panel progress includes a percentage alongside confirmed x/y items. Removed legacy crafted-transfer HUD percentage milestones and normal-group success announcements; failure warnings remain.
+[*]Group and crafted bulk transfers quiet routine item/group gain and bag/bank-space notifications, including pending space announcements. Tracker counts and notification baselines still update; ordinary notifications resume after the run. Currency notifications and existing chest merging are unchanged.
+[*]Manage Groups now has a profile-owned transfer On/Off control and Transfer enabled/disabled filters. New groups start Off.
+[*]Both existing crafted-item hotkeys now open or raise Item Transfers without moving items. The bank-only My Crafted Writ Items row retains the original crafted-item transfer list.
+[*]Item Transfers remembers whether it was open separately for the bank and house chests, per character. Closing the panel does not cancel an active transfer; leaving storage does.
+[*]Added read-only /ictransferstatus diagnostics, also included by the Debug Key.
+[*]Added Helm of the Veiled Heritance to the crafted-item transfer list as a specific exception to the crafted-by-current-character restriction. Other listed items retain their existing restrictions.
 [/LIST]
 
 [SIZE="2"][B]1.9.0[/B][/SIZE]

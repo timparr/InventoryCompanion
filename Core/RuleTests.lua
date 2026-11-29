@@ -23,6 +23,8 @@ function this.GetRuleTests()
             run = function()
                 local accountWide, character, baseline = this.accountWide, this.character, this.preLoadedRulesets
                 local scanning, utils = this.Scanning, this.Utils
+                local transferSuppression = this.IsItemTransferNotificationSuppressed
+                this.IsItemTransferNotificationSuppressed = function() return false end
                 local globalNames = {
                     this.SettingsName, "ZO_ClearTable", "GetItemLinkName", "GetItemId", "GetItemLink",
                     "IsESOPlusSubscriber", "BAG_BACKPACK", "BAG_BANK", "BAG_VIRTUAL", "GetGameTimeMilliseconds",
@@ -43,6 +45,7 @@ function this.GetRuleTests()
                 local ok, err = pcall(run)
                 this.accountWide, this.character, this.preLoadedRulesets = accountWide, character, baseline
                 this.Scanning, this.Utils = scanning, utils
+                this.IsItemTransferNotificationSuppressed = transferSuppression
                 for _, entry in ipairs(globals) do _G[entry.key] = entry.value end
                 this.InvalidateRuleCache()
                 if not ok then error(err, 0) end

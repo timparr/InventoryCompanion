@@ -225,6 +225,28 @@ function GetFCOItemSaverTests()
         assert(FCOIS.markedItems[1] and FCOIS.markedItems[2] and FCOIS.markedItems[3])
     end)
 
+    Add("FCO icon-only markup preserves configured color and explicitly reports unavailable external icons", function()
+        Setup()
+        local adapter = this.FCOItemSaver
+        FCOIS.BuildIconText = function(text, id)
+            assert(text == "" and id == 2)
+            return "|c123456|t20:20:marker.dds|t|r "
+        end
+        assert(adapter.GetMarkerIcon(2) == "|c123456|t20:20:marker.dds|t|r ")
+        FCOIS.BuildIconText = function() return "" end
+        local icon, reason = adapter.GetMarkerIcon(2)
+        assert(icon == nil and reason:find("no usable icon", 1, true))
+        FCOIS.BuildIconText = function() error("external icon error") end
+        icon, reason = adapter.GetMarkerIcon(2)
+        assert(icon == nil and reason:find("external icon error", 1, true))
+        FCOIS.BuildIconText = nil
+        icon, reason = adapter.GetMarkerIcon(2)
+        assert(icon == nil and reason:find("icon API is unavailable", 1, true))
+        FCOIS.settingsVars.settings.isIconEnabled[2] = false
+        icon, reason = adapter.GetMarkerIcon(2)
+        assert(icon == nil and reason:find("disabled or unavailable", 1, true))
+    end)
+
     Add("FCO marker choices expose enabled available names and report malformed metadata", function()
         Setup()
         local names = { [1] = "Beta", [2] = "Alpha", [3] = "Hidden" }

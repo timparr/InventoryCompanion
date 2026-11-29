@@ -12,11 +12,13 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease)
     -- Only historical readers still consume the old mode flag.
     InventoryCompanion = releaseReader and { IsDevelopment = development == true } or nil
     assert(loadstring(packagedRelease and PackagedReleaseInitSource
+        or releaseReader == "transfers" and TransferReleaseInitSource
         or releaseReader == 15 and Schema15DevInitSource
         or releaseReader == 14 and Schema14DevInitSource
         or releaseReader == 11 and Schema11ReleaseInitSource
         or releaseReader and Schema10ReleaseInitSource or SavedVariablesInitSource))()
-    assert(loadstring(releaseReader == 15 and Schema15DevConstantsSource
+    assert(loadstring(releaseReader == "transfers" and TransferReleaseConstantsSource
+        or releaseReader == 15 and Schema15DevConstantsSource
         or releaseReader == 14 and Schema14DevConstantsSource
         or releaseReader == 11 and Schema11ReleaseConstantsSource
         or releaseReader and Schema10ReleaseConstantsSource or SavedVariablesConstantsSource))()
@@ -38,11 +40,13 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease)
         IsEnabled = function() return false end,
         GetEnableRevision = function() return 0 end,
     }
-    assert(loadstring(releaseReader == 15 and Schema15DevDatabaseSource
+    assert(loadstring(releaseReader == "transfers" and TransferReleaseDatabaseSource
+        or releaseReader == 15 and Schema15DevDatabaseSource
         or releaseReader == 14 and Schema14DevDatabaseSource
         or releaseReader == 11 and Schema11ReleaseDatabaseSource
         or releaseReader and Schema10ReleaseDatabaseSource or SavedVariablesDatabaseSource))()
-    assert(loadstring(releaseReader == 15 and Schema15DevIntegrationSource
+    assert(loadstring(releaseReader == "transfers" and TransferReleaseIntegrationSource
+        or releaseReader == 15 and Schema15DevIntegrationSource
         or releaseReader == 14 and Schema14DevIntegrationSource
         or releaseReader == 11 and Schema11ReleaseIntegrationSource
         or releaseReader and Schema10ReleaseIntegrationSource or SavedVariablesIntegrationSource))()
@@ -71,7 +75,7 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease)
     for _, method in ipairs({
         "InitContextMenus", "InitializeCurrencyHelper", "InitializeProgressBarResources",
         "InitializeCurrencyGridColumns", "InitResourceProgressBars", "InitItemTrackerPanel", "InitCurrencyPanel",
-        "CreateSettingsPanel", "UpdateEventRegistry", "StartTrackerMarkerPolling",
+        "CreateSettingsPanel", "UpdateEventRegistry", "StartTrackerMarkerPolling", "InitializeItemTransfersPanel",
     }) do
         addon[method] = function() calls.modules = calls.modules + 1 end
     end
@@ -171,6 +175,127 @@ end
 
 function GetSavedVariablesTests()
     return {
+        {
+            name = "Transfer saved fields survive released reader initialization undo backup and profile copying",
+            run = function()
+                for _, reader in ipairs({ "transfers", false }) do
+                    local account = { version = 15, itemListInitialized = true, trackedRules = {
+                        builtin = { transferEnabled = true },
+                        custom = { patterns = { "probe" }, transferEnabled = true },
+                        off = { patterns = { "off" }, transferEnabled = false },
+                    } }
+                    local character = { version = 15, itemListInitialized = false, useCharacterItemList = false,
+                        itemTransfersPanelOpen = { bank = true, houseBank = false },
+                        itemTransfersPanelPositions = {
+                            bank = { offsetX = 120, offsetY = 140 },
+                            houseBank = { offsetX = 220, offsetY = 240 },
+                        } }
+                    local addon, calls = LoadAddon({ Default = { account = {
+                        ["$AccountWide"] = account, character = character,
+                    } } }, reader or nil)
+                    calls.initialize()
+                    addon.RefreshItemTrackerPanel, addon.UpdateEventRegistry = function() end, function() end
+                    local snapshot = addon.CaptureEditorState("groups")
+                    account.trackedRules.builtin.transferEnabled = nil
+                    assert(addon.RestoreEditorState("groups", snapshot))
+                    assert(account.trackedRules.builtin.transferEnabled == true)
+                    addon.UpdateRuleProperty("custom", "displayName", "Renamed")
+                    addon.UpdateRulePatterns("builtin", { "changed" })
+                    addon.ResetRule("builtin")
+                    assert(account.trackedRules.builtin.transferEnabled == true)
+                    assert(account.trackedRules.custom.transferEnabled == true)
+                    assert(account.trackedRules.off.transferEnabled == false)
+                    addon.SaveAccountWideListBackup()
+                    account.trackedRules.custom.transferEnabled = nil
+                    addon.RestoreAccountWideListBackup()
+                    assert(account.trackedRules.custom.transferEnabled == true)
+                    addon.SetUseCharacterItemList(true)
+                    assert(addon.CopyProfile("$AccountWide"))
+                    assert(character.trackedRules.custom.transferEnabled == true)
+                    assert(character.trackedRules ~= account.trackedRules)
+                    assert(character.itemTransfersPanelOpen.bank == true
+                        and character.itemTransfersPanelOpen.houseBank == false)
+                    assert(character.itemTransfersPanelPositions.bank.offsetX == 120
+                        and character.itemTransfersPanelPositions.houseBank.offsetY == 240,
+                        "Current and released readers must preserve character positions through profile copying")
+                    assert(account.itemTransfersPanelPositions == nil)
+                    addon.SetUseCharacterItemList(false)
+                    assert(addon.CopyProfile("character"))
+                    assert(account.itemTransfersPanelPositions == nil
+                        and character.itemTransfersPanelPositions.bank.offsetX == 120,
+                        "Full profile copies must neither transfer nor erase character-owned positions")
+                    addon.SetUseCharacterItemList(true)
+                    addon.DeleteCustomRule("custom")
+                    assert(character.trackedRules.custom == nil and account.trackedRules.custom.transferEnabled == true)
+                end
+            end,
+        },
+        {
+            name = "Transfer malformed flags and panel states stop before constructors without mutation",
+            run = function()
+                for _, malformed in ipairs({
+                    { trackedRules = { custom = { patterns = { "probe" }, transferEnabled = "yes" } } },
+                    { itemTransfersPanelOpen = "yes" },
+                    { itemTransfersPanelOpen = { bank = "yes" } },
+                    { itemTransfersPanelOpen = { furnitureVault = true } },
+                    { itemTransfersPanelPositions = "yes" },
+                    { itemTransfersPanelPositions = { furnitureVault = { offsetX = 1, offsetY = 2 } } },
+                    { itemTransfersPanelPositions = { bank = 42 } },
+                    { itemTransfersPanelPositions = { bank = { offsetX = 1 } } },
+                    { itemTransfersPanelPositions = { bank = { offsetX = "1", offsetY = 2 } } },
+                    { itemTransfersPanelPositions = { bank = { offsetX = math.huge, offsetY = 2 } } },
+                    { itemTransfersPanelPositions = { bank = { offsetX = 0 / 0, offsetY = 2 } } },
+                    { itemTransfersPanelPositions = { bank = { offsetX = 1, offsetY = 2, width = 10 } } },
+                }) do
+                    local character = { version = 15, itemListInitialized = true, useCharacterItemList = false }
+                    for key, value in pairs(malformed) do character[key] = value end
+                    local addon, calls = LoadAddon({ Default = { account = {
+                        ["$AccountWide"] = { version = 15 }, character = character,
+                    } } })
+                    AssertStopped(addon, calls)
+                    for key, value in pairs(malformed) do assert(character[key] == value) end
+                    assert(character.version == 15)
+                end
+            end,
+        },
+        {
+            name = "Transfer account-owned panel state and malformed retained backup flags are rejected before mutation",
+            run = function()
+                for _, account in ipairs({
+                    { version = 15, itemTransfersPanelOpen = { bank = true } },
+                    { version = 15, itemTransfersPanelPositions = { bank = { offsetX = 1, offsetY = 2 } } },
+                    { version = 15, accountWideListBackup = {
+                        formatVersion = 1, trackedItems = {}, autoCategoryOrder = { contexts = {} },
+                        trackedRules = { builtin = { transferEnabled = 42 } },
+                    } },
+                }) do
+                    local saved = { Default = { account = { ["$AccountWide"] = account } } }
+                    local addon, calls = LoadAddon(saved)
+                    local before = addon.CopySavedValue(saved)
+                    AssertStopped(addon, calls, (account.itemTransfersPanelOpen or account.itemTransfersPanelPositions) and "character-owned"
+                        or ".transferEnabled must be boolean")
+                    assert(addon.SavedValuesEqual(saved, before), "Rejected transfer data must remain untouched")
+                end
+            end,
+        },
+        {
+            name = "Transfer position saves restore after reader reconstruction and reject invalid coordinates without mutation",
+            run = function()
+                local addon, calls = LoadAddon(nil)
+                calls.initialize()
+                assert(addon.GetItemTransfersPanelPosition("bank") == nil)
+                addon.SaveItemTransfersPanelPosition("bank", 120, 140)
+                addon.SaveItemTransfersPanelPosition("houseBank", 220, 240)
+                local saved = addon.CopySavedValue(_G[addon.SettingsName])
+                local restored, restoredCalls = LoadAddon(saved)
+                restoredCalls.initialize()
+                assert(restored.GetItemTransfersPanelPosition("bank").offsetX == 120)
+                assert(restored.GetItemTransfersPanelPosition("houseBank").offsetY == 240)
+                local before = restored.CopySavedValue(restored.character.itemTransfersPanelPositions)
+                local ok = pcall(restored.SaveItemTransfersPanelPosition, "bank", math.huge, 0)
+                assert(not ok and restored.SavedValuesEqual(before, restored.character.itemTransfersPanelPositions))
+            end,
+        },
         {
             name = "Actual prior schema 15 reader preserves edited built-in and custom marker conditions",
             run = function()
@@ -1474,7 +1599,7 @@ function GetSavedVariablesTests()
                 }
                 local addon, calls = LoadAddon({ Default = { account = { ["$AccountWide"] = profile } } })
                 calls.initialize()
-                assert(addon.state.isLoaded and calls.constructors == 2 and calls.modules == 9)
+                assert(addon.state.isLoaded and calls.constructors == 2 and calls.modules == 10)
                 assert(addon.AutoCategoryIntegration.IsFaulted() and not addon.GetAutoCategoryState().enabled)
                 assert(calls.warnings[1]:find("WARNING", 1, true)
                     and calls.warnings[1]:find("cannot migrate safely", 1, true))
@@ -1593,7 +1718,7 @@ function GetSavedVariablesTests()
                 local addon, calls = LoadAddon(nil)
                 calls.initialize()
                 AutoCategory = previousAutoCategory
-                assert(addon.state.isLoaded and calls.constructors == 2 and calls.modules == 9)
+                assert(addon.state.isLoaded and calls.constructors == 2 and calls.modules == 10)
                 assert(addon.AutoCategoryIntegration.IsFaulted() and not addon.GetAutoCategoryState().enabled)
                 assert(calls.warnings[1]:find("AutoCategory", 1, true)
                     and calls.warnings[1]:find("synchronization stopped", 1, true)
@@ -1610,7 +1735,7 @@ function GetSavedVariablesTests()
                     assert(addon.SettingsVersion == 15 and addon.accountWide.version == 15 and addon.character.version == 15)
                     assert(addon.accountWide.autoCategoryOrder.contexts.backpack
                         and addon.character.itemListInitialized == false and addon.character.trackedRules == nil)
-                    assert(addon.state.isLoaded and calls.constructors == 2 and calls.modules == 9)
+                    assert(addon.state.isLoaded and calls.constructors == 2 and calls.modules == 10)
                 end
                 local addon, calls = LoadAddon(nil)
                 calls.initialize()
@@ -1697,7 +1822,7 @@ function GetSavedVariablesTests()
                     otherAccount = { ["$AccountWide"] = otherAccount } }, unrelatedNamespace = { keep = true } }
                 local addon, calls = LoadAddon(saved)
                 calls.initialize()
-                assert(addon.state.isLoaded and calls.constructors == 2 and calls.modules == 9)
+                assert(addon.state.isLoaded and calls.constructors == 2 and calls.modules == 10)
                 for _, profile in ipairs({ bank, character, inactive, otherAccount }) do
                     assert(profile.version == 15, "Every account/character profile must be upgraded")
                 end

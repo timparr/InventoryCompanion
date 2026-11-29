@@ -21,9 +21,18 @@
                     <AnchorFill />
                 </Texture>
                 <Label name="$(parent)Name" font="ZoFontGame" color="FFFFFF" verticalAlignment="CENTER" wrapMode="ELLIPSE">
-                    <Dimensions x="240" y="32" />
+                    <Dimensions x="164" y="32" />
                     <Anchor point="LEFT" relativeTo="$(parent)" relativePoint="LEFT" offsetX="10" offsetY="0" />
                 </Label>
+                <Button name="$(parent)Transfer" mouseEnabled="true">
+                    <Dimensions x="72" y="30" />
+                    <Anchor point="RIGHT" offsetX="-6" />
+                    <Controls>
+                        <Label name="$(parent)Detail" font="ZoFontGame" horizontalAlignment="CENTER" verticalAlignment="CENTER">
+                            <AnchorFill />
+                        </Label>
+                    </Controls>
+                </Button>
             </Controls>
         </Control>
 
@@ -113,6 +122,18 @@
                                 </Backdrop>
                             </Controls>
                         </EditBox>
+                        <Button name="$(parent)FilterTransferEnabled" inherits="ZO_CheckButton">
+                            <Anchor point="LEFT" relativeTo="$(parent)FindBox" relativePoint="RIGHT" offsetX="16" />
+                        </Button>
+                        <Label name="$(parent)FilterTransferEnabledLabel" font="ZoFontGame" text="Transfer enabled" mouseEnabled="true">
+                            <Anchor point="LEFT" relativeTo="$(parent)FilterTransferEnabled" relativePoint="RIGHT" offsetX="5" />
+                        </Label>
+                        <Button name="$(parent)FilterTransferDisabled" inherits="ZO_CheckButton">
+                            <Anchor point="LEFT" relativeTo="$(parent)FilterTransferEnabledLabel" relativePoint="RIGHT" offsetX="16" />
+                        </Button>
+                        <Label name="$(parent)FilterTransferDisabledLabel" font="ZoFontGame" text="Transfer disabled" mouseEnabled="true">
+                            <Anchor point="LEFT" relativeTo="$(parent)FilterTransferDisabled" relativePoint="RIGHT" offsetX="5" />
+                        </Label>
 
                         <Button name="$(parent)BtnNewGroup" inherits="ZO_DefaultButton" text="+ New Group">
                             <Dimensions x="110" y="26" />

@@ -39,7 +39,7 @@ local function Fixture(scene)
         "ZO_KeybindStripMungeBackground", "ZO_KeybindStripMungeBackgroundTexture" }) do
         _G[name] = nil
     end
-    local state = { scene = scene, currencyVisible = false, saves = 0 }
+    local state = { scene = scene, currencyVisible = false, saves = 0, transferSaves = 0, transferPositions = {} }
     state.profile = {
         Tracker = { showTrackedItemsPanel = true, Layout_NoScene = { offsetX = 50, offsetY = 50 } },
         Currency = { Layout_NoScene = { offsetX = 700, offsetY = 100 } },
@@ -48,6 +48,14 @@ local function Fixture(scene)
     IsInGamepadPreferredMode = function() return false end
     GetCurrentCharacterId = function() return "character" end
     addon.GetSettingsProfile = function() return state.profile end
+    addon.GetItemTransferContext = function()
+        if state.scene == "bank" or state.scene == "houseBank" then return { key = state.scene } end
+    end
+    addon.GetItemTransfersPanelPosition = function(key) return state.transferPositions[key] end
+    addon.SaveItemTransfersPanelPosition = function(key, x, y)
+        state.transferSaves = state.transferSaves + 1
+        state.transferPositions[key] = { offsetX = x, offsetY = y }
+    end
     addon.GetPanelSettings = function(key) return state.profile[key] end
     addon.GetPanelLayout = function(key, name, character)
         local panel = state.profile[key]
@@ -80,6 +88,168 @@ end
 
 function GetPanelLayoutTests()
     return {
+        {
+            name = "Transfer layout shares snapping and Shift drops and restores separate bank chest positions",
+            run = function()
+                local _, layout, state = Fixture("bank")
+                ZO_PlayerBank = Control(800, 0, 200, 650)
+                ZO_HouseBank = Control(800, 0, 200, 650)
+                state.currencyVisible = true
+                state.profile.Currency.Layout_NoScene = { offsetX = 200, offsetY = 100 }
+                local transfer = Control(0, 0, 100, 100)
+                layout.RegisterItemTransfersPanel(transfer)
+                layout.CompleteInitialization()
+                IsShiftKeyDown = function() return false end
+                transfer.handlers.OnMoveStart()
+                transfer.x, transfer.y = 204, 189
+                transfer.handlers.OnMoveStop()
+                assert(transfer.x == 200 and transfer.y == 185, "Transfer drops must use shared docking")
+                assert(state.transferPositions.bank.offsetX == 200 and state.transferSaves == 1)
+                IsShiftKeyDown = function() return true end
+                transfer.handlers.OnMoveStart()
+                transfer.x, transfer.y = 204, 189
+                transfer.handlers.OnMoveStop()
+                assert(transfer.x == 204 and transfer.y == 189 and state.transferSaves == 2)
+                layout.Initialize()
+                layout.RegisterPanel("Tracker", state.tracker)
+                layout.RegisterPanel("Currency", state.currency)
+                layout.RegisterItemTransfersPanel(transfer)
+                layout.CompleteInitialization()
+                assert(transfer.x == 204 and transfer.y == 189 and state.transferSaves == 2,
+                    "Reconstructed layout state must restore saved coordinates without saving")
+                IsShiftKeyDown = function() return false end
+                layout.OnMoveStart("Tracker")
+                state.tracker.x, state.tracker.y = 208, 298
+                layout.OnMoveStop("Tracker")
+                assert(state.tracker.x == 204 and state.tracker.y == 294,
+                    "Other panels must also snap to the transfer panel")
+                state.scene = "houseBank"
+                layout.UpdateContext()
+                assert(transfer.x == 695 and transfer.y == 550 and state.transferPositions.houseBank == nil)
+                IsShiftKeyDown = function() return true end
+                transfer.handlers.OnMoveStart()
+                transfer.x, transfer.y = 400, 300
+                transfer.handlers.OnMoveStop()
+                state.scene = "bank"
+                layout.UpdateContext()
+                assert(transfer.x == 204 and transfer.y == 189)
+                state.scene = "houseBank"
+                layout.UpdateContext()
+                assert(transfer.x == 400 and transfer.y == 300 and state.transferSaves == 3)
+            end,
+        },
+        {
+            name = "Transfer drags canceled by storage or profile changes never save",
+            run = function()
+                local _, layout, state = Fixture("bank")
+                ZO_PlayerBank = Control(800, 0, 200, 650)
+                local transfer = Control(0, 0, 100, 100)
+                layout.RegisterItemTransfersPanel(transfer)
+                layout.CompleteInitialization()
+                transfer.handlers.OnMoveStart()
+                transfer.x, transfer.y = 300, 300
+                state.scene = nil
+                transfer.handlers.OnMoveStop()
+                assert(state.transferSaves == 0 and state.transferPositions.bank == nil)
+                state.scene = "bank"
+                layout.UpdateContext()
+                transfer.handlers.OnMoveStart()
+                transfer.x, transfer.y = 300, 300
+                state.profile = { Tracker = state.profile.Tracker, Currency = state.profile.Currency }
+                transfer.handlers.OnMoveStop()
+                assert(state.transferSaves == 0 and state.transferPositions.bank == nil)
+            end,
+        },
+        {
+            name = "Transfer saved coordinates survive temporary bank avoidance without automatic writes",
+            run = function()
+                local _, layout, state = Fixture("bank")
+                ZO_PlayerBank = Control(800, 0, 200, 650)
+                state.transferPositions.bank = { offsetX = 600, offsetY = 200 }
+                local transfer = Control(0, 0, 200, 200)
+                layout.RegisterItemTransfersPanel(transfer)
+                layout.CompleteInitialization()
+                assert(transfer.x == 600 and transfer.y == 200,
+                    "Saved edge contact must not be displaced just for padding")
+                ZO_PlayerBank.x = 750
+                layout.UpdateContext()
+                assert(transfer.x + transfer.width <= 750)
+                assert(state.transferPositions.bank.offsetX == 600 and state.transferPositions.bank.offsetY == 200
+                    and state.transferSaves == 0)
+                ZO_PlayerBank.x = 800
+                layout.UpdateContext()
+                assert(transfer.x == 600 and transfer.y == 200 and state.transferSaves == 0)
+            end,
+        },
+        {
+            name = "Transfer layout anchors bank and chest bottom-left before displacing HUD panels without saving",
+            run = function()
+                for _, context in ipairs({ { "bank", "ZO_PlayerBank" }, { "houseBank", "ZO_HouseBank" } }) do
+                    local _, layout, state = Fixture(context[1])
+                    _G[context[2]] = Control(700, 50, 300, 600)
+                    state.profile.Tracker.Layout_NoScene = { offsetX = 500, offsetY = 300 }
+                    state.profile.Currency.Layout_NoScene = { offsetX = 480, offsetY = 450 }
+                    state.currencyVisible = true
+                    local transfer = Control(0, 0, 260, 400)
+                    layout.RegisterItemTransfersPanel(transfer)
+                    layout.CompleteInitialization()
+                    assert(transfer.x == 435 and transfer.y == 250)
+                    for _, hud in ipairs({ state.tracker, state.currency }) do
+                        assert(hud.x + hud.width <= transfer.x or hud.x >= transfer.x + transfer.width
+                            or hud.y + hud.height <= transfer.y or hud.y >= transfer.y + transfer.height,
+                            "HUD panels must yield the transfer rectangle")
+                    end
+                    local writes = transfer.writes
+                    for _ = 1, 20 do layout.UpdateContext() end
+                    assert(transfer.writes == writes and state.saves == 0)
+                    transfer.handlers.OnMoveStart()
+                    transfer.x, transfer.y = 15, 20
+                    layout.UpdateContext()
+                    transfer.handlers.OnMoveStop()
+                    assert(transfer.x == 15 and transfer.y == 20, "Unchanged geometry must preserve a manual move")
+                    _G[context[2]].height = 550
+                    layout.UpdateContext()
+                    assert(transfer.x == 15 and transfer.y == 20 and state.transferSaves == 1,
+                        "Bank geometry changes must prefer the user's saved position")
+                    assert(state.saves == 0 and state.profile.Tracker.Layout_NoScene.offsetX == 500)
+                end
+            end,
+        },
+        {
+            name = "Transfer layout respects backdrop and footer and follows geometry with HUD panels disabled",
+            run = function()
+                local addon, layout, state = Fixture("bank")
+                state.profile.Tracker.showTrackedItemsPanel = false
+                ZO_PlayerBank = Control(800, 80, 200, 650)
+                ZO_SharedRightPanelBackground = Control(760, 0, 240, 700)
+                ZO_SharedRightPanelBackgroundLeft = Control(760, 0, 240, 700)
+                ZO_KeybindStripControl = Control(0, 550, 1000, 150)
+                local transfer, needed = Control(0, 0, 200, 250)
+                addon.SetVisibilityTickerNeeded = function(value) needed = value end
+                layout.RegisterItemTransfersPanel(transfer)
+                layout.CompleteInitialization()
+                assert(transfer.x == 555 and transfer.y + transfer.height == 545 and needed)
+                ZO_SharedRightPanelBackgroundLeft.x = 740
+                ZO_KeybindStripControl.y = 520
+                layout.UpdateContext()
+                assert(transfer.x == 535 and transfer.y + transfer.height == 515)
+                transfer:SetHidden(true)
+                layout.UpdateContext()
+                assert(needed == false and state.saves == 0)
+            end,
+        },
+        {
+            name = "Transfer layout uses existing placement fallback when the bank has no left-side space",
+            run = function()
+                local _, layout = Fixture("bank")
+                ZO_PlayerBank = Control(100, 200, 650, 300)
+                local transfer = Control(0, 0, 200, 200)
+                layout.RegisterItemTransfersPanel(transfer)
+                layout.CompleteInitialization()
+                assert(transfer.x == 755 and transfer.y == 200,
+                    "Fallback must clear the bank rather than clamp into it")
+            end,
+        },
         {
             name = "Panel layout requests the visibility ticker only while a HUD consumer needs it",
             run = function()

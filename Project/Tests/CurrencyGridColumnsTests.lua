@@ -35,6 +35,52 @@ end
 function GetCurrencyGridColumnsTests()
     return {
         {
+            name = "Capacity transfer quieting cancels delayed output and preserves notification baselines",
+            run = function()
+                local addon = Load()
+                local quiet, messages, timers, nextTimer, removed = false, {}, {}, 0, {}
+                local oldLater, oldRemove, oldFloor = zo_callLater, zo_removeCallLater, zo_floor
+                zo_floor = math.floor
+                zo_callLater = function(callback)
+                    nextTimer = nextTimer + 1
+                    timers[nextTimer] = callback
+                    return nextTimer
+                end
+                zo_removeCallLater = function(id) removed[id] = true; timers[id] = nil end
+                addon.IsItemTransferNotificationSuppressed = function() return quiet end
+                addon.IsCapacityNotificationEnabled = function() return true end
+                addon.GetProgressBarColorForPercent = function() return nil end
+                addon.Utils.UserWarning = function(chat, hud)
+                    assert(chat == hud)
+                    messages[#messages + 1] = chat
+                end
+                local ok, err = pcall(function()
+                    addon.SetCapacityNotificationBaseline("bag", 50)
+                    addon.SetCapacityNotificationBaseline("bank", 40)
+                    assert(addon.NotifyCapacityChange("bag", 51, 100, 100000))
+                    local delayed = timers[1]
+                    quiet = true
+                    addon.ClearPendingCapacityNotifications()
+                    assert(removed[1] and timers[1] == nil)
+                    assert(not addon.NotifyCapacityChange("bag", 52, 100, 100000, true, 5))
+                    assert(not addon.NotifyCapacityChange("bank", 39, 100, 100000, true, -5))
+                    assert(nextTimer == 1 and #messages == 0)
+                    quiet = false
+                    delayed()
+                    assert(not addon.FlushCurrencyNotifications() and #messages == 0)
+                    assert(addon.NotifyCapacityChange("bag", 53, 100, 100000))
+                    timers[2]()
+                    assert(#messages == 1 and messages[1]:find("Used an additional 1 Bag Space", 1, true))
+                    assert(addon.NotifyCapacityChange("bag", 54, 100, 100000, true, 2))
+                    assert(addon.NotifyCapacityChange("bank", 38, 100, 100000, true, -2))
+                    assert(addon.FlushCurrencyNotifications())
+                    assert(#messages == 2 and messages[2]:find("You just moved 2 items", 1, true))
+                end)
+                zo_callLater, zo_removeCallLater, zo_floor = oldLater, oldRemove, oldFloor
+                assert(ok, err)
+            end,
+        },
+        {
             name = "Currency grid columns startup maximum groups locations and retains above-cap selection",
             run = function()
                 local addon, settings, entries = Load()

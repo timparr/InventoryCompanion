@@ -43,6 +43,8 @@ end
 function CreateControlFromVirtual(prefix, parent, template, index)
     return Control(prefix .. index)
 end
+function ZO_CheckButton_SetCheckState(control, checked) control.checked = checked end
+function ZO_CheckButton_SetToggleFunction(control, callback) control.toggle = callback end
 
 function ZO_ComboBox_ObjectFromContainer(control)
     if not control.combo then
@@ -84,6 +86,8 @@ function ZO_Dialogs_ShowDialog(name, data) dialogs[name].buttons[1].callback({ d
 function zo_callLater(callback) callback() end
 function SetGameCameraUIMode() end
 this.RefreshItemTrackerPanel = function() hudRefreshes = hudRefreshes + 1 end
+this.RefreshItemTransfersPanel = function() end
+this.PanelLayout = { UpdateContext = function() end }
 this.UpdateEventRegistry = function() end
 this.Utils = { UserWarning = function(message) error(message) end, UserMessage = function() end,
     UserError = function(message) this.groupEditorError = message end }
@@ -138,10 +142,51 @@ function this.GetGroupEditorTests()
             }
             this.InvalidateRuleCache()
             this.ValidateSavedRuleProfiles()
+            local find = GetControl(GetControl(InventoryCompanion_GroupsWindow, "TopActionBar"), "FindBox")
+            find:SetText("")
+            if find.handlers.OnTextChanged then find.handlers.OnTextChanged(find) end
+            InventoryCompanion_GroupsWindow.handlers.OnEffectivelyShown()
             this.RefreshGroupsEditor()
             run()
         end })
     end
+
+    Add("Group transfer toggle saves sparse profile-owned state and participates in undo", function()
+        this.RefreshTrackedItemsEditor, this.RefreshAutoCategoryEditor = function() end, function() end
+        this.EndEditorVisit(InventoryCompanion_GroupsWindow)
+        this.RefreshGroupsEditor()
+        local row = controls["InventoryCompanion_GroupRow_1"]
+        Click(GetControl(row, "Transfer"))
+        assert(this.accountWide.trackedRules.default.transferEnabled == true)
+        assert(this.accountWide.trackedRules.default.display == nil)
+        assert(this.GetActiveTrackedRules(true).default.transferEnabled)
+        Click(GetControl(InventoryCompanion_GroupsWindow, "BtnUndo"))
+        assert(this.accountWide.trackedRules.default == nil)
+        assert(not this.GetRuntimeRules().default.transferEnabled)
+        Click(GetControl(controls["InventoryCompanion_GroupRow_1"], "Transfer"))
+        Click(GetControl(controls["InventoryCompanion_GroupRow_1"], "Transfer"))
+        assert(this.accountWide.trackedRules.default == nil)
+    end)
+
+    Add("Group transfer filters remove the selected row and details without selecting a replacement", function()
+        this.CreateCustomRule("other", "Other")
+        this.SetRuleTransferEnabled("default", true)
+        this.SetRuleTransferEnabled("other", true)
+        this.RefreshGroupsEditor()
+        local bar = GetControl(InventoryCompanion_GroupsWindow, "TopActionBar")
+        local disabled = GetControl(bar, "FilterTransferDisabled")
+        disabled.toggle(disabled, false)
+        Click(GetControl(controls["InventoryCompanion_GroupRow_1"], "Transfer"))
+        assert(InventoryCompanion_GroupsWindowRightPane.hidden)
+        assert(not controls["InventoryCompanion_GroupRow_1"].hidden)
+        assert(GetControl(controls["InventoryCompanion_GroupRow_1"], "Name").text == "Other")
+        assert(controls["InventoryCompanion_GroupRow_2"].hidden)
+        disabled.toggle(disabled, true)
+        assert(not controls["InventoryCompanion_GroupRow_2"].hidden)
+        assert(InventoryCompanion_GroupsWindowRightPane.hidden)
+        Click(controls["InventoryCompanion_GroupRow_1"])
+        assert(not InventoryCompanion_GroupsWindowRightPane.hidden)
+    end)
 
     Add("Group editor marker draft survives redraw and is discarded on leaving", function()
         this.accountWide.fcoIntegrationState = "enabled"
@@ -560,9 +605,16 @@ function this.GetGroupEditorTests()
     Add("Group editor creates and deletes sparse custom groups", function()
         local originalClock = GetGameTimeMilliseconds
         GetGameTimeMilliseconds = function() return 100 end
-        Click(GetControl(GetControl(InventoryCompanion_GroupsWindow, "TopActionBar"), "BtnNewGroup"))
+        local bar = GetControl(InventoryCompanion_GroupsWindow, "TopActionBar")
+        local disabled, find = GetControl(bar, "FilterTransferDisabled"), GetControl(bar, "FindBox")
+        disabled.toggle(disabled, false)
+        find:SetText("does not match")
+        find.handlers.OnTextChanged(find)
+        Click(GetControl(bar, "BtnNewGroup"))
         local saved = this.accountWide.trackedRules.custom_100
         assert(saved, "New group is saved")
+        assert(find.text == "" and not InventoryCompanion_GroupsWindowRightPane.hidden,
+            "New OFF group must remain visible and editable when filters excluded it")
         Equal(saved.displayName, "New Group", "New group gets a name")
         Equal(saved.patterns, nil, "New group does not persist an empty pattern list")
         Equal(saved.display, nil, "New group does not persist default flags")

@@ -1,14 +1,14 @@
 # Item Transfer Groups: feature spec
 
-Status: DRAFT - not approved
+Status: ACCEPTED - archived feature specification
 TODO item: [D12, User-Configurable Item Transfer List](../../../Tasks/TODO.md)
 Owner: @Tim-P
-Updated: 2026-11-28
+Updated: 2026-11-29
 Implementation plan: [002 ItemTransferList - Implementation Plan.md](<002 ItemTransferList - Implementation Plan.md>)
 
 ## Overview / proposed changelog text
 
-Draft wording, not shipped functionality.
+Delivered feature; draft release wording, not yet published.
 
 ### Headline Feature: Semi-automatic bank transfers
 
@@ -57,16 +57,18 @@ migration, bank-panel lifecycle and in-game verification remain substantial work
 No delivery-time estimate has been established.
 
 The author intends to tackle this alongside
-[Quieter Panels and Quick Controls](<../QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
+[Quieter Panels and Quick Controls](<../../Work In Progress/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
 for the next release. They remain separate feature scopes with their own reviews
 and acceptance. This target is not a GO to code, a release-version agreement, or
 authorization to stage/publish.
 
 ## Open questions
 
-None currently. Q10 is resolved: use two-line cards initially; the author may
-request visual refinement after trying them. Technical contracts, independent
-review and approvals remain pending.
+None currently. The initial two-line cards were refined into compact mirrored
+routes with fixed bag/bank colours, interchangeable help/progress and active-group
+contrast. Tim accepted the completed feature on 2026-11-29: "its done!"
+See the [post-implementation record](<003 ItemTransferList - Post Implementation.md>)
+for the historical decisions, verification and limits of recorded evidence.
 
 ## Scope and non-goals
 
@@ -233,18 +235,14 @@ Bottom menu/keybind strip (reuse existing binding):
 
 +--------------------------------------------------------+
 |  ITEM TRANSFERS           [Manage Groups]          [X]  |
+| Click [bag] <- [bank] to withdraw and [bag] -> [bank] to deposit items. |
 |                                                        |
-|  Sell at guild store:                                  |
-|  [Deposit 12 items]          [Withdraw 28 items]         |
+|  [icon] Sell...       [12 [bag] -> [bank]] [[bag] <- [bank] 28] |
+|  [icon] Deconstruct                      [[bag] <- [bank] 16] |
+|  [icon] Potions       [8 [bag] -> [bank]]  [[bag] <- [bank] 4]  |
+|  [icon] My Crafted... [24 [bag] -> [bank]]                     |
 |                                                        |
-|  Deconstruction:                                       |
-|                              [Withdraw 16 items]        |
-|                                                        |
-|  Potions:                                              |
-|  [Deposit 8 items]           [Withdraw 4 items]          |
-|                                                        |
-|  My Crafted Writ Items:                                |
-|  [Deposit 24 items]                                     |
+|  [icon] Empty group          No items to transfer      |
 |                                                        |
 +--------------------------------------------------------+
 ```
@@ -253,36 +251,85 @@ Normal-group names/counts are examples, not automatically created groups.
 My Crafted Writ Items is the fixed compatibility row described below.
 Do not use a grid
 with separate Group/Backpack/Bank headers or count cells. Put the eligible count
-directly in each action label: **Deposit 12 items**, **Withdraw 28 items**.
+beside its source icon in each action route.
 Omit a direction's button when its eligible count is zero. Keep Deposit buttons
 aligned with one another and Withdraw buttons aligned with one another; a missing
-Deposit button must not shift Withdraw into its space.
-Use the same deposit/withdraw icons as the group editor's Include/Exclude lists
-on the corresponding transfer buttons, alongside the action/count text:
-deposit uses `EsoUI/Art/Bank/bank_tabicon_deposit_up.dds`, and withdraw uses
-`EsoUI/Art/Bank/bank_tabicon_withdraw_up.dds`. Do not replace the clear action
-labels with icon-only controls.
+direction must not shift the other into its space. Put Deposit left of Withdraw
+beside the group name, shown once. Deposit reads `55 [bag] -> [bank]`; Withdraw
+reads `[bag] <- [bank] 33`. Both routes keep bag on the left and bank on the
+right; the arrow shows movement. The quantity belongs to the source. Use
+`EsoUI/Art/Tooltips/icon_bag.dds` and `EsoUI/Art/Tooltips/icon_bank.dds`,
+with fixed bright blue for the bag and amber-gold for the bank at full opacity.
+Each quantity takes its source colour; destination icons keep their own location
+colour and arrows remain neutral. Colours do not inherit or change progress-bar
+preferences. Tooltips show only the action and quantity, for example
+`Deposit 23` / `Withdraw 11`. Distinct routes,
+fixed positions and tooltips preserve identification without relying on colour.
+Right-align Deposit's leading quantity and left-align Withdraw's final quantity,
+each beside its source icon with a 3px gap. Use 3px edge
+padding and internal gaps without reducing fonts or icon sizes. Measure the shared
+action width from the largest visible quantity. The fixed header shows one short
+sentence while idle: `Click [bag] <- [bank] to withdraw and [bag] -> [bank] to deposit items.`
+Use full-brightness text with neutral grey 16px icons, not the buttons' blue/gold
+colours. During transfers, existing progress replaces the instruction in the
+same single-line slot. Keep one blank line underneath either, so the list never
+jumps when work starts or finishes.
+Both buttons in the active group stay full contrast, because both quantities
+change; other groups' buttons dim. Active identity includes the operation's
+profile/rule key, or the crafted compatibility queue. Unrelated chest merging
+must not highlight the crafted row. All conflicting actions remain blocked.
+Keep the progress label's confirmed outcomes unchanged.
+This replaces the earlier single directional-icon trial.
 
 Style the Deposit/Withdraw actions as flat action tiles inside each group card,
-not standard ZOS buttons with top and bottom borders. Use a subtle filled
-background, the existing direction icon and readable action/count text, with
+not standard ZOS buttons with top and bottom borders. Use a soft translucent charcoal
+background, the source/destination icons and readable quantity, with
 clear hover highlighting and pressed feedback. Apply the same styling to the
-crafted compatibility row. Retain aligned direction columns and zero-count
+crafted compatibility row. Retain aligned direction slots and zero-count
 omission; the tiles must still look clickable. The ASCII button outlines above
 denote interactive areas, not the standard ZOS bordered-button treatment.
-Verify this appearance in the initial two-line layout and in-game UI checks.
+Use one faint full-row divider rather than individual button borders.
+Verify font fitting and appearance in-game.
+Use readable `ZoFontGame` fonts for quantities and instructions. The fixed
+header slot and the blank line below it are reserved permanently. The list
+starts at the same position for idle, group-transfer and shared-transfer states.
 
-Use the illustrated two-line group block: name on the first line, aligned action
-tiles on the second. Final dimensions need verification; the author may request
-layout refinements after trying it. Q10 is resolved without a required one-line
-comparison. When both directions have zero eligible items, retain the card at the bottom
+The 2026-11-29 post-implementation refinement supersedes the initial two-line
+group block and proposed W/D labels: use a 38px row with a leading small
+group icon without a backing, an ellipsized name, then two side-by-side 28px
+actions separated by 6px. The name and group icon are centred beside the pair. Long names
+must not squeeze the buttons. Empty/inactive status occupies the action area.
+The 2026-11-28 refinement adds one representative
+group icon: first Include FCO marker, otherwise a matching item
+icon, otherwise a generic group icon. Exclude markers never supply the title
+icon. Do not add multiple group icons or a group-icon hover tooltip; the group
+icon is non-clickable. Keep empty/inactive rows dimmed and separate them from
+preceding usable rows by a small gap, only when both sections exist.
+
+Without a saved user position, the panel sits immediately left of the
+bank/house-chest window with bottom edges aligned. Its rectangle takes priority over other displaced IC
+panels. Respect the visible backdrop, screen bounds and keybind strip; use
+existing safe placement when the preferred location cannot fit. Automatic moves
+do not save layout data or interrupt dragging.
+
+Dragging uses the same snapping/docking as other IC panels; Shift-release keeps
+the exact drop. Save the chosen position per character, separately for bank
+(including subscriber bank) and all house chests, and restore it after reopening
+or reload. These positions remain character-owned across group/profile copies.
+Temporary avoidance never overwrites them, and canceled drags never save.
+
+When both directions have zero eligible items, retain the card at the bottom
 of the list, after actionable groups, with dimmed text and **No items to transfer**.
 Do not rely on colour alone or hide the enabled group entirely.
+If a group's required marker integration is unavailable, show its established
+inactive reason instead of No items to transfer, with no executable action tiles.
 Place **[Manage Groups]** beside the panel title at the top, with **[X]** on
 the right. Keep the header accessible when the group list scrolls. No settings
 footer or auto-open checkbox is needed.
 The **[X]** is the only explicit panel-dismissal control; there is no additional
 Close button and the bank-side open button is not a show/hide toggle.
+Dismissal records closed but does not cancel an existing transfer run. Storage
+closure/context changes cancel pending work; do not add a separate Cancel button.
 Closing the bank still hides the panel automatically without changing its
 remembered state. Manage Groups opens editing; it is not a dismissal action.
 Do not display "Whole eligible stacks; one group per action" as panel help text.
@@ -290,7 +337,7 @@ That is an execution requirement, not a user-facing instruction; the named group
 and Deposit/Withdraw count-bearing buttons explain the action.
 
 Counts must be direction-specific: backpack candidates for Deposit; candidates
-in the currently open supported storage for Withdraw. The second action column
+in the currently open supported storage for Withdraw. The Withdraw route
 uses that storage's inventory, never another bank's cached contents.
 Never show one count as if it
 applied to both directions. Items known to be ineligible do not inflate eligible
@@ -301,7 +348,16 @@ Report unavailable actions with a reason, not a success-shaped no-op; omission
 of zero-count direction buttons is intentional. Both-zero cards use the agreed
 dimmed, bottom-of-list **No items to transfer** presentation.
 Offer access to group management without starting transfers. Show progress,
-completed counts and skipped/failed entries using actual outcomes. For normal-group
+completed counts and skipped/failed entries using actual outcomes. Add a
+whole-number percentage to confirmed x/y panel progress, floored from confirmed
+items (0% for a zero total). Remove legacy crafted-queue HUD percentage milestones
+and normal-group success announcements; retain failure warnings. During group
+and crafted bulk runs, suppress routine item/group gain and bag/bank-capacity
+notifications while preserving tracker updates, count caches and capacity
+baselines. Cancel pending coalesced capacity notices before movement so they
+cannot appear after completion. Normal/manual notifications resume after the
+run; currency-amount notifications and unrelated chest merging remain unchanged.
+For normal-group
 transfers, give one concise warning summarizing items that did not move; do not
 silently give up, emit repeated per-item alerts, or raise a Lua error for a rejected
 ZOS transfer. Internal defects must still fail fast. During a run,
@@ -465,21 +521,24 @@ validated boundaries and existing Lua 5.1/load-order conventions.
 
 ## Independent spec review
 
-Reviewer: PENDING
-Reviewed document revision/source identity: PENDING
-Review follows resolution of blocking product questions.
+Reviewer: independent rubber-duck agent `3c6f1780-8fb0-42b2-a225-46e327c919a6`.
+Reviewed revision: baseline `db956d8e` with the 2026-11-28 concrete technical
+contracts and subsequent focused corrections. Final re-review found no coding
+blockers or unresolved product decisions. No in-game tests were performed.
 
 | Finding | Evidence | Tim's decision (if needed) | Resolution / re-review |
 |---|---|---|---|
-| Not yet reviewed | No review performed | PENDING | PENDING |
+| Queue ownership, cursor recovery, context source and inactive feedback needed concrete contracts | Existing banking queue and revised technical-plan review | Preserve original scope; correct verified technical gaps under author authorization | Contracts completed and independently re-reviewed: no remaining blocker. |
 
 ## Approvals and acceptance
 
 - Product discussion agreement: normal groups, storage-side panel, one group/action,
   whole eligible stacks; normal/subscriber bank and house chests included,
   Furniture Vault deferred and guild bank excluded, as revised by author 2026-11-28.
-  Initial two-line layout and repurposed panel-opening keys now agreed; remaining
-  technical work, reviews and approvals PENDING.
+  Initial two-line layout and repurposed panel-opening keys agreed during the
+  original discussion. The author approved the compact icon/quantity refinement
+  on 2026-11-29; its implementation and reviews are recorded in the
+  [post-implementation record](<003 ItemTransferList - Post Implementation.md>).
 - Delivery target: next release alongside the minor-fixes feature, author intent
   recorded 2026-11-28; implementation and release approvals remain separate.
 - Q9 resolved 2026-11-28: rely on supported ZOS transfer APIs, with no additional
@@ -487,7 +546,8 @@ Review follows resolution of blocking product questions.
   warning summarizing items that did not move; preserve crafted transfer behavior
   behind the compatibility tiles. The later key decision changes only binding
   callbacks to panel opening.
-- Explicit spec approval: PENDING
+- Explicit spec approval: author's 2026-11-28 instruction to proceed once reviews
+  complete; independent spec/plan review completed with no unresolved decisions.
 - Feature acceptance: PENDING
 - Actual acceptance evidence and disclosed limitations: PENDING
 

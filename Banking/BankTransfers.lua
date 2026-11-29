@@ -29,6 +29,43 @@ local guildBankPartialWithdrawal = nil
 local guildBankPartialWithdrawalSequence = 0
 local guildBankPartialDeposit = nil
 local contextStorageWithdrawal = nil
+local contextTransferWork = nil
+local sharedTransferWork = nil
+local groupTransfer = nil
+
+local function SharedTransferIsActive()
+    if sharedTransferWork and (not IsBankOpen() or IsGuildBankOpen()
+        or GetBankingBag() ~= sharedTransferWork.bagId) then
+        sharedTransferWork = nil
+    end
+    return sharedTransferWork ~= nil
+end
+
+function this.IsSharedTransferWorkRunning()
+    return SharedTransferIsActive()
+end
+
+function this.CancelSharedTransferWork()
+    sharedTransferWork = nil
+end
+
+function this.IsGroupItemTransferRunning()
+    return groupTransfer ~= nil
+end
+
+function this.IsCraftedItemTransferRunning()
+    return SharedTransferIsActive() and sharedTransferWork.crafted == true
+end
+
+function this.IsItemTransferNotificationSuppressed()
+    return groupTransfer ~= nil or this.IsCraftedItemTransferRunning()
+end
+
+local function TransferWorkIsBusy()
+    return groupTransfer ~= nil or SharedTransferIsActive() or contextStorageWithdrawal ~= nil
+        or contextTransferWork ~= nil
+        or guildBankPartialDeposit ~= nil or guildBankPartialWithdrawal ~= nil
+end
 
 local function ExecuteGuildBankAction(functionName, ...)
     if IsProtectedFunction(functionName) then
@@ -349,6 +386,10 @@ function this.CanUseGuildBankPartialDeposits()
 end
 
 function this.DepositGuildBankPartial(sourceSlot, amount, sourceCount)
+    if groupTransfer or SharedTransferIsActive() or contextStorageWithdrawal or contextTransferWork then
+        this.Utils.UserWarning("Another storage transfer is already in progress.")
+        return
+    end
     if guildBankPartialDeposit then
         this.Utils.UserWarning("A guild-bank partial deposit is already in progress.")
         return
@@ -399,6 +440,10 @@ function this.DepositGuildBankPartial(sourceSlot, amount, sourceCount)
 end
 
 function this.WithdrawGuildBankPartial(sourceSlot, requestedAmount, sourceCount)
+    if groupTransfer or SharedTransferIsActive() or contextStorageWithdrawal or contextTransferWork then
+        this.Utils.UserWarning("Another storage transfer is already in progress.")
+        return
+    end
     if guildBankPartialWithdrawal then
         this.Utils.UserWarning("A guild-bank partial withdrawal is already in progress.")
         return
@@ -485,17 +530,36 @@ local function ExecuteTransferInstruction(instruction)
     return false
 end
 
-local function ProcessTransferQueue(queue, index)
-    if not IsBankOpen() then return end
-
-    if index > #queue then      
+local function ProcessTransferQueue(work, index)
+    if sharedTransferWork ~= work then return end
+    if not IsBankOpen() or IsGuildBankOpen() or GetBankingBag() ~= work.bagId then
+        sharedTransferWork = nil
         return
     end
 
-    ExecuteTransferInstruction(queue[index])
+    if index > #work.queue then
+        sharedTransferWork = nil
+        return
+    end
+
+    ExecuteTransferInstruction(work.queue[index])
 
     local delay = (this.accountWide and this.accountWide.bankItemDelay) or 100
-    zo_callLater(function() ProcessTransferQueue(queue, index + 1) end, delay)
+    zo_callLater(function() ProcessTransferQueue(work, index + 1) end, delay)
+end
+
+local function StartSharedTransferQueue(queue, crafted)
+    if TransferWorkIsBusy() then
+        this.Utils.UserWarning("Another storage transfer is already in progress.")
+        return false
+    end
+    local work = { queue = queue, bagId = GetBankingBag(), crafted = crafted == true }
+    sharedTransferWork = work
+    if work.crafted then
+        this.ClearPendingCapacityNotifications()
+    end
+    ProcessTransferQueue(work, 1)
+    return true
 end
 
 ------------------------------------------------------------------
@@ -748,59 +812,322 @@ SendNextContextStorageWithdrawalBatch = function(operation)
     return true
 end
 
-------------------------------------------------------------------
--- Progress Milestone Helper
-------------------------------------------------------------------
-local function AttachProgressMilestones(queue)
-    local totalItems = #queue
-    if totalItems == 0 then return end
-
-    -- Infer verb from first instruction's targetBag
-    local firstTarget = queue[1].targetBag
-    local verb = "Transfer"
-
-    if firstTarget == BAG_BANK or firstTarget == BAG_SUBSCRIBER_BANK then
-        verb = "Deposit"
-    elseif firstTarget == BAG_BACKPACK then
-        verb = "Withdrawal"
+function this.GetItemTransferContext()
+    if not IsBankOpen() or IsGuildBankOpen() then return nil end
+    local bagId = GetBankingBag()
+    if bagId == BAG_BANK or bagId == BAG_SUBSCRIBER_BANK then
+        return { key = "bank", bagId = bagId }
     end
+    if type(bagId) == "number" and IsHouseBankBag(bagId) then
+        return { key = "houseBank", bagId = bagId }
+    end
+    return nil
+end
 
-    -- 1. Start/end messages
-	queue[1].message = string.format("%s 0%% complete (0/%d)", verb, totalItems)
-    queue[totalItems].message = string.format("%s 100%% complete (%d/%d)", verb, totalItems, totalItems)
+local function SameTransferContext(context)
+    local current = this.GetItemTransferContext()
+    return current ~= nil and context ~= nil
+        and current.key == context.key and current.bagId == context.bagId
+end
 
-    -- Intermediate milestones for larger queues
-    if totalItems >= 4 then
-        local quarter = math.floor(totalItems * 0.25)
-        local half    = math.floor(totalItems * 0.50)
-        local threeQ  = math.floor(totalItems * 0.75)
+local function GetTransferRule(profile, ruleKey, context)
+    if profile ~= this.GetSettingsProfile() or not SameTransferContext(context) then return nil end
+    local rule = this.GetRuntimeRules()[ruleKey]
+    local base = this.preLoadedRulesets[ruleKey]
+    if not rule or ruleKey == "miscellaneous" or rule.isVirtual
+        or (base and base.isVirtual) or not rule.transferEnabled or rule.isInactive then
+        return nil
+    end
+    return rule
+end
 
-        if quarter > 1 and queue[quarter] then
-            queue[quarter].message = string.format("%s 25%% complete (%d/%d)", verb, quarter, totalItems)
-        end
-        if half > 0 and queue[half] then
-            queue[half].message = string.format("%s 50%% complete (%d/%d)", verb, half, totalItems)
-        end
-        if threeQ > 0 and queue[threeQ] then
-            queue[threeQ].message = string.format("%s 75%% complete (%d/%d)", verb, threeQ, totalItems)
+local function GetTransferBags(direction, context)
+    assert(direction == "deposit" or direction == "withdraw", "Invalid transfer direction")
+    if direction == "deposit" then return { BAG_BACKPACK }, context.bagId end
+    if context.key == "bank" then return { BAG_BANK, BAG_SUBSCRIBER_BANK }, BAG_BACKPACK end
+    return { context.bagId }, BAG_BACKPACK
+end
+
+local function GetTransferUniqueId(bag, slot)
+    local id = GetItemUniqueId(bag, slot)
+    if id == nil then return nil end
+    return Id64ToString(id)
+end
+
+function this.CollectGroupTransferCandidates(profile, ruleKey, direction, context)
+    assert(direction == "deposit" or direction == "withdraw", "Invalid transfer direction")
+    local rule = GetTransferRule(profile, ruleKey, context)
+    if not rule then return {}, 0 end
+    local sourceBags, targetBag = GetTransferBags(direction, context)
+    local candidates, seen, total = {}, {}, 0
+    for _, item in ipairs(this.Scanning.GetBagContents(sourceBags)) do
+        local slotKey = tostring(item.bagId) .. ":" .. tostring(item.slotIndex)
+        if not seen[slotKey] and item.count > 0
+            and (direction ~= "deposit" or not IsItemStolen(item.bagId, item.slotIndex))
+            and this.ItemMatchesRuntimeRule(item.link, rule, item.bagId, item.slotIndex) then
+            seen[slotKey] = true
+            local uniqueId = GetTransferUniqueId(item.bagId, item.slotIndex)
+            if type(uniqueId) == "string" and uniqueId ~= "" then
+                candidates[#candidates + 1] = {
+                    sourceBag = item.bagId, sourceSlot = item.slotIndex, targetBag = targetBag,
+                    itemId = item.itemId, itemLink = item.link, uniqueId = uniqueId,
+                    count = item.count, amount = item.count,
+                }
+                total = total + item.count
+            end
         end
     end
+    return candidates, total
+end
+
+local function CopyTransferValue(value)
+    if type(value) ~= "table" then return value end
+    local copy = {}
+    for key, entry in pairs(value) do copy[key] = CopyTransferValue(entry) end
+    return copy
+end
+
+local function EqualTransferValue(a, b)
+    if type(a) ~= type(b) then return false end
+    if type(a) ~= "table" then return a == b end
+    for key, value in pairs(a) do
+        if not EqualTransferValue(value, b[key]) then return false end
+    end
+    for key in pairs(b) do if a[key] == nil then return false end end
+    return true
+end
+
+local function TransferRuleMembership(rule)
+    return {
+        patterns = rule.patterns,
+        compiledPatterns = rule.compiledPatterns,
+        compiledExcludedPatterns = rule.compiledExcludedPatterns,
+        markerConditions = rule.markerConditions,
+        markerKey = rule.markerKey,
+        markerId = rule.markerId,
+        slotMatcher = rule.slotMatcher,
+    }
+end
+
+local function GroupTransferStillValid(operation)
+    local rule = GetTransferRule(operation.profile, operation.ruleKey, operation.context)
+    if not rule or operation.profile.trackedRules[operation.ruleKey] ~= operation.savedRule then
+        return false
+    end
+    return EqualTransferValue(operation.membership, TransferRuleMembership(rule))
+end
+
+local function CursorIsEmpty()
+    return GetCursorContentType() == MOUSE_CONTENT_EMPTY
+end
+
+local function CursorOwnsCandidate(candidate)
+    return GetCursorContentType() == MOUSE_CONTENT_INVENTORY_ITEM
+        and GetCursorBagId() == candidate.sourceBag and GetCursorSlotIndex() == candidate.sourceSlot
+end
+
+local function CandidateStillMatches(operation, candidate)
+    local bag, slot = candidate.sourceBag, candidate.sourceSlot
+    return GetItemId(bag, slot) == candidate.itemId
+        and GetItemLink(bag, slot) == candidate.itemLink
+        and select(2, GetItemInfo(bag, slot)) == candidate.count
+        and GetTransferUniqueId(bag, slot) == candidate.uniqueId
+        and (operation.direction ~= "deposit" or not IsItemStolen(bag, slot))
+        and this.ItemMatchesRuntimeRule(candidate.itemLink,
+            this.GetRuntimeRules()[operation.ruleKey], bag, slot)
+end
+
+local function CountVariant(bags, itemLink)
+    local count = 0
+    for _, item in ipairs(this.Scanning.GetBagContents(bags)) do
+        if item.link == itemLink then count = count + item.count end
+    end
+    return count
+end
+
+local function FinishGroupTransfer(operation, reason)
+    if groupTransfer ~= operation then return end
+    groupTransfer = nil
+    if operation.confirmedCount < operation.totalCount or reason then
+        local message = string.format(
+            "Item transfer stopped or had nonmoves: %d of %d confirmed; %d not confirmed%s. Check storage before retrying.",
+            operation.confirmedCount, operation.totalCount,
+            operation.totalCount - operation.confirmedCount, reason and (" (" .. reason .. ")") or "")
+        this.Utils.UserWarning(message, message)
+    end
+    this.RefreshItemTransfersPanel()
+end
+
+function this.GetGroupItemTransferProgress()
+    local operation = groupTransfer
+    if not operation then return nil end
+    return {
+        confirmedCount = operation.confirmedCount, totalCount = operation.totalCount,
+        failedCount = operation.failedCount, direction = operation.direction,
+        profile = operation.profile, ruleKey = operation.ruleKey,
+        waiting = operation.waiting, cancelled = operation.cancelled ~= nil,
+    }
+end
+
+function this.CancelGroupItemTransfers(reason)
+    local operation = groupTransfer
+    if not operation or operation.cancelled then return end
+    operation.cancelled = reason or "cancelled"
+    if not operation.waiting then
+        FinishGroupTransfer(operation, operation.cancelled)
+    else
+        this.RefreshItemTransfersPanel()
+    end
+end
+
+local ProcessNextGroupTransfer
+
+local function PollGroupTransfer(operation, candidate)
+    if groupTransfer ~= operation then return end
+    if not GroupTransferStillValid(operation) then
+        FinishGroupTransfer(operation, "storage, profile or group changed; submitted move is unconfirmed")
+        return
+    end
+    local bag, slot = candidate.sourceBag, candidate.sourceSlot
+    local itemId = GetItemId(bag, slot)
+    local currentCount = select(2, GetItemInfo(bag, slot))
+    if not itemId or itemId == 0 then
+        currentCount = 0
+    elseif itemId ~= candidate.itemId or GetItemLink(bag, slot) ~= candidate.itemLink
+        or GetTransferUniqueId(bag, slot) ~= candidate.uniqueId then
+        FinishGroupTransfer(operation, "source stack changed; submitted move is unconfirmed")
+        return
+    end
+    if type(currentCount) ~= "number" then
+        FinishGroupTransfer(operation, "source count is unavailable; submitted move is unconfirmed")
+        return
+    end
+    local sourceDecrease = candidate.count - currentCount
+    local destinationIncrease = CountVariant(operation.destinationBags, candidate.itemLink)
+        - operation.destinationCount
+    if sourceDecrease < 0 or sourceDecrease > candidate.count or destinationIncrease < 0
+        or destinationIncrease > candidate.count then
+        FinishGroupTransfer(operation, "inventory changed unexpectedly; submitted move is unconfirmed")
+        return
+    end
+    if sourceDecrease > 0 and sourceDecrease == destinationIncrease then
+        operation.confirmedCount = operation.confirmedCount + sourceDecrease
+        operation.waiting = false
+        if sourceDecrease < candidate.count then
+            operation.failedCount = operation.failedCount + candidate.count - sourceDecrease
+            FinishGroupTransfer(operation, "partial move")
+        elseif operation.cancelled then
+            FinishGroupTransfer(operation, operation.cancelled)
+        else
+            operation.index = operation.index + 1
+            this.RefreshItemTransfersPanel()
+            zo_callLater(function() ProcessNextGroupTransfer(operation) end, this.accountWide.bankItemDelay)
+        end
+        return
+    end
+    operation.pollElapsed = operation.pollElapsed + CONTEXT_STORAGE_TRANSFER_POLL_MS
+    if operation.pollElapsed >= CONTEXT_STORAGE_TRANSFER_TIMEOUT_MS then
+        FinishGroupTransfer(operation, "submitted move timed out and is unconfirmed")
+        return
+    end
+    zo_callLater(function() PollGroupTransfer(operation, candidate) end, CONTEXT_STORAGE_TRANSFER_POLL_MS)
+end
+
+ProcessNextGroupTransfer = function(operation)
+    if groupTransfer ~= operation then return end
+    if operation.cancelled then FinishGroupTransfer(operation, operation.cancelled); return end
+    if not GroupTransferStillValid(operation) then
+        FinishGroupTransfer(operation, "storage, profile or group changed")
+        return
+    end
+    local candidate = operation.candidates[operation.index]
+    if not candidate then FinishGroupTransfer(operation); return end
+    if not CandidateStillMatches(operation, candidate) then
+        FinishGroupTransfer(operation, "source stack or membership changed")
+        return
+    end
+    if not CursorIsEmpty() then FinishGroupTransfer(operation, "cursor is busy"); return end
+    operation.destinationCount = CountVariant(operation.destinationBags, candidate.itemLink)
+    local pickedUp = CallSecureProtected("PickupInventoryItem",
+        candidate.sourceBag, candidate.sourceSlot, candidate.count)
+    if not CursorOwnsCandidate(candidate) then
+        if not pickedUp and CursorIsEmpty() then
+            operation.failedCount = operation.failedCount + candidate.count
+            operation.index = operation.index + 1
+            zo_callLater(function() ProcessNextGroupTransfer(operation) end, this.accountWide.bankItemDelay)
+        else
+            FinishGroupTransfer(operation, "pickup cursor ownership is uncertain")
+        end
+        return
+    end
+    if groupTransfer ~= operation or operation.cancelled or not GroupTransferStillValid(operation) then
+        local cleared = ClearCursor()
+        FinishGroupTransfer(operation, cleared and (operation.cancelled or "storage, profile or group changed")
+            or "could not return the picked-up item to its source")
+        return
+    end
+    if not pickedUp then
+        if not ClearCursor() then
+            FinishGroupTransfer(operation, "could not return the rejected item to its source")
+            return
+        end
+        operation.failedCount = operation.failedCount + candidate.count
+        operation.index = operation.index + 1
+        zo_callLater(function() ProcessNextGroupTransfer(operation) end, this.accountWide.bankItemDelay)
+        return
+    end
+    CallSecureProtected("PlaceInTransfer", candidate.targetBag)
+    if CursorOwnsCandidate(candidate) then
+        if not ClearCursor() then
+            FinishGroupTransfer(operation, "could not return the rejected item to its source")
+            return
+        end
+        operation.failedCount = operation.failedCount + candidate.count
+        operation.index = operation.index + 1
+        zo_callLater(function() ProcessNextGroupTransfer(operation) end, this.accountWide.bankItemDelay)
+    elseif not CursorIsEmpty() then
+        FinishGroupTransfer(operation, "placement cursor ownership is uncertain")
+    else
+        operation.waiting = true
+        operation.pollElapsed = 0
+        this.RefreshItemTransfersPanel()
+        zo_callLater(function() PollGroupTransfer(operation, candidate) end, CONTEXT_STORAGE_TRANSFER_POLL_MS)
+    end
+end
+
+function this.QueueGroupItemTransfers(profile, ruleKey, direction, context)
+    if TransferWorkIsBusy() then
+        this.Utils.UserWarning("Another storage transfer is already in progress.")
+        return false
+    end
+    local candidates, total = this.CollectGroupTransferCandidates(profile, ruleKey, direction, context)
+    if #candidates == 0 then return false end
+    local rule = GetTransferRule(profile, ruleKey, context)
+    local operation = {
+        profile = profile, ruleKey = ruleKey, direction = direction,
+        context = { key = context.key, bagId = context.bagId },
+        savedRule = profile.trackedRules[ruleKey],
+        membership = CopyTransferValue(TransferRuleMembership(rule)),
+        candidates = candidates, totalCount = total, confirmedCount = 0, failedCount = 0,
+        index = 1, waiting = false,
+        destinationBags = direction == "withdraw" and { BAG_BACKPACK }
+            or context.key == "bank" and { BAG_BANK, BAG_SUBSCRIBER_BANK } or { context.bagId },
+    }
+    groupTransfer = operation
+    this.ClearPendingCapacityNotifications()
+    this.RefreshItemTransfersPanel()
+    ProcessNextGroupTransfer(operation)
+    return true
 end
 
 ------------------------------------------------------------------
 -- 5. Exported Module Endpoints (this.*)
 ------------------------------------------------------------------
 
---- Process bulk pre-crafted item transfers between backpack and bank
-function this.ProcessBags(sourceBags, targetBag)
-    if not IsBankOpen() then
-        this.Utils.UserWarning(nil, "Banker not open! Cannot move stuff")
-        return 
-    end
-
+local function CollectCraftedItemTransfers(sourceBags, targetBag, logSkips)
     local myName = GetUnitName("player")
     local queue = {}
-    local verb = (targetBag == BAG_BANK and "Depositing") or (targetBag == BAG_BACKPACK and "Withdrawing") or "Moving"
+    local total = 0
 
     for _, bagId in ipairs(sourceBags) do
         local numSlots = GetBagSize(bagId)
@@ -818,7 +1145,9 @@ function this.ProcessBags(sourceBags, targetBag)
                 elseif rule == nil or rule == false then
                     -- Skipped or blacklisted
                 elseif rule ~= "anyCreator" and creator ~= myName then
-                    this.Utils.DebugMessage("|cFFA500Skipping (created by " .. creator .. "):|r " .. itemName)
+                    if logSkips then
+                        this.Utils.DebugMessage("|cFFA500Skipping (created by " .. creator .. "):|r " .. itemName)
+                    end
                 else
                     table.insert(queue, {
                         sourceBag  = bagId,
@@ -826,16 +1155,49 @@ function this.ProcessBags(sourceBags, targetBag)
                         targetBag  = targetBag,
                         message    = nil, -- Silent per-item by default
                     })
+                    total = total + select(2, GetItemInfo(bagId, slotIndex))
                 end
             end
         end
     end
 
-    if #queue > 0 then       
-        -- Attach milestone messages (25%, 50%, 75%) before starting transfers
-        AttachProgressMilestones(queue)
+    return queue, total
+end
 
-        ProcessTransferQueue(queue, 1)
+function this.CollectCraftedItemTransfers(sourceBags, targetBag)
+    return CollectCraftedItemTransfers(sourceBags, targetBag, false)
+end
+
+local function TrackContextTransfer(sourceBag, sourceSlot, itemLink, sourceCount)
+    local work = { elapsed = 0 }
+    contextTransferWork = work
+    local function Poll()
+        if contextTransferWork ~= work then return end
+        local count = select(2, GetItemInfo(sourceBag, sourceSlot))
+        if GetItemLink(sourceBag, sourceSlot) ~= itemLink or count ~= sourceCount
+            or work.elapsed >= CONTEXT_STORAGE_TRANSFER_TIMEOUT_MS then
+            contextTransferWork = nil
+            return
+        end
+        work.elapsed = work.elapsed + CONTEXT_STORAGE_TRANSFER_POLL_MS
+        zo_callLater(Poll, CONTEXT_STORAGE_TRANSFER_POLL_MS)
+    end
+    zo_callLater(Poll, CONTEXT_STORAGE_TRANSFER_POLL_MS)
+end
+
+--- Process bulk pre-crafted item transfers between backpack and bank
+function this.QueueCraftedItemTransfers(sourceBags, targetBag)
+    if not IsBankOpen() then
+        this.Utils.UserWarning(nil, "Banker not open! Cannot move stuff")
+        return
+    end
+    if TransferWorkIsBusy() then
+        this.Utils.UserWarning("Another storage transfer is already in progress.")
+        return
+    end
+    local queue = CollectCraftedItemTransfers(sourceBags, targetBag, true)
+    if #queue > 0 then
+        StartSharedTransferQueue(queue, true)
     else
         this.Utils.UserMessage("Nothing to move...", "Nothing to move")
     end 
@@ -861,9 +1223,11 @@ function this.OnBankOpened(eventCode, bankType)
         end
 
         if not this.accountWide or this.accountWide.autoMergeChests ~= false then
-            local queue = QueueChestMergeInstructions(bankType)
-            if #queue > 0 then              
-                ProcessTransferQueue(queue, 1)
+            if not TransferWorkIsBusy() then
+                local queue = QueueChestMergeInstructions(bankType)
+                if #queue > 0 then
+                    StartSharedTransferQueue(queue)
+                end
             end
         end
     end
@@ -874,6 +1238,10 @@ function this.OnBankOpened(eventCode, bankType)
 end
 
 function this.StowContextItem(sourceSlot, amount, sourceCount, expectedItemLink, gemmableConfirmed)
+    if groupTransfer or SharedTransferIsActive() or contextTransferWork then
+        this.Utils.UserWarning("Another storage transfer is already in progress.")
+        return
+    end
     if contextStorageWithdrawal then
         this.Utils.UserWarning("A storage withdrawal is already in progress.")
         return
@@ -914,6 +1282,7 @@ function this.StowContextItem(sourceSlot, amount, sourceCount, expectedItemLink,
         this.Utils.UserError(message, message)
         return
     end
+    TrackContextTransfer(BAG_BACKPACK, sourceSlot, itemLink, sourceCount)
 
     local message = string.format("Stowing x%d %s in Craft Bag", amount, itemLink)
     this.Utils.UserMessage(message, message)
@@ -922,6 +1291,10 @@ end
 
 --- Context Menu single-item or bulk transfer helper
 function this.TransferContextItem(sourceBag, sourceSlot, amount, expectedSourceCount, expectedItemLink)
+    if groupTransfer or SharedTransferIsActive() or contextTransferWork then
+        this.Utils.UserWarning("Another storage transfer is already in progress.")
+        return
+    end
     if contextStorageWithdrawal then
         this.Utils.UserWarning("A storage withdrawal is already in progress.")
         return
@@ -1003,6 +1376,7 @@ function this.TransferContextItem(sourceBag, sourceSlot, amount, expectedSourceC
         this.Utils.UserError(message, message)
         return
     end
+    TrackContextTransfer(sourceBag, sourceSlot, itemLink, currentCount)
 
     this.Utils.UserMessage(moveText, moveText)
     PlaySound(SOUNDS.DIALOG_ACCEPT)

@@ -4,13 +4,13 @@
 
             <Action name="InventoryCompanion_Deposit_Crafted_Items">
                 <Down>
-                    InventoryCompanion.Deposit()
+                    InventoryCompanion.OpenItemTransfers()
                 </Down>
             </Action>
 
             <Action name="InventoryCompanion_Withdraw_Crafted_Items">
                 <Down>
-                    InventoryCompanion.Withdraw()
+                    InventoryCompanion.OpenItemTransfers()
                 </Down>
             </Action>
 			

@@ -19,7 +19,8 @@ material, not approved implementation scope.
 ## Section A: 🛠️ In Progress & Immediate Tasks
 
 - No immediate tasks listed. FCO marker editing, Debug Key acceptance checks,
-  installation identity and selective-test isolation are completed and archived;
+  installation identity, selective-test isolation and Item Transfer Groups (D12)
+  are completed and archived;
   see the [completed-work index](../DevDocs/Archive/CompletedWork.md).
   Actual schema-11 to schema-15 migration passed on 26 November 2026.
   Normal F16 crafting/banking observation remains open under F16 below.
@@ -57,26 +58,6 @@ material, not approved implementation scope.
 ---
 
 ## Section D: 🚀 Features Roadmap (Pending)
-
-- **D12. User-Configurable Item Transfer List:** Reuse normal groups and familiar
-  Include/Exclude matches with independent on/off transfer participation.
-  Prefer a bank-side panel for initiating
-  group deposits/withdrawals. First version: existing normal groups, one group per
-  action, whole eligible stacks, normal/subscriber bank and house chests.
-  Furniture Vault is deferred for now. Transfer participation follows group
-  profile ownership; supported storage contexts have character-specific
-  remembered autoshow state. Guild bank is excluded. No automation, new hotkeys,
-  custom quantities or cross-group batches. Retain both existing hotkey identities/
-  assigned keys, repurposed to open the panel without moving items. Preserve the list
-  and Helm of the Veiled Heritance
-  exception until its normal-group replacement is verified. Complete the
-  technical contracts, reviews and approvals before implementation; two-line
-  cards are agreed as the initial layout.
-  [Draft specification](<../DevDocs/Work In Progress/ItemTransferList/001 ItemTransferList - Specification.md>)
-  and [provisional implementation outline](<../DevDocs/Work In Progress/ItemTransferList/002 ItemTransferList - Implementation Plan.md>).
-  Product decisions, reviews and implementation approval remain pending.
-  Targeted alongside Quieter Panels and Quick Controls for the next release;
-  this intent does not authorize coding or publication.
 
 - **D1. Auto-Restock & Stack Balancer:** Add `targetCount` settings and
   `autoBalance` toggles to tracked items to automatically queue

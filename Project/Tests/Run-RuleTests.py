@@ -11,6 +11,39 @@ from lupa.lua51 import LuaRuntime
 
 
 root = Path(__file__).resolve().parents[2]
+transfer_xml = ET.parse(root / "Banking" / "ItemTransfersPanel.xml")
+transfer_card = transfer_xml.find(".//Control[@name='InventoryCompanion_ItemTransferCard']/Controls")
+for direction, dependencies in (
+    ("Deposit", (("Icon", "Text"), ("Arrow", "Icon"), ("TargetIcon", "Arrow"))),
+    ("Withdraw", (("Arrow", "TargetIcon"), ("Icon", "Arrow"), ("Text", "Icon"))),
+):
+    route = transfer_card.find(f"Control[@name='$(parent){direction}']/Controls")
+    route_names = [control.get("name") for control in route]
+    for child, target in dependencies:
+        anchor = route.find(f"*[@name='$(parent){child}']/Anchor")
+        assert anchor.get("relativeTo") == "$(parent)" + target
+        assert route_names.index("$(parent)" + target) < route_names.index("$(parent)" + child), \
+            f"{direction} route anchors must not refer to later siblings: {child} needs {target} first"
+    assert route.find("Label[@name='$(parent)Arrow']").get("text") == ("->" if direction == "Deposit" else "<-"), \
+        f"{direction} arrow must point from source to destination"
+    assert route.find("Label[@name='$(parent)Text']").get("horizontalAlignment") == (
+        "RIGHT" if direction == "Deposit" else "LEFT"
+    ), f"{direction} quantity must stay beside its source icon"
+transfer_panel = transfer_xml.find(".//TopLevelControl[@name='InventoryCompanion_ItemTransfersPanel']/Controls")
+header_anchors = []
+for name in ("Instruction", "Status"):
+    label = transfer_panel.find(f"Label[@name='$(parent){name}']")
+    header_anchors.append(label.find("Anchor").attrib)
+    assert label.find("Dimensions").attrib == {"x": "400", "y": "22"}
+    assert label.get("color") == "FFFFFF", "Header text stays bright; only inline help icons are grey"
+assert header_anchors[0] == header_anchors[1] == {
+    "point": "TOPLEFT", "offsetX": "16", "offsetY": "44"
+}, "Help and progress must occupy the same fixed slot"
+transfer_viewport = transfer_panel.find("Control[@name='$(parent)Rows']")
+assert transfer_viewport.find("Anchor").attrib == {
+    "point": "TOPLEFT", "offsetX": "16", "offsetY": "88"
+}, "Reserve a blank line below the interchangeable header"
+assert transfer_viewport.find("Dimensions").attrib == {"x": "416", "y": "420"}
 editor_xml = ET.parse(root / "Tracking" / "EditPanelItemsTab.xml")
 editor_row = editor_xml.find(".//Control[@name='InventoryCompanion_TrackedItemRow_Template']/Controls")
 item_label = editor_row.find("Label[@name='$(parent)ItemLabel']")
@@ -254,6 +287,15 @@ saved_variables_lua.globals().SavedVariablesIntegrationSource = (
 saved_variables_lua.globals().SavedVariablesFCOSource = (
     root / "Core\\FCOItemSaver.lua"
 ).read_text(encoding="utf-8-sig")
+for field, relative in (
+    ("TransferReleaseInitSource", "Core/Init.lua"),
+    ("TransferReleaseConstantsSource", "Core/Constants.lua"),
+    ("TransferReleaseDatabaseSource", "Tracking/ItemDatabase.lua"),
+    ("TransferReleaseIntegrationSource", "Tracking/AutoCategoryIntegration.lua"),
+):
+    saved_variables_lua.globals()[field] = subprocess.check_output(
+        ["git", "--no-pager", "show", f"v1.9.0:{relative}"], cwd=root
+    ).decode("utf-8-sig")
 # Unmodified schema-15 DEV reader from before the marker editor.
 for field, relative in (
     ("Schema15DevInitSource", "Core/Init.lua"),
@@ -384,6 +426,20 @@ storage_transfer_lua.globals().BankTransfersSource = (
 ).read_text(encoding="utf-8-sig")
 storage_transfer_lua.execute(
     (root / "Project\\Tests\\CraftBagAndFurnitureVaultWithdrawalTests.lua").read_text(encoding="utf-8-sig")
+)
+group_transfer_lua = LuaRuntime(unpack_returned_tuples=True)
+group_transfer_lua.globals().BankTransfersSource = (
+    root / "Banking\\BankTransfers.lua"
+).read_text(encoding="utf-8-sig")
+group_transfer_lua.execute(
+    (root / "Project\\Tests\\GroupTransferTests.lua").read_text(encoding="utf-8-sig")
+)
+transfer_panel_lua = LuaRuntime(unpack_returned_tuples=True)
+transfer_panel_lua.globals().ItemTransfersPanelSource = (
+    root / "Banking\\ItemTransfersPanel.lua"
+).read_text(encoding="utf-8-sig")
+transfer_panel_lua.execute(
+    (root / "Project\\Tests\\ItemTransferPanelTests.lua").read_text(encoding="utf-8-sig")
 )
 tracker_lua = LuaRuntime(unpack_returned_tuples=True)
 tracker_lua.execute("SLASH_COMMANDS = {}; EVENT_MANAGER = { RegisterForEvent = function() end }")
@@ -522,6 +578,8 @@ if not args.item_editor_only:
         saved_variables_lua.globals().GetScenePlacementInvestigationTests(),
         currency_discovery_lua.globals().GetCurrencyDiscoveryInvestigationTests(),
         storage_transfer_lua.globals().GetCraftBagAndFurnitureVaultWithdrawalTests(),
+        group_transfer_lua.globals().GetGroupTransferTests(),
+        transfer_panel_lua.globals().GetItemTransferPanelTests(),
         tracker_lua.globals().InventoryCompanion.GetTrackerPanelTests(),
         autocategory_lua.globals().InventoryCompanion.GetAutoCategoryIntegrationTests(),
         autocategory_lua.globals().InventoryCompanion.GetAutoCategoryEditorTests(),

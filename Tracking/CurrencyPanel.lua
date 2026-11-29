@@ -962,6 +962,15 @@ local CAPACITY_KINDS = { "bag", "bank" }
 local capacityBaselines = {}
 local pendingCapacity = nil
 
+function this.ClearPendingCapacityNotifications()
+    if pendingCapacity then
+        if pendingCapacity.timer then
+            zo_removeCallLater(pendingCapacity.timer)
+        end
+        pendingCapacity = nil
+    end
+end
+
 local function GetCapacityUsage(kind)
     if kind == "bag" then
         return GetNumBagUsedSlots(BAG_BACKPACK), GetBagSize(BAG_BACKPACK)
@@ -1100,6 +1109,10 @@ function this.NotifyCapacityChange(kind, used, max, now, isBankTransfer, itemDel
     if type(used) ~= "number" or type(max) ~= "number" then return false end
     local previous = capacityBaselines[kind]
     capacityBaselines[kind] = used
+    if this.IsItemTransferNotificationSuppressed() then
+        this.ClearPendingCapacityNotifications()
+        return false
+    end
     local hasItemMove = isBankTransfer == true and type(itemDelta) == "number" and itemDelta ~= 0
     if (now or GetGameTimeMilliseconds()) < suppressNotificationsUntil
         or previous == nil
@@ -1142,12 +1155,7 @@ function this.BeginCurrencyNotificationSuppression(now)
         end
         pendingNotifications[key] = nil
     end
-    if pendingCapacity then
-        if pendingCapacity.timer then
-            zo_removeCallLater(pendingCapacity.timer)
-        end
-        pendingCapacity = nil
-    end
+    this.ClearPendingCapacityNotifications()
 end
 
 -- Returns true when the change was queued; the announcement is sent after the quiet period.

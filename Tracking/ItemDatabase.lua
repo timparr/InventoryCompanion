@@ -311,12 +311,49 @@ local function NormalizeAutoCategoryOrder(order)
     return normalized
 end
 
+local function ValidateCoordinate(value, context, allowNegative)
+    assert(type(value) == "number" and value == value and math.abs(value) < math.huge,
+        context .. " must be finite")
+    if not allowNegative then assert(value >= 0, context .. " must be nonnegative") end
+end
+
+local function ValidateItemTransferPanelState(profile, context)
+    local state = profile.itemTransfersPanelOpen
+    if state ~= nil then
+        assert(type(state) == "table", context .. ".itemTransfersPanelOpen must be a table")
+        for key, value in pairs(state) do
+            assert(key == "bank" or key == "houseBank",
+                context .. ".itemTransfersPanelOpen has an unknown context: " .. tostring(key))
+            assert(type(value) == "boolean", context .. ".itemTransfersPanelOpen." .. key .. " must be boolean")
+        end
+    end
+    local positions = profile.itemTransfersPanelPositions
+    if positions == nil then return end
+    assert(type(positions) == "table", context .. ".itemTransfersPanelPositions must be a table")
+    for key, position in pairs(positions) do
+        assert(key == "bank" or key == "houseBank",
+            context .. ".itemTransfersPanelPositions has an unknown context: " .. tostring(key))
+        local path = context .. ".itemTransfersPanelPositions." .. key
+        assert(type(position) == "table", path .. " must be a table")
+        for field in pairs(position) do
+            assert(field == "offsetX" or field == "offsetY", path .. " has an unknown field: " .. tostring(field))
+        end
+        ValidateCoordinate(position.offsetX, path .. ".offsetX", true)
+        ValidateCoordinate(position.offsetY, path .. ".offsetY", true)
+    end
+end
+
 local function ValidateSavedRules(rules, context)
     assert(type(rules) == "table", context .. " must be a table; saved data was not changed")
     for ruleName, saved in pairs(rules) do
         assert(type(ruleName) == "string" and ruleName ~= "", context .. " has an invalid rule key")
         local path = context .. "[" .. ruleName .. "]"
         assert(type(saved) == "table", path .. " must be a table")
+        assert(saved.transferEnabled == nil or type(saved.transferEnabled) == "boolean",
+            path .. ".transferEnabled must be boolean")
+        local base = this.preLoadedRulesets[ruleName]
+        assert(saved.transferEnabled == nil or ruleName ~= "miscellaneous" and not (base and base.isVirtual),
+            path .. ".transferEnabled requires a normal group")
         if saved.deletedBuiltIn ~= nil then
             assert(saved.deletedBuiltIn == true and this.preLoadedRulesets[ruleName] ~= nil
                 and this.preLoadedRulesets[ruleName].isVirtual ~= true,
@@ -404,6 +441,11 @@ end
 function this.ValidateSavedRuleProfiles()
     assert(type(this.character.useCharacterItemList) == "boolean",
         "Character.useCharacterItemList must be boolean")
+    assert(this.accountWide.itemTransfersPanelOpen == nil, "Item Transfers panel state must be character-owned")
+    assert(this.accountWide.itemTransfersPanelPositions == nil, "Item Transfers panel positions must be character-owned")
+    ValidateItemTransferPanelState(this.character, "Character")
+    if this.character.itemTransfersPanelOpen == nil then this.character.itemTransfersPanelOpen = {} end
+    if this.character.itemTransfersPanelPositions == nil then this.character.itemTransfersPanelPositions = {} end
     validatedAutoCategoryProfiles[this.accountWide] = nil
     validatedAutoCategoryProfiles[this.character] = nil
     for _, profile in ipairs({ this.accountWide, this.character }) do
@@ -786,15 +828,21 @@ local function IsKnownPanelKey(panelKey)
     return knownPanelKeys[panelKey] == true or IsResourcePanelKey(panelKey)
 end
 
-local function ValidateCoordinate(value, context, allowNegative)
-    assert(type(value) == "number" and value == value and math.abs(value) < math.huge,
-        context .. " must be finite")
-    if not allowNegative then assert(value >= 0, context .. " must be nonnegative") end
-end
-
 function this.GetSettingsProfile()
     if this.character.useCharacterItemList then return this.character end
     return this.accountWide
+end
+
+function this.GetItemTransfersPanelPosition(context)
+    assert(context == "bank" or context == "houseBank", "Unknown Item Transfers position context")
+    return this.character.itemTransfersPanelPositions[context]
+end
+
+function this.SaveItemTransfersPanelPosition(context, offsetX, offsetY)
+    assert(context == "bank" or context == "houseBank", "Unknown Item Transfers position context")
+    ValidateCoordinate(offsetX, "Item Transfers offsetX", true)
+    ValidateCoordinate(offsetY, "Item Transfers offsetY", true)
+    this.character.itemTransfersPanelPositions[context] = { offsetX = offsetX, offsetY = offsetY }
 end
 
 function this.GetPanelSettings(panelKey)
@@ -1381,7 +1429,12 @@ function this.PrepareSavedVariables()
         for profileName, profile in pairs(account) do
             local context = accountPath .. "[" .. tostring(profileName) .. "]"
             assert(type(profile) == "table", context .. " must be a table; initialization stopped")
+            ValidateItemTransferPanelState(profile, context)
             if profileName == "$AccountWide" then
+                assert(profile.itemTransfersPanelOpen == nil,
+                    context .. ".itemTransfersPanelOpen is character-owned")
+                assert(profile.itemTransfersPanelPositions == nil,
+                    context .. ".itemTransfersPanelPositions is character-owned")
                 assert(profile.guildBankPartialWithdrawEnabled == nil
                     or type(profile.guildBankPartialWithdrawEnabled) == "boolean",
                     context .. ".guildBankPartialWithdrawEnabled must be boolean")
@@ -1714,6 +1767,8 @@ function this.GetRuntimeRules(candidateSavedRules, candidateFCOCreated)
             display = this.ResolveItemDisplay(display),
             isPreloaded = base ~= nil,
             autoCategoryEnabled = saved.autoCategoryEnabled == true,
+            transferEnabled = saved.transferEnabled == true,
+            isVirtual = base and base.isVirtual == true or false,
             isFCOGroup = base and base.isFCOGroup == true or false,
             markerKey = base and base.markerKey or nil,
             markerId = base and base.isFCOGroup and this.FCOItemSaver.GetMarkerId(ruleName) or nil,
@@ -1804,6 +1859,8 @@ function this.GetActiveTrackedRules(includeHidden)
                 display = CopyValues(rule.display),
                 isPreloaded = rule.isPreloaded,
                 autoCategoryEnabled = rule.autoCategoryEnabled,
+                transferEnabled = rule.transferEnabled,
+                isVirtual = rule.isVirtual,
                 isFCOGroup = rule.isFCOGroup,
                 markerKey = rule.markerKey,
                 markerId = rule.markerId,
@@ -2041,6 +2098,18 @@ function this.UpdateRuleFlag(ruleName, flagKey, value)
 end
 
 this.SetRuleFlag = this.UpdateRuleFlag
+
+function this.SetRuleTransferEnabled(ruleName, enabled)
+    assert(type(enabled) == "boolean", "Transfer participation must be boolean")
+    local rule = this.GetRuntimeRules()[ruleName]
+    assert(rule and ruleName ~= "miscellaneous" and not rule.isVirtual,
+        "Transfer participation requires an existing normal group")
+    local savedRules = GetRawSavedRules()
+    if savedRules[ruleName] == nil then savedRules[ruleName] = {} end
+    savedRules[ruleName].transferEnabled = enabled and true or nil
+    PruneRule(savedRules, ruleName)
+    this.InvalidateRuleCache()
+end
 
 function this.UpdateRuleProperty(ruleName, propertyKey, value)
     assert(propertyKey == "displayName", "Use UpdateRulePatterns for pattern edits")
@@ -2418,7 +2487,7 @@ function this.HandleTrackedItemInventoryUpdate(bagId, slotIndex, stackCountChang
             gained = currentCount - previousCount
         end
 
-        if gained > 0 then
+        if gained > 0 and not this.IsItemTransferNotificationSuppressed() then
 		
 			local formattedCount = this.Utils.FormatBigNumber(currentCount)
 			local currentString = tostring(currentCount)

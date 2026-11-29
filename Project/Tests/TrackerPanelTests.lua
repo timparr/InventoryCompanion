@@ -182,6 +182,7 @@ local function Setup(sizes, budget, expanded, wrapped, length)
     fixture = { index = {}, items = {}, groupIds = {}, groupItems = {}, names = {},
         slotRecords = { [BAG_BACKPACK] = {}, [BAG_BANK] = {}, [BAG_SUBSCRIBER_BANK] = {} },
         slotCount = { [BAG_BACKPACK] = 0, [BAG_BANK] = 0, [BAG_SUBSCRIBER_BANK] = 0 } }
+    this.IsItemTransferNotificationSuppressed = function() return fixture.quietTransfer == true end
     this.Scanning.GetBagContents = function(bagIdList, selectFunc, checkpoint)
         if not fixture.suppressScanCount then counters.scans = counters.scans + 1 end
         local contents = {}
@@ -412,6 +413,48 @@ end
 function this.GetTrackerPanelTests()
     local tests = {}
     local function Add(name, run) tests[#tests + 1] = { name = name, run = run } end
+
+    Add("Item and group transfer notifications advance muted count caches and resume accurately", function()
+        Setup({ 1 }, 20, true)
+        local methods = { "GetActiveTrackedItems", "GetRuntimeRules", "GetTrackedItemCount", "ItemMatchesRuntimeRule" }
+        local old = {}
+        for _, name in ipairs(methods) do old[name] = this[name] end
+        local oldId, oldLink, oldWarning = GetItemId, GetItemLink, this.Utils.UserWarning
+        local ok, err = pcall(function()
+            for _, source in ipairs({ "item", "group" }) do
+                this.RunWithIsolatedRuleState(function()
+                    local count, messages = 10, {}
+                    local display = { notify = true, notifyChat = true, notifyHud = true }
+                    this.GetActiveTrackedItems = function()
+                        return source == "item" and { [100] = { display = display } } or {}
+                    end
+                    this.GetRuntimeRules = function()
+                        return source == "group" and { group = { display = display } } or {}
+                    end
+                    this.GetTrackedItemCount = function() return count end
+                    this.ItemMatchesRuntimeRule = function() return true end
+                    GetItemId = function() return 100 end
+                    GetItemLink = function() return "test-link" end
+                    this.Utils.UserWarning = function(chat, hud, restrict)
+                        messages[#messages + 1] = { chat = chat, hud = hud, restrict = restrict }
+                    end
+                    fixture.quietTransfer = false
+                    productionHandleTrackedItemInventoryUpdate(BAG_BACKPACK, 0)
+                    fixture.quietTransfer, count = true, 15
+                    productionHandleTrackedItemInventoryUpdate(BAG_BACKPACK, 0, 5)
+                    assert(#messages == 0, source .. " gains must be quiet")
+                    fixture.quietTransfer, count = false, 16
+                    productionHandleTrackedItemInventoryUpdate(BAG_BACKPACK, 0)
+                    assert(#messages == 1 and messages[1].chat == "1 x test-link (16 total)", source)
+                    assert(messages[1].hud:find("Gained 1 x", 1, true) and messages[1].restrict)
+                end)
+            end
+        end)
+        for _, name in ipairs(methods) do this[name] = old[name] end
+        GetItemId, GetItemLink, this.Utils.UserWarning = oldId, oldLink, oldWarning
+        fixture.quietTransfer = false
+        assert(ok, err)
+    end)
 
     Add("Acceptance F16 checks restore pending live tracker work on success and injected failure", function()
         WithTrackerRefreshClock(function(advance, pending)
@@ -3015,12 +3058,15 @@ function this.GetTrackerPanelTests()
     end)
 
     Add("Debug key runs tests without the long tracker performance benchmark", function()
-        local previous = this.RunTests
-        local arguments
+        local previous, previousReport = this.RunTests, this.ReportItemTransferDiagnostics
+        local arguments, reported
         this.RunTests = function(value) arguments = value end
+        this.ReportItemTransferDiagnostics = function() reported = true end
         this.Debug()
         this.RunTests = previous
+        this.ReportItemTransferDiagnostics = previousReport
         assert(arguments == "verbose copy autocategory")
+        assert(reported, "Debug key must include read-only Item Transfers diagnostics")
     end)
 
     Add("Main addon settings expose AutoCategory recovery navigation and open the item editor", function()

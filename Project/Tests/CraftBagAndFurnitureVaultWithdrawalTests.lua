@@ -136,6 +136,9 @@ local function CreateTransferEnvironment(
     InventoryCompanion = {
         Name = "InventoryCompanion_TransferTests",
         accountWide = { houseBankNames = {} },
+        ClearPendingCapacityNotifications = function()
+            assert(InventoryCompanion.IsItemTransferNotificationSuppressed())
+        end,
         Utils = {
             UserMessage = function(chat, hud)
                 table.insert(messages, { chat, hud })
@@ -151,6 +154,7 @@ local function CreateTransferEnvironment(
 
     IsBankOpen = function() return bankOpen end
     IsGuildBankOpen = function() return guildBankOpen end
+    GetBankingBag = function() return BAG_BANK end
     HasCraftBagAccess = function() return true end
     CanItemBeVirtual = function() return true end
     IsItemStolen = function() return false end
@@ -241,6 +245,27 @@ function GetCraftBagAndFurnitureVaultWithdrawalTests()
     SetStorageBagConstants()
     return {
         {
+            name = "Crafted item transfer queues execute without HUD percentage milestones",
+            run = function()
+                for _, sourceBag in ipairs({ BAG_BACKPACK, BAG_BANK }) do
+                    local environment = CreateTransferEnvironment(sourceBag, 1, true, false)
+                    environment.addon.TargetItems = { ["Rubedite Helm"] = true }
+                    GetUnitName = function() return "Current Character" end
+                    GetBagSize = function() return 8 end
+                    GetItemName = function() return "Rubedite Helm" end
+                    GetItemCreatorName = function() return "Current Character" end
+                    GetItemInfo = function() return "icon", 1 end
+                    zo_strformat = function(_, name) return name end
+                    SI_TOOLTIP_ITEM_NAME = "item name"
+                    local target = sourceBag == BAG_BACKPACK and BAG_BANK or BAG_BACKPACK
+                    environment.addon.QueueCraftedItemTransfers({ sourceBag }, target)
+                    assert(#environment.moveCalls == 16, "All eight crafted items must still transfer")
+                    assert(#environment.messages == 0, "No start, intermediate or final percentage HUD messages")
+                    assert(#environment.warnings == 0 and #environment.errors == 0)
+                end
+            end,
+        },
+        {
             name = "Transfer hotkeys allow a listed drop without relaxing other creator restrictions",
             run = function()
                 for _, sourceBag in ipairs({ BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK }) do
@@ -259,7 +284,8 @@ function GetCraftBagAndFurnitureVaultWithdrawalTests()
                         ["Rubedite Helm"] = true,
                         ["Superb Glyph of Health"] = false,
                     }
-                    environment.addon.Utils.DebugMessage = function() end
+                    local debugCount = 0
+                    environment.addon.Utils.DebugMessage = function() debugCount = debugCount + 1 end
                     GetUnitName = function() return "Current Character" end
                     GetBagSize = function() return #items end
                     GetItemName = function(_, slot) return items[slot + 1].name end
@@ -268,7 +294,12 @@ function GetCraftBagAndFurnitureVaultWithdrawalTests()
                     zo_strformat = function(_, name) return name end
                     SI_TOOLTIP_ITEM_NAME = "item name"
                     local targetBag = sourceBag == BAG_BACKPACK and BAG_BANK or BAG_BACKPACK
-                    environment.addon.ProcessBags({ sourceBag }, targetBag)
+                    local candidates, total =
+                        environment.addon.CollectCraftedItemTransfers({ sourceBag }, targetBag)
+                    assert(#candidates == 3 and total == 3 and debugCount == 0,
+                        "Read-only crafted counts must use the same eligibility without debug messages")
+                    environment.addon.QueueCraftedItemTransfers({ sourceBag }, targetBag)
+                    assert(debugCount == 1, "Executing crafted transfers retains the creator-skip debug message")
                     assert(#environment.moveCalls == 6,
                         "Only the listed drop and current-character crafted helm should transfer")
                     for index = 1, 3 do

@@ -1,16 +1,16 @@
 # Item Transfer Groups: technical design and implementation plan
 
-Status: PROVISIONAL - not approved; coding not authorized
+Status: ACCEPTED - historical implementation and review record
 TODO item: [D12](../../../Tasks/TODO.md)
-Spec: [001 ItemTransferList - Specification.md](<001 ItemTransferList - Specification.md>) (draft)
+Spec: [001 ItemTransferList - Specification.md](<001 ItemTransferList - Specification.md>) (approved for implementation)
 Owner: @Tim-P
-Updated: 2026-11-28
+Updated: 2026-11-29
 
 Follow the [feature development process](../../../Processes/FeatureDevelopment.md).
-This is a developing technical design, not an approved coding plan. Source
-investigation resolves technical questions; only genuine behavior choices go
-back to product discussion. Exact remaining contracts and caller wiring must be
-completed before plan review and approval.
+Source investigation resolves technical questions; only genuine behavior choices
+go back to product discussion. Concrete contracts below passed independent review
+under the author's authorization to implement after review. In-game behavior
+verification and feature acceptance remain separate.
 
 Agreed first version: existing normal groups, a bank-side panel, one group per
 action, whole eligible stacks, normal/subscriber bank and house chests.
@@ -182,6 +182,10 @@ per reader, 30 passed. It exercised true/false/missing group flags, initialized
 inactive character data, runtime normalization, rename, built-in reset, profile
 switch/copy/delete isolation and preservation of character panel-open state.
 No live SavedVariables were read or modified.
+An additional isolated probe against both readers passed editor undo,
+account-wide backup/recovery, first-use character-profile copy and preservation
+of the final bank/house-bank panel-state shape. Persistent regression coverage
+is still required before acceptance.
 The probe included the then-proposed Furniture Vault panel-state key; the current
 feature now retains only bank and house-bank state because vault integration
 was subsequently deferred.
@@ -267,6 +271,88 @@ this new outcome-reporting contract; the repurposed hotkeys only open the panel.
 No synthetic test may move live inventory or change live SavedVariables.
 
 ## Implementation tasks
+
+### Concrete implementation contracts for review
+
+The author authorized committing the baseline, creating the feature branch,
+completing independent reviews and proceeding directly to implementation on
+2026-11-28. Confirmed findings are corrected unless they require an author
+decision. This authorization is conditional on completing the review gates;
+in-game acceptance and release remain separate.
+
+- Banking owns `GetItemTransferContext()`, returning nil outside normal/subscriber
+  bank or house chest, otherwise `{ key = "bank" | "houseBank", bagId = ... }`.
+  Normal/subscriber bags share a visibility key; a chest retains its exact bag ID.
+  Read `bagId` from `GetBankingBag()`, mapping normal/subscriber bags to bank and
+  accepting only `IsHouseBankBag(bagId)` for houseBank.
+  Require `IsBankOpen()` and reject guild-bank context. Storage identity is
+  rechecked before every move, not inferred from the visibility key.
+- Banking owns `CollectGroupTransferCandidates(profile, ruleKey, direction,
+  context)`, returning candidates and total quantity. Each candidate contains
+  source bag/slot, item ID, item link, unique item identity and expected whole-stack
+  count. Use the shared matcher with bag/slot context, never Show/Notify/isHidden
+  filtering. Use `"deposit"`/`"withdraw"` directions and deduplicate source slots.
+  The supplied profile must be the active profile, and the rule must be a
+  transfer-enabled nonvirtual normal group.
+- `QueueGroupItemTransfers(profile, ruleKey, direction, context)` builds a fresh
+  candidate snapshot, captures active profile/rule/context identity and permits
+  one group operation at a time. `CancelGroupItemTransfers(reason)` stops pending
+  instructions, not a move already submitted to ZOS. Expose
+  `IsGroupItemTransferRunning()` and read-only operation progress to the panel.
+- Shared movement retains pickup/PlaceInTransfer. Group operations require an
+  empty cursor before pickup and validate that pickup selected the intended
+  bag/slot before placement. Never place an unrelated user-held cursor item.
+  Poll source decrement and destination increment for the exact item variant,
+  counting only confirmed quantity. If placement leaves our identified source
+  item on the cursor, return it with `ClearCursor()` and report rejection; never
+  clear an unrelated cursor item. Stop as uncertain if cursor ownership changed.
+  Use existing 100ms polling/10-second timeout
+  prior art and bankItemDelay between instructions. Explicit rejected items may
+  be skipped; unknown/partial outcomes, context/profile/rule changes or a busy
+  cursor stop pending work. Report one final normal-group warning with confirmed
+  totals and failures, without asserting that uncertain items never moved.
+- Refuse conflicting starts with chest auto-merge and existing context-menu
+  transfer work, and prevent those paths from starting while a group run is
+  active. Preserve crafted action-tile movement behavior; it cannot overlap a
+  group run. No automatic retries after an uncertain outcome.
+  Add an active token to the existing crafted/merge queue, cleared on completion
+  or storage close, and expose `IsSharedTransferWorkRunning()`; this bookkeeping
+  preserves existing movement/eligibility while making exclusion enforceable.
+- `Banking\ItemTransfersPanel.xml` defines the top-level panel and two-line card
+  template; `Banking\ItemTransfersPanel.lua` owns `OpenItemTransfers`,
+  `RefreshItemTransfersPanel`, initialization and context lifecycle. Load XML
+  before Lua after the editor/tracker modules but before Core events in the
+  manifest. Init calls panel initialization after saved profiles are prepared.
+  Cards use flat mouse-enabled buttons, existing deposit/withdraw textures,
+  count labels, hover/pressed fills, and fixed directional columns. [X] records
+  closed without canceling an existing run. Manage Groups calls the existing group
+  editor; leaving storage cancels pending work. No new footer/control is required.
+- Register storage scene `StateChange` callbacks for `"bank"` and `"houseBank"`
+  to add/remove one keybind group and restore/hide the panel. Use the existing
+  deposit action ID for the descriptor and `OpenItemTransfers` as callback.
+  Do not rely on the autoMergeChests-gated bank event. Register independent
+  inventory-update refresh handling while these scenes are active, coalescing
+  updates; panel counts never depend on HUD/notification settings. Capture the
+  current context when scheduling refreshes so old callbacks cannot reopen a
+  closed panel or retarget a chest.
+  Enabled inactive marker groups report their `inactiveReason`, not a misleading
+  No items to transfer result; they expose no executable direction buttons.
+- Both existing Bindings.xml callbacks call `OpenItemTransfers`; existing
+  Deposit/Withdraw functions continue calling `QueueCraftedItemTransfers`.
+  Banking also owns crafted candidate counting so its compatibility card and
+  crafted execution use the same eligibility, including the temporary helm.
+- Saved-data changes belong in ItemDatabase: validate all profiles and backups
+  before constructors, add the group setter/runtime projection, and validate
+  character `itemTransfersPanelOpen` boolean keys without copying them with
+  group profiles. Group editor adds the transfer toggle and transient filters,
+  default both checked on opening; disappearing selection must not auto-select
+  another row. New callbacks use current group/profile identity, not row index.
+- Add a read-only `/ictransferstatus` diagnostic that prints current storage,
+  scene/panel state, enabled groups, direction counts and operation status.
+  The existing Debug key invokes the same report after normal diagnostics.
+  Neither this report nor offline tests move inventory or change settings.
+  In-game UI/API investigation and acceptance require author testing; do not
+  label them passed based on stubs.
 
 1. **Complete remaining technical contracts.** No code-task prerequisite.
    Representation and ordinary group-lifecycle preservation are established
@@ -419,29 +505,35 @@ No synthetic test may move live inventory or change live SavedVariables.
    Focused offline matching/migration/execution/UI-callback tests followed by
    independent code review and approved, backed-up in-game UAT.
 
-Exact files/new methods, load order, UI/XML anchors and callback execution order
-remain PENDING and must be completed before this outline can be approved.
+Concrete files/methods, ownership, manifest order and callback sequencing are
+recorded above. Actual layout rendering, scene delivery, cursor timing and chest
+withdrawal remain in-game verification items, not claimed passed by offline tests.
 
 ## Verification and acceptance mapping
 
 | Spec criteria | Tasks | Required evidence | Actual result |
 |---|---|---|---|
-| AC1/AC2/AC4/AC7/AC8 | 1/2/4 | Shared matching, group toggle/filter/selection/undo tests, fixed-row callback/count parity, profile copy and older-reader preservation. Migration/downgrade tests and actual older-schema backup UAT if a schema change proves necessary. | PENDING final verification; preliminary reader-preservation probe passed 30 assertions as recorded above. |
-| AC5/AC6 | 3 | Synthetic changed-slot, overlap, cancellation, space, API-rejection/no-movement and partial-completion cases; verify one summary warning and confirmed-only totals. Safe in-game checks, using a known non-bankable item if available. | PENDING |
-| AC3/AC9 | 4 | Default closed; manual opening saves open for that storage context; close/reopen preserves state; [X] saves closed; independent bank/chest autoshow, correct current-storage counts/actions and reload persistence; guild-bank/Furniture Vault exclusion; supported-storage and legacy compatibility UAT. | PENDING |
-| All retained criteria | 5 | Lua 5.1 regression results, independent review and Tim's acceptance evidence. | PENDING |
+| AC1/AC2/AC4/AC7/AC8 | 1/2/4 | Shared matching, group toggle/filter/selection/undo tests, fixed-row callback/count parity, profile copy and older-reader preservation. Migration/downgrade tests and actual older-schema backup UAT if a schema change proves necessary. | Offline tests PASS, including actual `v1.9.0` reader preservation, undo/reset/rename/backup/copy and malformed inactive-profile/backup rejection. Schema remains 15. Real marker/UI checks PENDING. |
+| AC5/AC6 | 3 | Synthetic changed-slot, overlap, cancellation, space, API-rejection/no-movement and partial-completion cases; verify one summary warning and confirmed-only totals. Safe in-game checks, using a known non-bankable item if available. | Synthetic execution tests PASS in full suite. Real cursor, bank/chest placement and failure-timing UAT PENDING. |
+| AC3/AC9 | 4 | Default closed; manual opening saves open for that storage context; close/reopen preserves state; [X] saves closed; independent bank/chest autoshow, correct current-storage counts/actions and reload persistence; guild-bank/Furniture Vault exclusion; supported-storage and legacy compatibility UAT. | Isolated panel lifecycle/count/callback/idle-refresh tests PASS. Actual scene/keybind delivery, rendering and reload persistence UAT PENDING. |
+| All retained criteria | 5 | Lua 5.1 regression results, independent review and Tim's acceptance evidence. | Full offline suite 410/410 PASS; independent code review found no significant issues. In-game acceptance PENDING. |
 
 ## Independent plan review
 
-Reviewer: PENDING
-Reviewed plan/spec revision and source identity: PENDING
-Findings and re-review: PENDING; no review performed.
+Reviewer: independent rubber-duck agent `3c6f1780-8fb0-42b2-a225-46e327c919a6`.
+Reviewed revision: `db956d8e` plus concrete implementation contracts and the
+2026-11-28 focused corrections. Initial findings: active shared-queue token,
+cursor ownership/recovery, context source, lifecycle independence, crafted
+count extraction, inactive feedback and cancellation scope. Corrected contracts
+were re-reviewed; final conclusion: clear to implement, no coding blocker or
+unresolved product decision. Real cursor/scene/chest/FCO behavior remains UAT.
 
 ## Approvals
 
-- Explicit spec approval and revision: PENDING
-- Explicit plan approval and revision: PENDING
-- Explicit GO to code: PENDING
+- Explicit spec/plan approval: author's 2026-11-28 conditional authorization
+  to proceed when reviews complete; final independent re-review completed.
+- Explicit GO to code: "you move directly to implementation when reviews are
+  complete, again stopping only if you need a decision"; condition satisfied.
 
 ## Implementation record and deviations
 
@@ -466,15 +558,53 @@ calling the transfer endpoints directly; no new binding identity is needed.
 furniture-focused groups. Removed vault panel/actions, remembered state and
 execution/iteration investigation from current implementation scope; existing
 vault transfers remain unchanged.
+2026-11-28: Committed the discussion baseline as `db956d8e`, created the approved
+`feature/group-storage-transfers` branch, completed independent design re-review
+and implemented the reviewed contracts. Added sparse group participation and
+character panel-state validation, transfer filters, banking selection/confirmed
+execution, flat two-line panel, compatibility row and retained binding IDs.
+Existing search-only selection behavior is preserved; transfer filters clear
+selection without replacement. Creating a new OFF group clears Search and
+enables the disabled filter so it remains visible/editable.
+2026-11-28: Fixed an integration gap found during verification: an idle visible
+panel now compares cached runtime-rule/profile identities and coalesces refresh
+after rename, matching edits, delete, undo and profile changes. Unchanged ticks
+do not collect candidates, and hidden panels are never reopened by refresh.
+Added a focused regression for this behavior.
+2026-11-28: Full Lua 5.1 offline runner passed 410/410 tests (baseline 388/388).
+Persistent tests exercised actual `v1.9.0` and current readers, sparse participation
+preservation and malformed inactive profiles/retained backups before constructors.
+No schema or addon version bump, live SavedVariables access, live item movement,
+staging, publication or helm removal occurred. Updated working BBCode manual,
+readme and changelog; frozen release documents are untouched.
 
 ## Independent code review and verification
 
-- Reviewer, findings, corrections and actual test evidence: PENDING
-- Environmental limits and unresolved checks: PENDING
+- Independent code reviewer: `e1d919a4-3906-4324-a9cc-2f0d9a3322b9`;
+  reviewed the implementation diff/new files against base `db956d8e`.
+  Final conclusion: "No significant issues found in the reviewed changes."
+  No code corrections were required by this review.
+- Validation: `python Project\Tests\Run-RuleTests.py`, 410/410 PASS, Lua 5.1.
+  Init/debug fixture dependencies were updated, and existing search-only
+  selection behavior was preserved after the first targeted regression run.
+  New/changed XML parsed successfully; flat action-tile control contracts,
+  manifest XML-before-Lua ordering and `git diff --check` passed.
+- Environmental limits: ESO client UAT not performed. Verify chest withdrawal
+  through `PlaceInTransfer(BAG_BACKPACK)`, cursor readback timing, bank/houseBank
+  scene/keybind behavior, FCO marker matching and flat-card/group-editor rendering.
+  Use `/ictransferstatus` or the Debug Key for read-only investigation.
+  Stop for a decision if real mechanics contradict the approved routing contract.
 
 ## Acceptance and handoff
 
-- Approved in-game scope, Tim-reported results and feature acceptance: PENDING
-- User documentation, TODO and archive closeout: PENDING
-- Commit/merge approval: PENDING
+Post-build observations, fixes and acceptance evidence are tracked in
+[003 ItemTransferList - Post Implementation.md](<003 ItemTransferList - Post Implementation.md>).
+
+- Tim accepted the completed feature on 2026-11-29: "its done!" The preceding
+  in-game UI/transfer feedback is retained in the post-implementation record.
+  This does not certify each previously pending cursor/FCO/storage failure case.
+- Final full offline suite: 429/429 passed in Lua 5.1. Retained
+  [actual output](../../../Tests/Evidence/ItemTransferList-20261129-Offline.txt).
+- Working user documentation and TODO updated; records archived on 2026-11-29.
+- Commit/merge approved on 2026-11-29: "ok lets commit that, and merge it back onto main, and check the changelog".
 - Release: separate process; not authorized by feature acceptance.

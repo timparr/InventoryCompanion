@@ -51,6 +51,9 @@ Tracking/CurrencyPanel.lua
 Tracking/ItemTrackerPanel.xml
 Tracking/ItemTrackerPanel.lua
 
+Banking/ItemTransfersPanel.xml
+Banking/ItemTransfersPanel.lua
+
 -- 4. Event handler
 Core/Events.lua
 Core/RuleTests.lua

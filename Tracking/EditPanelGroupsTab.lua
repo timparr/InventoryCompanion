@@ -14,6 +14,8 @@ local patternDraftRules
 local patternExclusionDivider
 local selectedGroupName = nil
 local searchQuery = ""
+local filterTransferEnabled, filterTransferDisabled = true, true
+local filteredSelectionCleared = false
 local SetActionButtons
 
 ------------------------------------------------------------------
@@ -42,7 +44,9 @@ local function GetSortedGroupNames()
     local groupNames = {}
     for name in pairs(activeRules) do
         if not activeRules[name].isInactive
-            and (searchQuery == "" or activeRules[name].displayName:lower():find(searchQuery, 1, true)) then
+            and (searchQuery == "" or activeRules[name].displayName:lower():find(searchQuery, 1, true))
+            and (activeRules[name].transferEnabled and filterTransferEnabled
+                or not activeRules[name].transferEnabled and filterTransferDisabled) then
             table.insert(groupNames, name)
         end
     end
@@ -97,6 +101,17 @@ local function PopulateGroupRow(row, groupName, index, scrollChild, activeRules)
     end
 
     nameLabel:SetText(displayName)
+    local transfer = GetControl(row, "Transfer")
+    transfer:SetHidden(groupName == "miscellaneous" or ruleData.isVirtual == true)
+    local detail = GetControl(transfer, "Detail")
+    detail:SetText(ruleData.transferEnabled and "On" or "Off")
+    detail:SetColor(ruleData.transferEnabled and 0.95 or 0.60, ruleData.transferEnabled and 0.95 or 0.60,
+        ruleData.transferEnabled and 0.95 or 0.60, 1)
+    transfer:SetHandler("OnClicked", function()
+        this.SetRuleTransferEnabled(groupName, not this.GetRuntimeRules()[groupName].transferEnabled)
+        this.RefreshGroupsEditor()
+        this.RefreshItemTransfersPanel()
+    end)
 
     -- Styling based on selection state
     if ruleData.isInactive then
@@ -131,6 +146,7 @@ local function PopulateGroupRow(row, groupName, index, scrollChild, activeRules)
     end)
 
     row:SetHandler("OnMouseDown", function()
+        filteredSelectionCleared = false
         selectedGroupName = groupName
         this.RefreshGroupsEditor()
     end)
@@ -142,7 +158,17 @@ local function PopulateGroupListPane(groupNames, activeRules)
     local scrollChild = GetControl(InventoryCompanion_GroupsWindowLeftPane, "ScrollChild")
     assert(scrollChild, "Groups editor is missing its group-list ScrollChild")
 
-    if not selectedGroupName or not activeRules[selectedGroupName] or activeRules[selectedGroupName].isInactive then
+    if selectedGroupName then
+        if not activeRules[selectedGroupName] or activeRules[selectedGroupName].isInactive then
+            selectedGroupName = groupNames[1]
+        end
+        local selected = selectedGroupName and activeRules[selectedGroupName]
+        if selected and not (selected.transferEnabled and filterTransferEnabled
+            or not selected.transferEnabled and filterTransferDisabled) then
+            selectedGroupName = nil
+            filteredSelectionCleared = true
+        end
+    elseif not filteredSelectionCleared then
         selectedGroupName = groupNames[1]
     end
 
@@ -961,6 +987,9 @@ local function InitNewGroupButton()
         local uniqueDisplayName = GenerateUniqueGroupName(nil, nil)
         
         this.CreateCustomRule(timestampKey, uniqueDisplayName)
+        filterTransferDisabled = true
+        searchQuery = ""
+        GetControl(GetControl(InventoryCompanion_GroupsWindow, "TopActionBar"), "FindBox"):SetText("")
         
         selectedGroupName = timestampKey
         this.RefreshGroupsEditor()
@@ -984,6 +1013,21 @@ end
 local function InitToolbar()
     InitEditItemsButton()
     InitNewGroupButton()
+    local bar = GetControl(InventoryCompanion_GroupsWindow, "TopActionBar")
+    for _, entry in ipairs({ { "Enabled", filterTransferEnabled }, { "Disabled", filterTransferDisabled } }) do
+        local check = GetControl(bar, "FilterTransfer" .. entry[1])
+        local label = GetControl(bar, "FilterTransfer" .. entry[1] .. "Label")
+        ZO_CheckButton_SetCheckState(check, entry[2])
+        local function SetFilter(enabled)
+            if entry[1] == "Enabled" then filterTransferEnabled = enabled else filterTransferDisabled = enabled end
+            this.RefreshGroupsEditor()
+        end
+        ZO_CheckButton_SetToggleFunction(check, function(_, enabled) SetFilter(enabled) end)
+        label:SetHandler("OnMouseDown", function()
+            SetFilter(not (entry[1] == "Enabled" and filterTransferEnabled
+                or entry[1] == "Disabled" and filterTransferDisabled))
+        end)
+    end
     GetControl(GetControl(InventoryCompanion_GroupsWindow, "TopActionBar"), "FindBox"):SetHandler(
         "OnTextChanged", function(control)
             searchQuery = control:GetText():match("^%s*(.-)%s*$"):lower()
@@ -1032,6 +1076,8 @@ end)
 
 -- ...so I put these in
 InventoryCompanion_GroupsWindow:SetHandler("OnEffectivelyShown", function()
+    filterTransferEnabled, filterTransferDisabled = true, true
+    filteredSelectionCleared = false
     SetGameCameraUIMode(true)
     this.RefreshGroupsEditor()
     this.UpdateEditorLayout()

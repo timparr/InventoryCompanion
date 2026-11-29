@@ -24,6 +24,20 @@ specifications may also be retained with their archived records. Active work liv
 
 ## Verified Addon Work
 
+- **Item Transfer Groups (D12):** Accepted by Tim on 29 November 2026:
+  "its done!"; archive, commit and merge closeout authorized the same day.
+  Adds normal-group bank/subscriber-bank/house-chest transfers, mirrored action
+  routes, stable help/progress header, active-group contrast, remembered placement,
+  crafted compatibility and quiet bulk notifications with failure warnings retained.
+  Final full offline suite: 429/429 Lua 5.1 tests; independent reviews clear.
+  In-game refinement feedback is retained, without individually certifying all
+  previously pending cursor/FCO/storage failure cases. See the
+  [specification](<ItemTransferList/001 ItemTransferList - Specification.md>),
+  [implementation record](<ItemTransferList/002 ItemTransferList - Implementation Plan.md>),
+  [feedback and review record](<ItemTransferList/003 ItemTransferList - Post Implementation.md>)
+  and [offline output](../../Tests/Evidence/ItemTransferList-20261129-Offline.txt).
+  Release work remains separately authorized.
+
 - **FCO ItemSaver marker editor:** Accepted by Tim on 26 November 2026;
   finished-feature archive and commit authorized on 28 November. Adds marker
   Include/Exclude rows to custom and built-in groups, draft preservation and

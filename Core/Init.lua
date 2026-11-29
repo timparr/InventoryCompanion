@@ -70,8 +70,8 @@ local function Initialize()
     this.PrepareSavedVariables()
 
     -- Register keybind display names in ESO controls menu
-    ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Deposit_Crafted_Items", "Deposit Items to Bank")
-    ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Withdraw_Crafted_Items", "Withdraw Items from Bank")
+    ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Deposit_Crafted_Items", "Open Item Transfers (former Deposit key)")
+    ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Withdraw_Crafted_Items", "Open Item Transfers (former Withdraw key)")
 	ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Toggle_EditPanel", "Show/Hide Tracking Settings")
     ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Debug_Key", "Debug Key")
     ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Toggle_ItemTracker", "Show/Hide Item Tracking Panel")
@@ -98,6 +98,7 @@ local function Initialize()
     this.InitItemTrackerPanel()
     this.StartTrackerMarkerPolling()
     this.InitCurrencyPanel()
+    this.InitializeItemTransfersPanel()
     this.CreateSettingsPanel()
     this.PanelLayout.CompleteInitialization()
     this.UpdateEventRegistry()
@@ -119,11 +120,11 @@ EVENT_MANAGER:RegisterForEvent(this.Name, EVENT_ADD_ON_LOADED, OnAddOnLoaded)
 -- Keybind Endpoints
 ------------------------------------------------------------------
 function this.Deposit()
-    this.ProcessBags({ BAG_BACKPACK }, BAG_BANK)
+    this.QueueCraftedItemTransfers({ BAG_BACKPACK }, BAG_BANK)
 end
 
 function this.Withdraw()
-    this.ProcessBags({ BAG_BANK, BAG_SUBSCRIBER_BANK }, BAG_BACKPACK)
+    this.QueueCraftedItemTransfers({ BAG_BANK, BAG_SUBSCRIBER_BANK }, BAG_BACKPACK)
 end
 
 function this.ToggleEditPanel()
@@ -200,4 +201,5 @@ end
 ------------------------------------------------------------------
 function this.Debug()
     this.RunTests("verbose copy autocategory")
+    this.ReportItemTransferDiagnostics()
 end
