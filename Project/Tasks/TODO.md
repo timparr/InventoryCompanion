@@ -86,11 +86,8 @@ material, not approved implementation scope.
   - Crafting: Created by me (the current character): confirmed for D9; feasibility already established.
   - Crafting: Created by selected character, subject to verifying reliable identity.
   - Crafting: Created by my account, subject to verifying reliable creator/account data.
-  - Crafting: Daily Writ Items from the regular three-day cycle, across all crafting levels
-    and independently of creator.
-  - Crafting: Master writ items: items matching an available sealed writ's requirements; matching and feasibility need validation.
-  - Crafting: Master writs ready to turn in: independently check each sealed writ against matching quantities combined across current-character inventory and currently accessible bank or storage; matching and feasibility need validation.
-    Both master-writ checks must work without another addon.
+  - Crafting: Daily Writ Items split by the seven crafts, covering the regular
+    three-day cycle across all crafting levels and independently of creator.
   - Items: Bind on equip.
   - Tradeable: Bind on equip (tradeable).
   - Tradeable: Tradeable bind on pickup: temporarily tradeable BoP items.
@@ -114,8 +111,9 @@ material, not approved implementation scope.
   [Draft specification](<../DevDocs/Work In Progress/GroupPatternFilters/001 GroupPatternFilters - Specification.md>)
   and [provisional implementation plan](<../DevDocs/Work In Progress/GroupPatternFilters/002 GroupPatternFilters - Implementation Plan.md>)
   capture the selected checks, creator/alliance semantics, shared matching, editor
-  controls and schema/downgrade safeguards. Product/API decisions, independent
-  reviews and explicit coding approval remain pending.
+  controls and schema/downgrade safeguards. The scope revision requires
+  independent review and renewed spec approval; plan review,
+  approval and explicit coding approval remain pending.
   Preserve D12's bank-only crafted compatibility row and existing key assignments
   until equivalent configurable groups are available, tested and replacement is
   explicitly agreed. Currency Panel group totals remain separate under D11.
@@ -145,6 +143,15 @@ material, not approved implementation scope.
   which is already partially owned by `Tracking/CurrencyPanel.lua`, as a
   template. Discuss whether and how to modularize the remaining settings
   sections so the panel can be assembled from modules.
+- **E5. Addon Structure and Module Responsibilities:** Review the addon as a
+  whole for duplicated responsibilities and modules that have grown beyond
+  their intended scope. Identify consolidation or extraction candidates,
+  including moving profile validation and migration out of
+  `Tracking/ItemDatabase.lua` into a dedicated SavedVariables module. Preserve
+  pre-constructor validation, all-profile migration, downgrade protection and
+  unrelated saved data; verify existing behavior without changing the saved
+  schema merely for a refactor. Discuss and plan any resulting changes before
+  implementation.
 
 ---
 
@@ -264,6 +271,15 @@ They may be refined or discarded during future triage.
   panel less noisy by default. Improve initial panel positions so panels do not
   start on top of each other. Agree the desired defaults before implementation;
   preserve users' existing settings and positions.
+
+- **F19. Master Writ Filters:** Explore filters for completed master writs and
+  their finished items, deferred from D9. Consider optional WritWorthy
+  integration, offering its filters only when available. WritWorthy's completion
+  record identifies the writ but does not persist the finished-item association;
+  determine how to identify suitable items and handle unavailable saved
+  conditions. A recorded completion does not prove the items remain in storage.
+  Prior feasibility evidence is in the
+  [group-filter spike](<../DevDocs/Work In Progress/GroupPatternFilters/004 GroupPatternFilters - Feasibility Spike.md>).
 
 C1, D5, F8, F15, F17 and F18 are grouped for discussion as **Quieter Panels and Quick
 Controls**: [draft specification](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)

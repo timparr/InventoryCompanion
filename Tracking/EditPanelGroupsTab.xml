@@ -84,6 +84,44 @@
             </Controls>
         </Control>
 
+        <Control name="InventoryCompanion_FilterEditRow_Template" virtual="true">
+            <Dimensions x="490" y="32" />
+            <Controls>
+                <Texture name="$(parent)LblKind" mouseEnabled="true">
+                    <Dimensions x="25" y="25" />
+                    <Anchor point="LEFT" relativeTo="$(parent)" relativePoint="LEFT" />
+                </Texture>
+                <Texture name="$(parent)Icon" textureFile="EsoUI/Art/WorldMap/map_indexIcon_filters_up.dds">
+                    <Dimensions x="24" y="24" />
+                    <Anchor point="LEFT" relativeTo="$(parent)LblKind" relativePoint="RIGHT" offsetX="4" />
+                </Texture>
+                <Control name="$(parent)Filter" inherits="ZO_ComboBox">
+                    <Dimensions x="298" y="30" />
+                    <Anchor point="LEFT" relativeTo="$(parent)Icon" relativePoint="RIGHT" offsetX="4" />
+                </Control>
+                <Control name="$(parent)Character" inherits="ZO_ComboBox" hidden="true">
+                    <Dimensions x="145" y="30" />
+                    <Anchor point="LEFT" relativeTo="$(parent)Filter" relativePoint="RIGHT" offsetX="4" />
+                </Control>
+                <Control name="$(parent)Summary" mouseEnabled="true" hidden="true">
+                    <Dimensions x="298" y="30" />
+                    <Anchor point="LEFT" relativeTo="$(parent)Icon" relativePoint="RIGHT" offsetX="4" />
+                    <Controls>
+                        <Label name="$(parent)Text" font="ZoFontGame" verticalAlignment="CENTER" wrapMode="ELLIPSE">
+                            <AnchorFill />
+                        </Label>
+                    </Controls>
+                </Control>
+                <Button name="$(parent)BtnKind" mouseEnabled="true">
+                    <Dimensions x="32" y="30" />
+                    <Anchor point="LEFT" relativeTo="$(parent)Summary" relativePoint="RIGHT" offsetX="4" />
+                </Button>
+                <Button name="$(parent)BtnDelete" inherits="ZO_CloseButton">
+                    <Anchor point="LEFT" relativeTo="$(parent)BtnKind" relativePoint="RIGHT" offsetX="5" />
+                </Button>
+            </Controls>
+        </Control>
+
         <!-- Main Groups Management Window -->
         <TopLevelControl name="InventoryCompanion_GroupsWindow" clampedToScreen="true" mouseEnabled="true" movable="true" hidden="true">
             <Dimensions x="860" y="800" />
@@ -201,6 +239,10 @@
                         <Button name="$(parent)BtnAddMarker" inherits="ZO_DefaultButton" text="+ Add FCO Marker">
                             <Dimensions x="160" y="26" />
                             <Anchor point="LEFT" relativeTo="$(parent)BtnAddRule" relativePoint="RIGHT" offsetX="10" />
+                        </Button>
+                        <Button name="$(parent)BtnAddFilter" inherits="ZO_DefaultButton" text="+ Add Filter">
+                            <Dimensions x="120" y="26" />
+                            <Anchor point="LEFT" relativeTo="$(parent)BtnAddMarker" relativePoint="RIGHT" offsetX="10" />
                         </Button>
 
                         <!-- Special Group Description Label -->

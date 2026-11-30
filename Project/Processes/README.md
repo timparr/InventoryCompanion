@@ -42,6 +42,8 @@ acceptance, staging, or publication approvals.
   `ReleaseReview.md`, following the release process.
 - [Release reviewer reference](References/ReleaseReview.md): review navigation,
   coverage, and evidence-discovery guidance.
+- [Setting up in-game tests](References/InGameTests.md): temporary investigation
+  controls, Debug Key behavior and test safety.
 - [ESOUI formatting reference](References/ESOUIFormatting.md): publishing text
   conventions.
 - [Master TODO](../Tasks/TODO.md): active work and optional ideas.

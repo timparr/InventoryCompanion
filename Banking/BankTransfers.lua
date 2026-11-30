@@ -903,6 +903,7 @@ local function TransferRuleMembership(rule)
         compiledPatterns = rule.compiledPatterns,
         compiledExcludedPatterns = rule.compiledExcludedPatterns,
         markerConditions = rule.markerConditions,
+        itemFilters = rule.itemFilters,
         markerKey = rule.markerKey,
         markerId = rule.markerId,
         slotMatcher = rule.slotMatcher,

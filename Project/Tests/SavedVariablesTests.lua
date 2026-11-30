@@ -40,6 +40,7 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease)
         IsEnabled = function() return false end,
         GetEnableRevision = function() return 0 end,
     }
+    if not releaseReader then assert(loadstring(SavedVariablesItemFiltersSource))() end
     assert(loadstring(releaseReader == "transfers" and TransferReleaseDatabaseSource
         or releaseReader == 15 and Schema15DevDatabaseSource
         or releaseReader == 14 and Schema14DevDatabaseSource
@@ -323,6 +324,102 @@ function GetSavedVariablesTests()
             end,
         },
         {
+            name = "Schema 15 profiles and retained backups migrate to 16 without changing rules",
+            run = function()
+                local function Rules()
+                    return { custom = { displayName = "Custom", patterns = { "*writ*" },
+                        markerConditions = { include = { 2 }, exclude = {} }, unrelated = "keep" } }
+                end
+                local function Profile()
+                    return { version = 15, itemListInitialized = true, trackedRules = Rules(), unrelated = { keep = true } }
+                end
+                local account, inactive, other = Profile(), Profile(), Profile()
+                account.accountWideListBackup = { formatVersion = 1, trackedRules = Rules(), trackedItems = {},
+                    autoCategoryOrder = { contexts = {} } }
+                local saved = { Default = { account = { ["$AccountWide"] = account, inactive = inactive },
+                    other = { ["$AccountWide"] = other } } }
+                local addon = LoadAddon(saved)
+                local beforeRules = addon.CopySavedValue(account.trackedRules)
+                local beforeBackup = addon.CopySavedValue(account.accountWideListBackup.trackedRules)
+                addon.PrepareSavedVariables()
+                assert(account.version == 16 and inactive.version == 16 and other.version == 16)
+                assert(addon.SavedValuesEqual(account.trackedRules, beforeRules)
+                    and addon.SavedValuesEqual(account.accountWideListBackup.trackedRules, beforeBackup)
+                    and inactive.unrelated.keep and other.unrelated.keep)
+                assert(account.trackedRules.custom.itemFilters == nil,
+                    "Migration must not add filter fields to existing groups")
+            end,
+        },
+        {
+            name = "Schema 16 preserves valid filters in active and retained backup rules",
+            run = function()
+                local function Rules()
+                    return { custom = { patterns = { "*" }, itemFilters = {
+                        include = { { id = "craftedByCharacter", characterName = "Crafter" } },
+                        exclude = { { id = "stolen" } },
+                    } } }
+                end
+                local account = { version = 16, itemListInitialized = true, trackedRules = Rules(),
+                    accountWideListBackup = { formatVersion = 1, trackedRules = Rules(), trackedItems = {},
+                        autoCategoryOrder = { contexts = {} } } }
+                local addon = LoadAddon({ Default = { account = { ["$AccountWide"] = account } } })
+                local active = addon.CopySavedValue(account.trackedRules)
+                local backup = addon.CopySavedValue(account.accountWideListBackup.trackedRules)
+                addon.PrepareSavedVariables()
+                assert(addon.SavedValuesEqual(account.trackedRules, active)
+                    and addon.SavedValuesEqual(account.accountWideListBackup.trackedRules, backup))
+            end,
+        },
+        {
+            name = "Malformed schema 16 filters stop before changing profiles and retained backups",
+            run = function()
+                for _, location in ipairs({ "active", "inactive", "otherAccount", "backup" }) do
+                    local valid = { version = 15, trackedRules = { builtin = { patterns = { "changed" } } } }
+                    local invalidRules = { custom = { itemFilters = {
+                        include = { { id = "craftedByCharacter" } }, exclude = {},
+                    } } }
+                    local bad = { version = 16, trackedRules = invalidRules }
+                    local saved = { Default = { account = { ["$AccountWide"] = valid } } }
+                    if location == "active" then saved.Default.account["$AccountWide"] = bad
+                    elseif location == "inactive" then saved.Default.account.inactive = bad
+                    elseif location == "otherAccount" then saved.Default.other = { inactive = bad }
+                    else
+                        valid.accountWideListBackup = { formatVersion = 1, trackedRules = invalidRules,
+                            trackedItems = {}, autoCategoryOrder = { contexts = {} } }
+                    end
+                    local addon, calls = LoadAddon(saved)
+                    local before = addon.CopySavedValue(saved)
+                    AssertStopped(addon, calls, "itemFilters")
+                    assert(addon.SavedValuesEqual(saved, before), "Invalid filters must not partially migrate data")
+                end
+            end,
+        },
+        {
+            name = "Actual schema 15 DEV reader refuses schema 16 filter data without mutation",
+            run = function()
+                for _, location in ipairs({ "$AccountWide", "inactive", "otherAccount" }) do
+                    local newer = { version = 16, trackedRules = {
+                        custom = { patterns = { "*" },
+                            itemFilters = { include = {}, exclude = { { id = "stolen" } } } },
+                    }, unrelated = { keep = true } }
+                    local saved = { Default = { account = {
+                        ["$AccountWide"] = { version = 15, trackedRules = {} },
+                    } } }
+                    if location == "otherAccount" then
+                        saved.Default.other = { inactive = newer }
+                    else
+                        saved.Default.account[location] = newer
+                    end
+                    local addon, calls = LoadAddon(saved, 15, true)
+                    assert(addon.SettingsVersion == 15)
+                    local before = addon.CopySavedValue(saved)
+                    AssertStopped(addon, calls, "supports version 15")
+                    assert(addon.SavedValuesEqual(saved, before),
+                        "Schema-15 DEV must reject newer data before any mutation")
+                end
+            end,
+        },
+        {
             name = "Actual schema 14 DEV reader refuses schema 15 in all profile locations",
             run = function()
                 for _, location in ipairs({ "$AccountWide", "inactive", "otherAccount" }) do
@@ -425,7 +522,7 @@ function GetSavedVariablesTests()
                         and profile.trackedRules.__ic_fco_sell_guild.markerConditions.include[1] == 11)
                     assert(profile.autoCategoryOrder.contexts.backpack.display[1] == "ic:__ic_fco_deconstruct")
                 end
-                assert(account.version == 15 and character.version == 15 and uninitialized.version == 15
+                assert(account.version == 16 and character.version == 16 and uninitialized.version == 16
                     and uninitialized.itemListInitialized == true,
                     "Legacy group data must remain initialized and must not be overwritten on profile selection")
                 assert(addon.preLoadedRulesets.__ic_fco_deconstruct == nil,
@@ -584,7 +681,7 @@ function GetSavedVariablesTests()
                     and destination.PanelSettings.Tracker.Layout_BankScene.sourceCharacter.offsetX == 71
                     and destination.PanelSettings.Tracker.Layout_BankScene.destinationCharacter == nil
                     and destination["$LastCharacterName"] == "Destination"
-                    and destination.version == 15 and destination.useCharacterItemList and destination.unrelated.keep)
+                    and destination.version == 16 and destination.useCharacterItemList and destination.unrelated.keep)
                 assert(destination.bankItemDelay == nil and destination.autoCategoryIntegrationEnabled == nil
                     and account.bankItemDelay == 321 and account.autoCategoryIntegrationEnabled == false)
                 source.PanelSettings.Currency.currencyPreferences[1] = { showCompact = false }
@@ -666,8 +763,8 @@ function GetSavedVariablesTests()
                 local addon = LoadAddon(saved)
                 addon.PrepareSavedVariables()
 
-                assert(account.version == 15 and inactive.version == 15
-                    and saved.Default.otherAccount["$AccountWide"].version == 15)
+                assert(account.version == 16 and inactive.version == 16
+                    and saved.Default.otherAccount["$AccountWide"].version == 16)
                 assert(account.PanelSettings.Tracker.showTrackedItemsPanel == false
                     and account.PanelSettings.Tracker.showEmptyTrackedItems == false
                     and account.PanelSettings.Tracker.wrapTrackedItemNames
@@ -884,8 +981,8 @@ function GetSavedVariablesTests()
                 } }
                 _G[addon.SettingsName] = saved
                 addon.PrepareSavedVariables()
-                assert(account.version == 15 and character.version == 15 and inactive.version == 15
-                    and otherAccount.version == 15 and caseOnly.version == 15)
+                assert(account.version == 16 and character.version == 16 and inactive.version == 16
+                    and otherAccount.version == 16 and caseOnly.version == 16)
                 for _, profile in ipairs({ account, character, inactive, otherAccount }) do
                     local rules = profile.trackedRules
                     local promoted = rules.furniture_materials
@@ -1060,7 +1157,7 @@ function GetSavedVariablesTests()
                         ["$AccountWide"] = account, character = active, unused = unused,
                     } } })
                     addon.PrepareSavedVariables()
-                    assert(account.version == 15 and active.version == 15 and unused.version == 15)
+                    assert(account.version == 16 and active.version == 16 and unused.version == 16)
                     assert(active.itemListInitialized and active.trackedRules.personal
                         and active.PanelSettings.Tracker.Layout_NoScene.offsetX == 87
                         and active.PanelSettings.Tracker.Layout_NoScene.offsetY == 63)
@@ -1183,7 +1280,7 @@ function GetSavedVariablesTests()
                 addon.PrepareSavedVariables()
                 assert(calls.constructors == 0 and account.trackedRules == rules and account.unrelated == unrelated)
                 for _, profile in ipairs({ account, character, inactive }) do
-                    assert(profile.version == 15)
+                    assert(profile.version == 16)
                     for _, context in ipairs(addon.AutoCategoryIntegration.GetContexts()) do
                         local order = profile.autoCategoryOrder.contexts[context.key]
                         assert(not order.hidden["ic:custom"] and order.hidden["ic:dormant"] and order.hidden["ic:builtin"])
@@ -1269,7 +1366,7 @@ function GetSavedVariablesTests()
                     addon.PrepareSavedVariables()
                     assert(addon.AutoCategoryIntegration.IsFaulted() and calls.constructors == 0)
                     assert(broken.autoCategoryOrder == order and order.contexts.backpack == bad)
-                    assert(broken.version == 15 and valid.version == 15 and valid.unrelated.keep)
+                    assert(broken.version == 16 and valid.version == 16 and valid.unrelated.keep)
                 end
             end,
         },
@@ -1410,10 +1507,10 @@ function GetSavedVariablesTests()
                 }, other = { character = ordered } } })
                 local rules = configured.trackedRules
                 addon.PrepareSavedVariables()
-                assert(configured.version == 15 and configured.autoCategorySetupComplete == true)
-                assert(ordered.version == 15 and ordered.autoCategorySetupComplete == true)
+                assert(configured.version == 16 and configured.autoCategorySetupComplete == true)
+                assert(ordered.version == 16 and ordered.autoCategorySetupComplete == true)
                 assert(configured.trackedRules == rules and configured.unrelated.keep)
-                assert(unused.version == 15 and unused.autoCategorySetupComplete == nil
+                assert(unused.version == 16 and unused.autoCategorySetupComplete == nil
                     and unused.autoCategoryOrder == nil and unused.itemListInitialized == false)
             end,
         },
@@ -1516,7 +1613,7 @@ function GetSavedVariablesTests()
                 addon.PrepareSavedVariables()
                 assert(calls.constructors == 0, "Preparation must precede ZOS loading")
                 for _, profile in ipairs({ account, inactive, other }) do
-                    assert(profile.version == 15, "Inactive profiles and accounts must upgrade")
+                    assert(profile.version == 16, "Inactive profiles and accounts must upgrade")
                 end
                 assert(account.trackedRules == rules and account.trackedItems == items,
                     "Version-only migration must preserve saved tables")
@@ -1579,7 +1676,7 @@ function GetSavedVariablesTests()
                 local profile = { version = 3, trackedRules = rules, keep = { value = 7 } }
                 local addon = LoadAddon({ Default = { account = { ["$AccountWide"] = profile } } })
                 addon.PrepareSavedVariables()
-                assert(profile.version == 15 and profile.trackedRules == rules and profile.keep.value == 7)
+                assert(profile.version == 16 and profile.trackedRules == rules and profile.keep.value == 7)
                 assert(profile.autoCategorySetupComplete == nil)
                 assert(profile.autoCategoryIntegrationEnabled == nil and profile.autoCategoryOrder.contexts.backpack,
                     "Migration must initialize context order without enabling the integration")
@@ -1603,7 +1700,7 @@ function GetSavedVariablesTests()
                 assert(addon.AutoCategoryIntegration.IsFaulted() and not addon.GetAutoCategoryState().enabled)
                 assert(calls.warnings[1]:find("WARNING", 1, true)
                     and calls.warnings[1]:find("cannot migrate safely", 1, true))
-                assert(profile.version == 15 and profile.trackedRules == rules
+                assert(profile.version == 16 and profile.trackedRules == rules
                     and profile.autoCategoryOrder == order and profile.unrelated.keep,
                     "Invalid integration settings must be preserved while core schema upgrades safely")
                 assert(addon.GetRuntimeRules().custom, "Core rules must remain usable")
@@ -1671,7 +1768,7 @@ function GetSavedVariablesTests()
                         "Other saved-variable account buckets must be preserved")
 
                     addon.PrepareSavedVariables()
-                    assert(accountProfile.version == 15 and inactiveProfile.version == 15,
+                    assert(accountProfile.version == 16 and inactiveProfile.version == 16,
                         "Cleaned schema-4 profiles should migrate normally on restart")
                     assert(accountProfile.autoCategoryOrder.contexts.backpack
                         and not accountProfile.trackedRules.custom.autoCategoryEnabled)
@@ -1704,7 +1801,7 @@ function GetSavedVariablesTests()
                     calls.initialize()
                     assert(addon.state.isLoaded and calls.constructors == 2)
                     assert(addon.AutoCategoryIntegration.IsFaulted())
-                    assert(broken.version == 15 and untouched.version == 15
+                    assert(broken.version == 16 and untouched.version == 16
                         and untouched.trackedRules.keep.addedPatterns[1] == "Keep*",
                         "Integration errors must not erase unrelated profile data")
                 end
@@ -1727,19 +1824,19 @@ function GetSavedVariablesTests()
             end,
         },
         {
-            name = "Fresh installations initialize schema version 15",
+            name = "Fresh installations initialize schema version 16",
             run = function()
                 for _, fixture in ipairs({ {}, { Default = {} }, { Default = { account = {} } } }) do
                     local addon, calls = LoadAddon(fixture)
                     calls.initialize()
-                    assert(addon.SettingsVersion == 15 and addon.accountWide.version == 15 and addon.character.version == 15)
+                    assert(addon.SettingsVersion == 16 and addon.accountWide.version == 16 and addon.character.version == 16)
                     assert(addon.accountWide.autoCategoryOrder.contexts.backpack
                         and addon.character.itemListInitialized == false and addon.character.trackedRules == nil)
                     assert(addon.state.isLoaded and calls.constructors == 2 and calls.modules == 10)
                 end
                 local addon, calls = LoadAddon(nil)
                 calls.initialize()
-                assert(addon.state.isLoaded and addon.accountWide.version == 15 and addon.character.version == 15)
+                assert(addon.state.isLoaded and addon.accountWide.version == 16 and addon.character.version == 16)
             end,
         },
         {
@@ -1824,7 +1921,7 @@ function GetSavedVariablesTests()
                 calls.initialize()
                 assert(addon.state.isLoaded and calls.constructors == 2 and calls.modules == 10)
                 for _, profile in ipairs({ bank, character, inactive, otherAccount }) do
-                    assert(profile.version == 15, "Every account/character profile must be upgraded")
+                    assert(profile.version == 16, "Every account/character profile must be upgraded")
                 end
                 local rule = bank.trackedRules.builtin
                 assert(rule.patterns == nil and table.concat(rule.addedPatterns, ",") == "c" and table.concat(rule.removedPatterns, ",") == "a")
@@ -1853,7 +1950,7 @@ function GetSavedVariablesTests()
                 } }
                 local addon, calls = LoadAddon({ Default = { account = { ["$AccountWide"] = profile } } })
                 calls.initialize()
-                assert(profile.version == 15 and profile.trackedRules.empty and profile.trackedRules.builtin.display.isHidden)
+                assert(profile.version == 16 and profile.trackedRules.empty and profile.trackedRules.builtin.display.isHidden)
                 assert(table.concat(addon.GetRuntimeRules().builtin.patterns, ",") == "b,c")
                 assert(#addon.GetRuntimeRules().empty.patterns == 0)
             end,
@@ -1864,7 +1961,7 @@ function GetSavedVariablesTests()
                 for _, location in ipairs({ "$AccountWide", "character", "inactive", "otherAccount" }) do
                     local originalRules = { builtin = { patterns = { "b", "c" }, display = { show = true } } }
                     local legacy = { version = 1, trackedRules = originalRules }
-                    local future = { version = 16, trackedRules = { unknownFutureSchema = true }, keep = true }
+                    local future = { version = 17, trackedRules = { unknownFutureSchema = true }, keep = true }
                     local saved = { Default = { account = { legacy = legacy } } }
                     if location == "otherAccount" then
                         saved.Default.otherAccount = { ["$AccountWide"] = future }
@@ -1872,8 +1969,8 @@ function GetSavedVariablesTests()
                         saved.Default.account[location] = future
                     end
                     local addon, calls = LoadAddon(saved)
-                    AssertStopped(addon, calls, "supports version 15")
-                    assert(future.version == 16 and future.keep and future.trackedRules.unknownFutureSchema)
+                    AssertStopped(addon, calls, "supports version 16")
+                    assert(future.version == 17 and future.keep and future.trackedRules.unknownFutureSchema)
                     assert(legacy.version == 1 and legacy.trackedRules == originalRules and originalRules.builtin.patterns[1] == "b")
                     assert(originalRules.builtin.display.show, "Downgrade refusal must not partially normalize old data")
                 end
@@ -1888,7 +1985,7 @@ function GetSavedVariablesTests()
                     local addon, calls = LoadAddon({ Default = { account = {
                         ["$AccountWide"] = valid, character = older,
                     } } })
-                    AssertStopped(addon, calls, "no supported migration from version " .. version .. " to version 15")
+                    AssertStopped(addon, calls, "no supported migration from version " .. version .. " to version 16")
                     assert(valid.version == 11 and valid.keep and valid.trackedRules.existing)
                     assert(older.version == version and older.keep and older.trackedRules.preserve)
                 end
@@ -1965,7 +2062,7 @@ function GetSavedVariablesTests()
                 local profile = { version = 1, bankItemDelay = 432, keep = true }
                 local addon, calls = LoadAddon({ Default = { account = { ["$AccountWide"] = profile } } })
                 calls.initialize()
-                assert(addon.state.isLoaded and profile.version == 15 and next(profile.trackedRules) == nil)
+                assert(addon.state.isLoaded and profile.version == 16 and next(profile.trackedRules) == nil)
                 assert(profile.bankItemDelay == 432 and profile.keep)
             end,
         },

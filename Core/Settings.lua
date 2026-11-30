@@ -157,6 +157,15 @@ local function RegisterProfileCopyDialog()
     })
 end
 
+local function RegisterTemporaryInvestigationDialog()
+    ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_WRIT_INVESTIGATION", {
+        gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
+        title = { text = "Master Writ Investigation" },
+        mainText = { text = "Open a house chest if you want to include it, then press the Debug Key again. The investigation records sealed writs and candidate items from your backpack and bank in the diagnostic log. It does not move items. /reloadui or log out to save the results." },
+        buttons = { { text = SI_DIALOG_OK } },
+    })
+end
+
 local function RegisterFCOTestGroupDialogs()
     ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_CONFIRM_ADD_FCO_TEST_GROUPS", {
         gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
@@ -334,6 +343,7 @@ end
 
 function this.CreateSettingsPanel()
     RegisterProfileCopyDialog()
+    RegisterTemporaryInvestigationDialog()
     RegisterFCOTestGroupDialogs()
     local LAM = LibAddonMenu2
     local panelName = this.Utils.DisplayName()

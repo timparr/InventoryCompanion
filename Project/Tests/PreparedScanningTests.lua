@@ -3,6 +3,98 @@ local this = InventoryCompanion
 function GetPreparedScanningTests()
     return {
         {
+            name = "Unfiltered prepared scans do not create item filter facts",
+            run = function()
+                local previous = this.ItemFilters.NewFacts
+                this.ItemFilters.NewFacts = function() error("Unexpected filter fact read") end
+                local ok, failure = pcall(function()
+                    this.Scanning = {
+                        GetBagContents = function() return {
+                            { bagId = BAG_BACKPACK, slotIndex = 0, itemId = 101, link = "item", count = 1 },
+                        } end,
+                    }
+                    this.FCOItemSaver = { GetActiveMarkerIds = function() return {}, {} end }
+                    this.DiagnosticLog = { Sample = function() end }
+                    function GetGameTimeMilliseconds() return 0 end
+                    function GetItemLinkName(link) return link end
+                    local rules = { group = { compiledPatterns = { "item" }, compiledExcludedPatterns = {} } }
+                    local _, index = this.PreparedScanning.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
+                    assert(index.bags[BAG_BACKPACK].slots[0].matchedRules.group)
+                end)
+                this.ItemFilters.NewFacts = previous
+                if not ok then error(failure, 0) end
+            end,
+        },
+        {
+            name = "Incremental filter matching refreshes after a metadata-only slot change",
+            run = function()
+                local junk = false
+                local item = { bagId = BAG_BACKPACK, slotIndex = 0, itemId = 101, link = "item", count = 1 }
+                this.Scanning = {
+                    GetBagContents = function() return { item } end,
+                    ReadSlot = function() return item end,
+                }
+                this.FCOItemSaver = { GetActiveMarkerIds = function() return {}, {} end }
+                this.DiagnosticLog = { Sample = function() end }
+                function GetGameTimeMilliseconds() return 0 end
+                function GetItemLinkName(link) return link end
+                IsItemJunk = function() return junk end
+                local rules = { junk = {
+                    compiledPatterns = {}, compiledExcludedPatterns = {},
+                    itemFilters = { include = { { id = "junk" } }, exclude = {} },
+                } }
+                local _, before = this.PreparedScanning.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
+                assert(not before.bags[BAG_BACKPACK].slots[0].matchedRules.junk)
+                junk = true
+                local updated = this.EvaluateTrackerSlot(BAG_BACKPACK, 0, rules)
+                local _, after = this.PreparedScanning.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
+                assert(updated.matchedRules.junk and after.bags[BAG_BACKPACK].slots[0].matchedRules.junk)
+                assert(updated.itemData.count == 1, "The quantity must not change")
+            end,
+        },
+        {
+            name = "Prepared and incremental scans share filter facts across matching groups",
+            run = function()
+                local items = {
+                    { bagId = BAG_BACKPACK, slotIndex = 0, itemId = 101, link = "first", count = 1 },
+                    { bagId = BAG_BACKPACK, slotIndex = 1, itemId = 102, link = "second", count = 1 },
+                }
+                local creatorReads = 0
+                this.Scanning = {
+                    GetBagContents = function() return items end,
+                    ReadSlot = function(_, slotIndex) return items[slotIndex + 1] end,
+                }
+                this.FCOItemSaver = { GetActiveMarkerIds = function() return {}, {} end }
+                this.DiagnosticLog = { Sample = function() end }
+                function GetGameTimeMilliseconds() return 0 end
+                function GetItemLinkName(link) return link end
+                function GetUnitName() return "Crafter" end
+                function GetItemCreatorName(_, slot)
+                    creatorReads = creatorReads + 1
+                    return slot == 0 and "Crafter" or "Other"
+                end
+                local filters = { include = { { id = "craftedByMe" } }, exclude = {} }
+                local rules = {
+                    first = { compiledPatterns = {}, compiledExcludedPatterns = {}, itemFilters = filters },
+                    second = { compiledPatterns = {}, compiledExcludedPatterns = {}, itemFilters = filters },
+                }
+                local _, index = this.PreparedScanning.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
+                assert(creatorReads == 2, "Prepared scan reads creator once per slot, not once per group")
+                for slot = 0, 1 do
+                    local record = index.bags[BAG_BACKPACK].slots[slot]
+                    local expected = slot == 0
+                    assert((record.matchedRules.first == true) == expected
+                        and (record.matchedRules.second == true) == expected)
+                    creatorReads = 0
+                    local incremental = this.EvaluateTrackerSlot(BAG_BACKPACK, slot, rules)
+                    assert(creatorReads == 1, "Incremental scan shares creator facts across groups")
+                    assert((incremental.matchedRules.first == true) == expected
+                        and (incremental.matchedRules.second == true) == expected)
+                    assert(this.ItemMatchesRuntimeRule(items[slot + 1].link, rules.first, BAG_BACKPACK, slot) == expected)
+                end
+            end,
+        },
+        {
             name = "Prepared and single-slot scans share mixed positive and negative marker matching",
             run = function()
                 local items = {

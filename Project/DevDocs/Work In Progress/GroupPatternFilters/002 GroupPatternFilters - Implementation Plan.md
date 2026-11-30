@@ -1,29 +1,19 @@
 # Additional Group Filters: implementation plan
 
-Status: PROVISIONAL - awaiting feasibility spike; not approved; coding not authorized
+Status: APPROVED - implementation authorized
 TODO item: [D9](../../../Tasks/TODO.md)
-Spec: [001 GroupPatternFilters - Specification.md](<001 GroupPatternFilters - Specification.md>) (draft)
+Spec: [001 GroupPatternFilters - Specification.md](<001 GroupPatternFilters - Specification.md>) (scope revision approved)
+Post-implementation record: [006 GroupPatternFilters - Post-Implementation Changes.md](<006 GroupPatternFilters - Post-Implementation Changes.md>)
 Owner: @Tim-P
 Updated: 2026-11-29
 
 Follow the [feature development process](../../../Processes/FeatureDevelopment.md).
-This is a source-grounded starting plan, not a GO to implement unresolved choices.
-The spec owns product behavior; technical names/shapes below are proposals.
+The spec owns product behavior; technical names/shapes below guide implementation.
 See [local feasibility research](<003 GroupPatternFilters - Local Feasibility Research.md>)
 for source-backed filter evidence and remaining live/context limitations.
-The [feasibility spike and test plan](<004 GroupPatternFilters - Feasibility Spike.md>)
-must establish the missing implementation facts before this plan can be finalized.
-
-## Open questions
-
-| ID | Question | What is needed to resolve it |
-|---|---|---|
-| P1 | Which facts/APIs support the selected checks, including Items: Treasures, in all consumers? | **Investigation:** current-character creator feasibility is established. Validate the agreed alliance ID list and current-alliance behavior; verify remaining checks and consumer context requirements. Record per-check/context truth tables and escalate unsupported checks rather than silently dropping them. |
-| P2 | Can creator names be compared consistently with the current roster in every consumer? | **Investigation:** verify creator/roster formatting, account/server scope and selected-character availability. Tim accepted that old names and deleted characters no longer match; roster-name matching is not independent proof of account ownership. |
-| P3 | What is the final persisted shape and unknown-fact behavior? | **Logic/data-design decision:** apply the agreed Include OR / Exclude veto rule, resolve remaining spec questions, then freeze one minimal representation and truth tables. |
-| P4 | Which mutations refresh filter facts and matching caches? | **Investigation:** trace junk/binding and relevant context events through scanning/tracker/AutoCategory paths; prove refresh without quantity changes. |
-| P5 | Which schema-15 reader baselines must be tested, and what is the next schema at coding time? | **Investigation:** include published v1.9.0 and the completed transfer build; verify refusal before mutation using existing isolated reader fixtures. |
-| P6 | How are actual BoE trade restrictions determined? | **Investigation:** validate unbound status and any other restrictions; do not assume binding status alone proves tradeability. |
+The [feasibility spike](<004 GroupPatternFilters - Feasibility Spike.md>)
+provides the evidence for planning. Walk through the technical choices with Tim
+before independent plan review; retain separate plan approval and GO-to-code gates.
 
 ## Current implementation and prior art
 
@@ -69,10 +59,63 @@ changelog editorial revision. No runtime changes for D9 have been made.
 
 | ID | Alternatives and trade-offs | Recommendation | Agreed choice |
 |---|---|---|---|
-| T1 | Local filter definitions in ItemDatabase versus a new generic engine/module. | A small local definition table and helpers in the existing module; no new production file unless size/cohesion justifies it. | PENDING |
-| T2 | Persist display text/creator names versus stable filter IDs and typed parameters. | Stable filter IDs; verified character identity for selected-alt parameters, with labels derived separately. | PENDING identity investigation |
-| T3 | Duplicate API reads in every group versus a per-item matching-pass fact cache. | Read-through facts scoped to one item/pass; no long-lived cache without mutation invalidation. | PENDING event/API assessment |
-| T4 | New predicates embedded in consumers versus compiled shared conditions. | Compile via GetRuntimeRules and evaluate through existing matching entry points. | PENDING plan approval |
+| T1 | Put new filter logic in ItemDatabase versus a dedicated filter module. | A single `Tracking\ItemFilters.lua` module for all new property filters; ItemDatabase combines their answers with existing patterns and FCO markers. | AGREED by Tim on 2026-11-29. |
+| T2 | Persist filter display text versus stable filter IDs; retain selected character by ID versus name. | Save stable filter IDs and, for the selected-character filter, the chosen character name. | AGREED by Tim on 2026-11-29. A name absent from the current roster remains saved and is shown in red as unavailable; it is not retargeted after a rename. |
+| T4 | New predicates embedded in consumers versus compiled shared conditions. | Compile via GetRuntimeRules and evaluate through existing matching entry points. | AGREED as part of T1 and the shared combination rule. |
+
+### Matching contract proposed for discussion
+
+`Tracking\ItemFilters.lua` owns definitions and evaluation of the new property
+filters, including daily writ filters. It
+supplies filter results to the shared matcher; it does not own group
+persistence, editor controls, FCO marker reads, or event registration.
+`Tracking\ItemDatabase.lua` remains responsible for combining Include and
+Exclude results with existing patterns and marker answers. All consumers use
+that shared matcher, not separate filter implementations. Add the module to
+`InventoryCompanion_DEV.txt` before `Tracking\ItemDatabase.lua`.
+
+Each predicate returns true, false or unknown. A true Include joins the
+existing Include OR; false or unknown contributes no Include match. A true
+or unknown Exclude vetoes eligibility; false does not. This preserves existing
+pattern and marker behavior and prevents a missing exclusion fact broadening a
+group. Report an unavailable external prerequisite through the existing
+inactivity/error presentation without treating a valid but missing selected
+character as malformed saved data.
+
+For creator checks, compare the existing slot creator name with the logged-in
+name or the current roster's names. Save the selected-character filter's chosen
+name, not a character ID. If that name is no longer on the roster, retain it
+and show it as unavailable instead of switching to a renamed or different
+character. Roster names come from `GetNumCharacters`/`GetCharacterInfo`;
+normalize names consistently with the existing comparison and verify formatting
+during implementation.
+
+### Writ and tradeability design inputs
+
+- **Daily writ items:** expose separate Include/Exclude filters for
+  Blacksmithing, Clothing, Woodworking, Jewelry, Enchanting, Provisioning and
+  Alchemy, without an additional all-crafts filter. Use a maintained,
+  creator-independent catalog based on the established equipment/glyph cycle
+  and provisioning/alchemy sources. Assemble and verify craft, level and
+  output-property coverage during implementation; recipe IDs are not output
+  IDs. Do not require an active quest or another addon.
+- **Tradeability:** the game checks bound, stolen and player-locked state;
+  `IsItemBoPAndTradeable` identifies temporary BoP tradeability. The game's
+  further eligibility check concerns an actual trade partner, which a general
+  group filter does not have. Do not claim a particular recipient is eligible.
+
+Daily-writ catalog work must cover the following without relying on the
+current character's quest or crafting level:
+
+| Craft | Source and implementation task |
+|---|---|
+| Blacksmithing, clothing, woodworking, jewelry | Lazy Writ Crafter's smart-multiplier item list provides the established cycle families. Independently record the relevant output IDs and ensure all supported levels match. |
+| Enchanting | The same multiplier identifies the three glyph families and level mapping; include every supported writ level. |
+| Provisioning | The [provisioning guide](https://benevolentbowd.ca/games/esotu/eso-provisioning-writs/) lists six tiers, with faction variants in the first three. Build a maintained catalog of crafted result IDs, not recipe or trade-site IDs. |
+| Alchemy | Use the [alchemy writ guide](https://eso-hub.com/en/guides/alchemy-crafting/alchemy-crafting-writ-dailies) and game data to identify the applicable potion/poison effects and levels. Represent results by the facts needed to distinguish valid outputs, not localized names alone. |
+
+These are source leads and implementation tasks, not a claim that the final
+consumable catalog has already been assembled or verified.
 
 ## SavedVariables changes and migration
 
@@ -82,7 +125,7 @@ items or match and transfer more items. Plan a schema increment before writing a
 With the present baseline the next schema would be 16; recheck before coding if
 another approved feature advances it. Do not change runtime/schema versions now.
 
-Provisional example only; representation still requires review:
+Provisional example only; representation is for discussion and independent review:
 
 ```lua
 trackedRules = {
@@ -90,7 +133,7 @@ trackedRules = {
         -- Existing patterns, markers, display and transferEnabled are retained.
         itemFilters = {
             include = {
-                { id = "craftedByCharacter", characterId = "synthetic-character-id" },
+                { id = "craftedByCharacter", characterName = "Example Character" },
             },
             exclude = {
                 { id = "bindOnEquip" },
@@ -102,7 +145,10 @@ trackedRules = {
 
 - Before: no `itemFilters` field. After migration: absent means unchanged matching;
   do not create filters on old groups or infer them from the legacy crafted list.
-- Exact fields/operators depend on P3 and must be reviewed before implementation.
+- Both lists are dense arrays of stable filter IDs with typed parameters; the
+  selected-character parameter stores the chosen name, checked against the
+  current roster at evaluation time.
+- Exact representation and duplicate handling remain for discussion and review.
 - Validate all active/inactive account/character profiles and retained backups
   before ZOS constructors or data mutation, using the existing preparation path.
 - Preserve unrelated fields, deleted-built-in tombstones, transfer participation,
@@ -125,8 +171,8 @@ trackedRules = {
   tables. Existing marker-availability behavior is not an unrelated redesign.
 - The fact cache belongs to one item/matching pass, not the saved profile or the
   compiled rules. Do not reuse facts across replaced slots or metadata mutations.
-- Current-character/alliance values are runtime context; selected-alt identity
-  is persisted only after its identity contract is verified.
+- Current-character/alliance values are runtime context; the selected-character
+  name is persisted and must never be silently changed or retargeted.
 - For the two PVP filters, use a maintained Lua table of the 42 alliance-specific
   IDs recorded in the [research](<003 GroupPatternFilters - Local Feasibility Research.md>).
   Compare the listed alliance with `GetUnitAlliance("player")`, without a
@@ -141,39 +187,33 @@ trackedRules = {
 ### Task 1: Resolve API facts and product contracts
 
 - Depends on: None; product approval gates remain prerequisites for coding.
-- Spec coverage: AC1-AC4, AC8-AC9, AC11.
+- Spec coverage: AC1-AC4, AC8-AC9, AC12.
 - Files/methods: inspect the current shared matcher, crafted collection and existing
   scanning/event paths; consult ESO API evidence without altering production.
 - Changes: record exact true/false/unknown tables for each selected check, including
   Items: Treasures, required context and update events. Resolve spec choices and revise
   this plan accordingly; discuss any unsupported check with Tim rather than
   silently removing it.
-- Master writ readiness sums matching quantities across the current character's
-  inventory and currently accessible bank or storage. Evaluate each available
-  sealed writ independently without allocating or reserving stock, including
-  duplicate or overlapping writs; accepted writ quests are not writ items.
-  Investigate matching every supported craft and detecting storage availability.
-- Test split quantities, insufficient combined stock and duplicate/overlapping
-  writs sharing stock; exclude inaccessible storage and refresh when storage
-  opens or closes or relevant items move or change quantity.
-- Validate the recorded alliance IDs and current-alliance behavior in relevant
-  contexts; test all 42 IDs for each current alliance and shared/unlisted IDs.
+- During implementation, test the recorded alliance IDs for each current
+  alliance and shared/unlisted IDs.
   The source list is a maintained catalogue, not proof it includes every eligible
   item; do not infer an alliance from an unlisted ID or a failed quickslot check.
 - Caller/data flow: map item link/bag/slot and current/selected character data from
   each consumer to the same fact definitions. Do not infer account ownership.
 - Preservation/errors: unsupported facts remain explicitly unsupported; no surrogate
   name-pattern match or guessed API success.
-- Verification: small read-only in-game/API investigations where needed; synthetic
-  fixtures are not proof of actual ESO capabilities.
+- Verification: resolve only remaining feasibility unknowns from existing
+  evidence first. In-game investigation is warranted only for a specific
+  unresolved question; implementation tests verify the resulting behavior.
 
 ### Task 2: Add safe persistence and group lifecycle
 
 - Depends on: Task 1, approved schema/representation and explicit GO to code.
 - Spec coverage: AC5-AC7, AC10.
-- Files/methods: modify `Core\Init.lua` SettingsVersion and
+- Files/methods: modify `Core\Init.lua` SettingsVersion,
   `Tracking\ItemDatabase.lua` validation, normalization, profile preparation,
-  copy/reset/backup/undo and rule projection paths.
+  copy/reset/backup/undo and rule projection paths, and
+  `Tracking\ItemFilters.lua` for filter definitions/parameter contracts.
 - Proposed methods:
   - Local `CheckItemFilters(filters, context)`: validate the agreed saved shape,
     IDs and typed parameters without mutating unrelated values.
@@ -183,6 +223,12 @@ trackedRules = {
 - Caller wiring: `PrepareSavedVariables` validates/migrates all profiles/backups
   before constructors; the editor calls the updater; `GetRuntimeRules` and
   `GetActiveTrackedRules` carry the new data to all consumers.
+- Migration gate: update the explicit `PrepareSavedVariables` schema-15 gate to
+  admit schema 16 and its supported inputs 15, 14 and 1-11, preserving the
+  existing migrations and rejection of unsupported versions. Schema 15 to 16
+  adds no conditions to existing groups. Verify each supported input, including
+  all profiles and backups, and actual schema-15 reader refusal of schema 16
+  before any data mutation.
 - State: saved configuration belongs to trackedRules; resolved predicates/facts
   must not be serialized or accidentally shared between profile copies.
 - Preservation/errors: built-in reset removes filter overrides consistently;
@@ -195,26 +241,49 @@ trackedRules = {
 ### Task 3: Compile and evaluate in the shared matcher
 
 - Depends on: Tasks 1-2.
-- Spec coverage: AC1-AC4, AC8-AC11.
-- Files/methods: `Tracking\ItemDatabase.lua`; prefer local definitions/helpers.
+- Spec coverage: AC1-AC4, AC8-AC10, AC12.
+- Files/methods: create `Tracking\ItemFilters.lua`, add it before
+  `Tracking\ItemDatabase.lua` in `InventoryCompanion_DEV.txt`, and modify
+  `Tracking\ItemDatabase.lua`'s shared matcher.
 - Proposed methods:
-  - `GetItemFilterDefinitions()`: expose the approved UI catalogue/parameter
+  - `ItemFilters.GetDefinitions()`: expose the UI catalogue/parameter
     descriptions without giving callers mutable predicate state.
-  - Local `CompileItemFilters(filters)`: resolve validated stable IDs into the
-    agreed predicate/combination description; unknown owned IDs are errors.
-  - Local `EvaluateItemFilters(compiled, facts)`: apply approved boolean and
-    availability tables; return only known eligible results.
+  - `ItemFilters.Compile(filters)`: resolve validated stable IDs into the
+    predicate description; unknown owned IDs are errors.
+  - `ItemFilters.Evaluate(compiled, facts)`: evaluate new predicates with
+    explicit true/false/unknown results; ItemDatabase applies the agreed
+    Include/Exclude combination rather than duplicating it in the module.
 - Caller wiring: `GetRuntimeRules` compiles conditions; `ItemMatchesRuntimeRule`
   and `ItemMatchesCompiledRule` evaluate them without bypassing existing exclusion
   vetoes. `findMatchingRulesCompiled` shares needed facts across groups for the
-  same item, as it already shares marker answers. Preserve the existing fifth
-  marker-answer argument if adding an optional fact-context argument.
+  same item, as it already shares marker answers. In
+  `Tracking\PreparedScanning.lua`, `MatchIndexedGroups` must create one lazy fact
+  context per input slot and reuse it across all compiled rules in that scan;
+  discard those contexts after the pass. Preserve the existing fifth marker-answer
+  argument if adding an optional fact-context argument.
 - State: current identity/availability comes from the verified runtime context;
   facts are per pass and have explicit known/value status. No filters takes the
   existing matching path without new reads.
 - Verification: extend `Core\RuleTests.lua` with focused matching/unknown/exclusion
-  cases and instrumented zero/one-read assertions; add runner stubs only where
-  new behavior actually requires them.
+  cases and instrumented zero/one-read assertions through both incremental matching
+  and a full prepared scan; add runner stubs only where new behavior actually
+  requires them.
+- In-game performance: extend `Core\ScanPerformance.lua` to compare repeated
+  real-inventory scans using the normal scan and matching paths and actual ESO
+  APIs. Add temporary groups in isolated in-memory rule tables, without changing
+  saved groups or live inventory. Compare scans with the new filters, the same
+  groups without filters, and the temporary groups removed. Repeat the comparison
+  for FCO markers when FCO is available, without changing item markers. Report
+  timings and differences for each case, along with inventory and storage context.
+  Outside the timed scans, compare the selected bag identities, storage context
+  and relevant slot contents before and after each comparison, and observe
+  inventory updates while the test yields. Abort and report a detected change;
+  include relevant marker state in the marker comparison and report any context
+  changes that cannot be detected as a limitation.
+  The no-temporary-groups comparison includes group overhead; the no-condition
+  comparison helps isolate condition cost, though different matches and scan
+  bookkeeping can also affect the timings. Report unavailable marker integration
+  or missing relevant item types as limitations, not successful measurements.
 
 ### Task 4: Add editor rows and safe parameter selection
 
@@ -231,7 +300,8 @@ trackedRules = {
 - Row order: include patterns, include filters, include FCO markers, then the
   Exclusions divider followed by exclude patterns, exclude filters and exclude
   FCO markers. Filters combine with patterns and markers using Include OR and
-  Exclude vetoes.
+  Exclude vetoes. Use the existing pattern/marker swap button to switch each
+  filter between Include and Exclude.
 - Save timing: **+ Add Filter** creates an unsaved draft. Selecting a name-only
   filter saves it immediately; the selected-character filter shows a roster
   dropdown to the right and saves only after a character is selected. The saved
@@ -258,7 +328,7 @@ trackedRules = {
 ### Task 5: Refresh consumers and invalidate active transfer membership
 
 - Depends on: Tasks 2-3; final UI acceptance also depends on Task 4.
-- Spec coverage: AC8-AC11.
+- Spec coverage: AC8-AC10.
 - Files/methods:
   - `Banking\BankTransfers.lua`: include the saved/resolved semantic filter
     configuration in `TransferRuleMembership`; retain `GroupTransferStillValid`.
@@ -269,11 +339,8 @@ trackedRules = {
   - `Tracking\AutoCategoryIntegration.lua`: keep `MatchesRule` on the shared entry
     point and route rule/context mutations through existing reconciliation hooks.
 - Caller/data flow: condition edits invalidate compiled rules and membership;
-  item mutations invalidate only the appropriate item/pass facts and affected
-  consumers. Matching-item quantity or location changes can also change a
-  different writ's readiness and must refresh its membership. Storage open/close
-  changes the available stock and writ set and must refresh affected membership.
-  Profile/context changes resolve current-character checks anew.
+  item mutations invalidate the appropriate item/pass facts and affected
+  consumers. Profile/context changes resolve current-character checks anew.
 - Preservation/errors: no speculative permanent polling loop; do not assume stack
   changes are the only metadata events. Keep current transfer confirmations,
   cancellation, notification quieting and compatibility-row eligibility.
@@ -284,7 +351,7 @@ trackedRules = {
 ### Task 6: Documentation, review and acceptance
 
 - Depends on: Tasks 1-5.
-- Spec coverage: AC1-AC11.
+- Spec coverage: AC1-AC10, AC12.
 - Files: approved spec/plan, `Project\Publishing\Source Documents` readme/manual/
   changelog, `Project\Tasks\TODO.md` and actual test evidence.
 - Changes: document only the delivered checks and exact combination/availability
@@ -302,9 +369,9 @@ trackedRules = {
 | AC5-AC6 | 2, 4 | Editor/lifecycle tests and real selection/draft/reload/profile observations. | PENDING |
 | AC7 | 2, 6 | Actual older-reader refusal before mutation; safe real older-backup migration UAT. | PENDING |
 | AC8 | 3, 5 | All-consumer parity, same-count metadata changes and active transfer revalidation. | PENDING |
-| AC9 | 3, 5 | Zero new reads for unfiltered groups; at most one required fact read per item/pass. | PENDING |
+| AC9 | 3, 5 | Zero new reads for unfiltered groups; at most one required fact read per item/pass. Compare real-inventory scan timings with temporary filtered, marker, unconditioned and absent groups. | PENDING |
 | AC10 | 2-6 | Existing compatibility and virtual-group regressions remain passing. | PENDING |
-| AC11 | 1, 3, 5 | Independent writs, available-storage quantities and open/close/item-change refresh; real craft/storage checks. | PENDING |
+| AC12 | 1, 3, 4 | Seven independent craft-specific daily-writ filters, per-craft and cross-craft matches/exclusions, levels and creator independence. | PENDING |
 
 Use `python Project\Tests\Run-RuleTests.py --test-filter "<focused regex>"`,
 then the existing full runner if warranted. No build/linter or new dependencies
@@ -313,22 +380,99 @@ must not touch live inventory or SavedVariables.
 
 ## Independent plan review
 
-Reviewer and reviewed spec/plan revision: PENDING.
-No review requested yet; product/API questions must be resolved first.
+Reviewer: independent Copilot `d9-plan-review`, 2026-11-30.
+Reviewed spec SHA-256:
+`B297275D32986F584324509D1F96B54C332472211841B0202C416F64EF57FC30`.
+Reviewed plan SHA-256:
+`072BE9F845AA229B437A96735F31721FEEC43A75233A01DEAA94768C966E0616`.
+
+| Finding | Resolution |
+|---|---|
+| Schema-16 migration must update the explicit schema-15 gate. | Confirmed in `PrepareSavedVariables`; added migration and older-reader checks to Task 2. |
+| Full prepared scans need shared per-slot filter facts. | Confirmed in `PreparedScanning.MatchIndexedGroups`; added wiring and read-count tests to Task 3. |
+| Performance comparisons need explicit context-change detection. | Confirmed the existing harness checks bank-open state only; added bag/slot, inventory-update and marker context checks to Task 3. |
+| Include/Exclude filter control remained unapproved. | Tim agreed on 2026-11-30 to reuse the existing pattern/marker swap button; recorded in the spec and Task 4. |
+
+Focused independent re-review: Copilot `d9-plan-recheck`, 2026-11-30, found no
+blockers in the three technical corrections. Reviewed plan SHA-256:
+`59DC0871D656A2AA2DD6F231B2EA9A618F848EDCD04871C0ED0951E0696699D1`.
+The Include/Exclude control was subsequently resolved with Tim.
+Independent focused reviewer `d9-control-recheck` found no significant blockers
+in the control clarification or its wiring. Reviewed plan SHA-256:
+`00F63E2942FFDEE5D12795E4184C5D106C87DCBAB9DA9940AE4C11C710F8A46B`.
 
 ## Approvals
 
 - Document preparation: authorized by Tim on 2026-11-29.
-- Explicit spec approval and revision: PENDING.
-- Explicit plan approval and revision: PENDING.
-- Explicit GO to code: PENDING.
-- Branch: planning remains on main; reconsider a feature branch before substantive
-  schema/runtime implementation, with Tim's approval. No branch switch authorized.
+- Previous spec approval: Tim, 2026-11-29, reviewed SHA-256
+  `82518E148BFF1B10AEEDDA7699EA520DD1E46230B2BC52B0C74EC3DE0DBE7340`;
+  superseded by the daily-writ split.
+- Revised spec approval: Tim, 2026-11-29, reviewed SHA-256
+  `8F817D4DDCC6B601BEB161D6EFC201E18C279AC8716056CB565F38A2ED451D87`;
+  superseded by the scope revision.
+- Scope-revised spec approval: Tim, 2026-11-30, reviewed SHA-256
+  `69223A445CAC37DD069AD5A52812A52543BF470818270E98AAA7DF6955419925`.
+- Explicit plan approval: Tim, 2026-11-30, SHA-256
+  `FA553133F885653C5DCAB5469AC569DAA832D77E24798AA597BEA88121026FD2`.
+- Conditional GO to code: Tim, 2026-11-30, after plan review; plan approval
+  remains a separate gate.
+- Branch: work is on `feature/group-pattern-filters`. No further branch switch
+  is authorized.
 
 ## Implementation record, review and handoff
 
-- Runtime implementation: not started.
-- Independent code review, tests and retained evidence: PENDING.
+- Started `Tracking\ItemFilters.lua` with the filter catalogue and saved-condition
+  validation. Added candidate daily-writ item-ID sets for the five equipment and
+  glyph crafts and provisioning, plus alchemy item-ID/tier matching and an
+  initial lazy item-fact evaluator. The shared matcher accepts filter conditions
+  and fails closed on unknown exclusions. Schema 16 now validates and projects
+  saved conditions into the matcher, with reset and transfer-snapshot handling.
+  The editor now supports filter drafts, swapping, character selection, unavailable
+  names, undo and stale-row rejection. Provisioning
+  result IDs were cross-referenced
+  between the [daily writ list](https://benevolentbowd.ca/games/esotu/eso-provisioning-writs/)
+  and the [recipe/result catalogue](https://xn--icktfv53s.xn--tckwe/games/eso/provisioning/recipes/);
+  two name variations and representative result IDs were checked separately.
+- Alchemy needs tier-specific verification: the
+  [writ reference](https://en.uesp.net/wiki/Online:Alchemist_Writ) reports
+  different requested ravage potions by tier, no distillate requests, and
+  top-tier poisons. Its top-tier list has eight potion/poison requests;
+  [player reports](https://forums.elderscrollsonline.com/en/discussion/675215/daily-alchemist-writ)
+  also describe eight rotating combinations. The spec's global three-day
+  wording was corrected to describe each craft's regular daily-writ cycle;
+  this does not add master writs or non-daily items. The alchemy helper uses
+  item ID and requested level/tier and still needs in-game verification of
+  multi-effect items.
+  Prepared and incremental scans share fact contexts per slot, and transfer
+  snapshots include filter conditions. The actual schema-15 reader rejects
+  schema-16 filter data without mutation in the tested profile locations.
+  Schema-15 profile and backup migration and malformed schema-16 conditions were
+  tested offline; actual older-backup migration UAT remains pending.
+- `/icfilterperf` compares real scans with conditioned temporary groups, identical
+  unconditioned groups and no temporary groups, separately for filters and available
+  FCO markers. It records the report in diagnostic SavedVariables, detects observed
+  inventory and context changes, and reports measurement limitations. Offline
+  harness tests passed; the actual in-game comparison remains pending.
+- Baseline offline suite: 430/430. After initial evaluation and matcher work:
+  455/455 isolated tests passed after editor, performance and migration work; Lua
+  5.1 syntax checked.
+- Independent partial predicate review found no confirmed bugs; catalog coverage,
+  treasure classification and tradeability still require in-game verification.
+  An independent performance review likewise found no confirmed bugs, with
+  real-client API and event behavior still unverified.
+- Independent implementation review (`code-review` agent) of the feature
+  worktree and approved specification/plan found no significant issues.
+  Focused re-review of subsequent test-isolation and context-check changes found
+  no significant issues. The reviewed implementation includes SHA-256 identities:
+  `ItemFilters.lua` `F64C0A73A7F1383804DFF760ADF046888F08569064688524B0F55B043C16D351`,
+  `ScanPerformance.lua` `B3C00FF1F4595FEA9887A00F0F5F41EA9B7BA957B45B192F1CCE38644B40B6F9`,
+  `ItemDatabase.lua` `29A4537E97903828162BB2C20C2D2CFFB2892763F7FDC5141FC3D89210B597C2`,
+  `PreparedScanning.lua` `35C3972FB9C675C3480DA784D4DE552CAC8D9A0F08B4127BE3AE570D6EF266D6`,
+  `EditPanelGroupsTab.lua` `53949B4AC049A1CEDAF6CA497C1FA3C67BDD91A116060FF2A9FA9152024C4005`,
+  `EditPanelGroupsTab.xml` `87425B6FB035C7B9411181DBC190490FC20CE7553BD8C194DE89FD2EABD8A7B5`,
+  `BankTransfers.lua` `8A0880E1F0E8AE4992AA02F7F9BC5F0CDD28FEBD59CE19027EFB0CA09B1434E3`,
+  `Init.lua` `B5A05D826ED70E9427CA424B389AEB7322D9334B46744F7CFF6E6EBDD553BF1B`.
+- Independent code review and offline tests: COMPLETE. In-game evidence: PENDING.
 - Approved in-game/migration scope and actual results: PENDING.
 - Feature acceptance, completed-work/archive closeout: PENDING.
 - Commit/merge authorization for D9: PENDING.

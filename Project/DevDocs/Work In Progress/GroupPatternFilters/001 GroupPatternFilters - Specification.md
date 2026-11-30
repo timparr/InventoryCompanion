@@ -1,6 +1,6 @@
 # Additional Group Filters: feature spec
 
-Status: DRAFT - not approved; coding not authorized
+Status: APPROVED - scope revision reviewed and approved
 TODO item: [D9, Group Pattern Filters](../../../Tasks/TODO.md)
 Owner: @Tim-P
 Updated: 2026-11-29
@@ -28,34 +28,23 @@ group or new transfer panel is needed.
 Creator filters compare the item's creator name with the current character roster.
 Items crafted under a character's old name, or by a deleted character, will no
 longer match the selected-character or account-roster filters.
-The **Crafting: Daily Writ Items** filter covers the regular three-day writ cycle across
-all crafting levels, independently of who crafted the item. **Crafting: Master writ items**
-match a master writ's requirements; **Crafting: Master writs ready to turn in**
-identifies sealed writs whose required items exist in the correct quantity in
-the current character's inventory and currently accessible bank or storage.
-Quantities can be combined across those available locations. These checks do not
-depend on other addons.
-
-**Other changes**
-
-- Master writ readiness is best-effort: writs are checked independently, so the
-  same items may make multiple duplicate or overlapping writs appear ready even
-  when there are not enough items to complete all of them.
-
-This is proposed wording, not shipped functionality. Individual filter scope
-and availability behavior still require discussion and approval.
+The **Crafting: Daily Writ Items** filters are separate for each craft, covering
+the regular daily-writ cycles across all crafting levels, independently of
+who crafted the item. Include or exclude crafts independently: for example,
+exclude daily-writ glyphs, food and drink, or potions and poisons.
+This is proposed wording, not shipped functionality.
 
 Follow the [feature development process](../../../Processes/FeatureDevelopment.md).
 Tim selected D9 and authorized preparing these documents on 2026-11-29, following
 acceptance of [Item Transfer Groups](<../../Archive/ItemTransferList/001 ItemTransferList - Specification.md>).
-This is not spec approval, plan approval or GO to code.
+The earlier specification approvals and the scope-revision approval are recorded
+below. Spec approval is not plan approval or GO to code.
 
 ## Remaining verification and deferred decisions
 
-The Q5 master-writ scope and Q6 tradeability behavior have been discussed.
-Master-writ requirement matching, storage availability, tradeability checks,
-alliance ID and context validation, item-fact availability and refresh events
-remain technical verification in the plan, not unresolved product choices.
+Q6 tradeability behavior has been discussed. Tradeability checks, alliance ID
+and context validation, item-fact
+availability and refresh events remain technical verification in the plan.
 Whether to replace the bank-only crafted compatibility row (Q8) is deferred to
 a separate decision; this feature preserves it.
 
@@ -77,16 +66,12 @@ a separate decision; this feature preserves it.
   2026-11-29. A writ item must not require the current character as creator
   unless the user separately configures a creator condition. Match across all
   crafting levels, not only the current character's crafting level.
-- Crafting: Daily Writ Items covers the regular three-day cycle only. Crafting: Master writ items are
-  items whose properties match an available sealed master writ's requirements,
-  not sealed writs. Crafting: Master writs ready to turn in separately checks
-  sealed writs for matching items in the correct quantity, combined across the
-  current character's inventory and currently accessible bank or storage.
-  Either filter applies to qualifying items wherever they are available to it;
-  inaccessible cached storage does not supply readiness stock. An accepted
-  writ quest is not a sealed writ item and is not included in these checks.
-  Judge each writ independently without reserving items: duplicate or overlapping
-  writs can each match the same stock. Neither check requires another addon.
+- Split Daily Writ Items into seven independently selectable Include or Exclude
+  checks: Blacksmithing, Clothing, Woodworking, Jewelry, Enchanting, Provisioning
+  and Alchemy. Each checks only its own craft's regular daily-writ items. There
+  is no additional all-crafts Daily Writ Items check; select the desired crafts.
+- Crafting: Daily Writ Items covers regular daily writs only. Provisioning has
+  a three-day rotation; the top-tier alchemy writ has eight rotating requests.
 - Include both alliance checks. Tim expects **PVP (Not My Alliance)**
   to be particularly useful in combination with other patterns or markers. Both
   checks apply only to the agreed, hard-coded alliance-specific item IDs, whose
@@ -119,9 +104,13 @@ could be added; it does not settle the control layout or combination rules.
 | Crafting: Created by me | Creator is the current character, not merely any character on the account. | CONFIRMED: existing crafted transfers compare creator with the current character. | Name the filter | Included if:<br>- The creator name matches the current character. |
 | Crafting: Created by my account | Compare the item's creator name with current roster names; this is a name match, not independent proof of account ownership. | [?] API evidenced: creator and roster names available; rename/deletion limitation accepted. Name formatting and account/server scope still need validation. | Name the filter | Included if:<br>- The creator name matches a character on the current roster. |
 | Crafting: Created by selected character | Compare the item's creator name with the selected roster character's current name; never silently select the logged-in character. | [?] API evidenced: creator names and roster IDs/names available; rename/deletion limitation accepted. Name formatting and contexts still need validation. | Select filter, then choose a character from the roster; show unavailable selections in red with an "unavailable" label. | Included if:<br>- The creator name matches the selected character's current roster name. |
-| Crafting: Daily Writ Items | Regular three-day cycle items across all crafting levels, independently of creator. | [?] FEASIBLE: Lazy Writ Crafter identifies cycle items by ID across levels; validate the exact catalog and integration. | Name the filter | Included if:<br>- The item is part of the regular three-day daily writ cycle, at any crafting level. |
-| Crafting: Master writ items | Match an item when an available sealed master writ requires its properties; this is suitability, not proof it was made for that writ. Accepted writ quests are not writ items. | [?] PROMISING: implement our own writ-requirement and item matching, without depending on other addons; full craft and storage coverage needs validation. | Name the filter | Included if:<br>- The item meets all requirements of an available sealed master writ. |
-| Crafting: Master writs ready to turn in | Match a sealed master writ when items meeting its requirements exist in the correct combined quantity in the current character's inventory and currently accessible bank or storage; judge each writ independently without reserving items. | [?] PROMISING: use the same independently implemented requirement matching in reverse; verify storage availability and full craft coverage. | Name the filter | Included if:<br>- The item is a sealed master writ.<br>- The combined matching quantity in the current character's inventory and currently accessible bank or storage meets its requirement, regardless of other writs. |
+| Crafting: Daily Writ Items (Blacksmithing) | Blacksmithing items from the regular daily-writ cycle, at any crafting level and independently of creator. | Cycle families evidenced by Lazy Writ Crafter; IC matching to be tested. | Name the filter | Included if:<br>- The item is a blacksmithing daily-writ cycle item. |
+| Crafting: Daily Writ Items (Clothing) | Clothing items from the regular daily-writ cycle, at any crafting level and independently of creator. | Cycle families evidenced by Lazy Writ Crafter; IC matching to be tested. | Name the filter | Included if:<br>- The item is a clothing daily-writ cycle item. |
+| Crafting: Daily Writ Items (Woodworking) | Woodworking items from the regular daily-writ cycle, at any crafting level and independently of creator. | Cycle families evidenced by Lazy Writ Crafter; IC matching to be tested. | Name the filter | Included if:<br>- The item is a woodworking daily-writ cycle item. |
+| Crafting: Daily Writ Items (Jewelry) | Jewelry items from the regular daily-writ cycle, at any crafting level and independently of creator. | Cycle families evidenced by Lazy Writ Crafter; IC matching to be tested. | Name the filter | Included if:<br>- The item is a jewelry daily-writ cycle item. |
+| Crafting: Daily Writ Items (Enchanting) | Enchanting glyphs from the regular daily-writ cycle, at any crafting level and independently of creator. | Cycle families evidenced by Lazy Writ Crafter; IC matching to be tested. | Name the filter | Included if:<br>- The item is an enchanting daily-writ cycle item. |
+| Crafting: Daily Writ Items (Provisioning) | Food and drink from the regular daily-writ cycle, at any crafting level and independently of creator. | Sources identified; result catalog to be assembled and tested. | Name the filter | Included if:<br>- The item is a provisioning daily-writ cycle item. |
+| Crafting: Daily Writ Items (Alchemy) | Potions and poisons from the regular daily-writ cycle, at any crafting level and independently of creator. | Sources identified; result facts to be assembled and tested. | Name the filter | Included if:<br>- The item is an alchemy daily-writ cycle item. |
 | Items: Bind on equip | Binding type; current bound state is a different fact. | [?] API evidenced: `GetItemLinkBindType` and `BIND_TYPE_ON_EQUIP`; live validation pending. | Name the filter | Included if:<br>- The item's binding type is bind on equip, whether or not it is currently bound. |
 | Items: Marked as junk | Current item's junk flag, not a name/category approximation. Verify mutation events. | [?] API evidenced: `IsItemJunk`; context and refresh tests pending. | Name the filter | Included if:<br>- The item is currently marked as junk. |
 | Items: Stolen | Current item's stolen status; distinguish merchant and fence behavior where relevant. | [?] API evidenced: `IsItemStolen`; context and laundering refresh tests pending. | Name the filter | Included if:<br>- The item is currently stolen. |
@@ -156,10 +145,9 @@ Proposed workflow:
 5. Apply the existing group settings to choose tracking, notification,
    AutoCategory and transfer participation independently.
 
-Reuse the editor's existing row, selection and draft patterns. Final row layout
-and Include/Exclude controls remain to be reviewed; no new controls have been
-approved yet. Unconfigured draft rows must not affect matching or be saved as
-valid conditions.
+Reuse the editor's existing row, selection and draft patterns. Filter rows use
+the same Include/Exclude swap button as pattern and marker rows. Unconfigured
+draft rows must not affect matching or be saved as valid conditions.
 
 Use one common icon for filter rows, separate from the Include/Exclude indicator.
 Try ESO's `EsoUI/Art/WorldMap/map_indexIcon_filters_up.dds`; verify its appearance
@@ -211,7 +199,7 @@ Adding a selected-character filter:
 The dropdown list shows category-prefixed names where applicable; closed rows use
 shorter standalone labels without the category prefix. The PVP names are already
 standalone and remain as shown in the catalogue. Short labels must still be clear:
-for example, **Master writ items**, not just **Items**. A selected-character row
+for example, **Daily Writ Items (Alchemy)**, not just **Items**. A selected-character row
 shows **Crafted by ...** while editing and **Crafted by Elthirinor** when saved.
 The filter takes effect after the character is selected. Clicking the saved
 summary reveals the filter and character dropdowns again, without a separate
@@ -301,7 +289,7 @@ AND NOT (any Exclude pattern OR any Exclude filter OR any Exclude marker)
 | AC8 | Tracking, notifications, AutoCategory and group transfers agree on membership; rule/metadata changes cannot leave stale transfer eligibility. | Consumer parity and active-transfer revalidation tests; approved in-game scenarios. |
 | AC9 | No-filter rules issue zero new filter API reads; needed facts are read at most once per item per shared matching pass. | Instrumented isolated API-call counters and existing safe synthetic burst checks. |
 | AC10 | Existing crafted-row eligibility, bindings, Miscellaneous, Other and unrelated groups remain unchanged. | Existing transfer/rule/editor regression suites; explicit compatibility UAT. |
-| AC11 | Master-writ checks use available sealed writs, exclude accepted quests, and independently compare each writ with combined matching stock in the current character's inventory and currently accessible bank or storage. | Split and insufficient stock, duplicate/overlapping writs, inaccessible storage, storage open/close and item-mutation tests; actual accessible-storage and crafting checks. |
+| AC12 | Each of the seven daily-writ filters matches only its own craft, across crafting levels and regardless of creator. Each can be included or excluded independently; selecting all seven includes the combined cycle. | Representative positive and negative items for each craft and level, including exclusions for glyphs, food/drink and potions/poisons; combinations with patterns and other craft filters. |
 
 ## Options and product decisions
 
@@ -311,6 +299,8 @@ AND NOT (any Exclude pattern OR any Exclude filter OR any Exclude marker)
 | D2 | Current-character, selected-character and account-wide creator choices. | Make scope explicit; use a stable selection where reliable item/roster data permits it. | AGREED by Tim: separate checks and retain unavailable selections visibly in red with an "unavailable" label. Identity, name formatting and context verification remain technical work. |
 | D3 | Which items are eligible for the PVP alliance checks. | Match only the recorded alliance-specific IDs, not shared or unlisted IDs. | AGREED by Tim on 2026-11-29; list/context verification remains in the plan. |
 | D4 | Replace legacy crafted row now versus retain it while equivalence is demonstrated. | Retain unchanged until an explicit replacement decision and tests. | Replacement is outside this feature's scope; Q8 is deferred to a separate decision. |
+| D5 | One all-crafts daily-writ check versus craft-specific checks. | Separate checks so individual crafts can be included or excluded. | AGREED by Tim on 2026-11-29: split Daily Writ Items by craft. |
+| D6 | Filter Include/Exclude control. | Reuse the existing pattern/marker swap button. | AGREED by Tim on 2026-11-30. |
 
 ## Feasibility notes
 
@@ -331,14 +321,22 @@ AND NOT (any Exclude pattern OR any Exclude filter OR any Exclude marker)
 ## Independent spec review
 
 The [independent review](<005 GroupPatternFilters - Specification Review.md>)
-records the reviewed revisions, findings and re-review. Spec approval remains
-separate; the feasibility spike and implementation plan are not complete.
+records the reviewed revisions, findings and re-reviews, including the focused
+review of the scope change.
 
 ## Approvals and acceptance
 
 - TODO selection/document preparation: authorized by Tim on 2026-11-29.
-- Product discussion agreement: PENDING.
-- Explicit spec approval: PENDING.
+- Product discussion agreement: prior behavior agreed; the daily-writ split was
+  specified by Tim on 2026-11-29.
+- Previous spec approval: Tim, 2026-11-29, for reviewed SHA-256
+  `82518E148BFF1B10AEEDDA7699EA520DD1E46230B2BC52B0C74EC3DE0DBE7340`;
+  superseded by the daily-writ split.
+- Explicit approval of revised spec: Tim, 2026-11-29, for reviewed SHA-256
+  `8F817D4DDCC6B601BEB161D6EFC201E18C279AC8716056CB565F38A2ED451D87`;
+  superseded by the scope revision.
+- Approval of scope revision: Tim, 2026-11-30, for reviewed SHA-256
+  `69223A445CAC37DD069AD5A52812A52543BF470818270E98AAA7DF6955419925`.
 - Feature acceptance and actual acceptance evidence: PENDING.
 
 Spec approval does not authorize coding. Plan approval and GO to code are separate.

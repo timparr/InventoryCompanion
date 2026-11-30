@@ -236,8 +236,13 @@ function GetGroupTransferTests()
         {
             name = "Group validates slot identity and membership before each move",
             run = function()
-                for _, change in ipairs({ "identity", "link", "count", "profile", "disabled", "deleted", "membership" }) do
+                for _, change in ipairs({ "identity", "link", "count", "profile", "disabled", "deleted",
+                    "membership", "filter", "filterParameter" }) do
                     local e = CreateGroupTransferEnvironment()
+                    if change == "filter" or change == "filterParameter" then
+                        e.rule.itemFilters = { include = { { id = "craftedByCharacter", characterName = "Crafter" } },
+                            exclude = {} }
+                    end
                     e.put(BAG_BACKPACK, 0, 5); e.put(BAG_BACKPACK, 1, 4)
                     e.queue(); e.step()
                     if change == "identity" then e.bags[BAG_BACKPACK][1].unique = "replacement"
@@ -246,6 +251,8 @@ function GetGroupTransferTests()
                     elseif change == "profile" then e.profileNow = { trackedRules = {} }
                     elseif change == "disabled" then e.rule.transferEnabled = false
                     elseif change == "deleted" then e.rules = {}
+                    elseif change == "filter" then e.rule.itemFilters.include[1].id = "stolen"
+                    elseif change == "filterParameter" then e.rule.itemFilters.include[1].characterName = "Other"
                     else e.rule.patterns[1] = "changed" end
                     e.drain()
                     assert(#e.calls == 2 and #e.warnings == 1, change)

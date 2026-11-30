@@ -225,6 +225,7 @@ InventoryCompanion.DiagnosticLog = {
 }
 """)
 for relative in (
+    "Tracking\\ItemFilters.lua",
     "Tracking\\ItemDatabase.lua",
     "Tracking\\PreparedScanning.lua",
     "Tracking\\AutoCategoryIntegration.lua",
@@ -243,7 +244,7 @@ EVENT_MANAGER = { RegisterForEvent = function() end }
 function d() end
 function ZO_ClearTable(values) for key in pairs(values) do values[key] = nil end end
 """)
-for relative in ("Core\\Init.lua", "Tracking\\ItemDatabase.lua", "Project\\Tests\\RulePersistenceTests.lua"):
+for relative in ("Core\\Init.lua", "Tracking\\ItemFilters.lua", "Tracking\\ItemDatabase.lua", "Project\\Tests\\RulePersistenceTests.lua"):
     if relative == "Tracking\\ItemDatabase.lua":
         persistence_lua.execute((root / "Core\\Constants.lua").read_text(encoding="utf-8-sig"), name="Core\\Constants.lua")
         persistence_lua.execute("""
@@ -280,6 +281,7 @@ saved_variables_lua.globals().PackagedReleaseInitSource = subprocess.check_outpu
     cwd=root,
 ).decode("utf-8-sig")
 saved_variables_lua.globals().SavedVariablesConstantsSource = (root / "Core\\Constants.lua").read_text(encoding="utf-8-sig")
+saved_variables_lua.globals().SavedVariablesItemFiltersSource = (root / "Tracking\\ItemFilters.lua").read_text(encoding="utf-8-sig")
 saved_variables_lua.globals().SavedVariablesDatabaseSource = (root / "Tracking\\ItemDatabase.lua").read_text(encoding="utf-8-sig")
 saved_variables_lua.globals().SavedVariablesIntegrationSource = (
     root / "Tracking\\AutoCategoryIntegration.lua"
@@ -454,6 +456,7 @@ for relative in (
     "Core\\Constants.lua",
     "Core\\FCOItemSaver.lua",
     "Core\\Scanning.lua",
+    "Tracking\\ItemFilters.lua",
     "Tracking\\ItemDatabase.lua",
     "Tracking\\PreparedScanning.lua",
     "Tracking\\AutoCategoryIntegration.lua",
@@ -475,6 +478,7 @@ item_editor_lua.execute('InventoryCompanion = { Name = "InventoryCompanion_DEV",
 for relative in (
     "Core\\Constants.lua",
     "Core\\FCOItemSaver.lua",
+    "Tracking\\ItemFilters.lua",
     "Tracking\\ItemDatabase.lua",
     "Tracking\\AutoCategoryIntegration.lua",
     "Project\\Tests\\ItemEditorTests.lua",
@@ -495,6 +499,7 @@ autocategory_lua.globals().AutoCategoryIntegrationSource = (
 for relative in (
     "Core\\Constants.lua",
     "Core\\FCOItemSaver.lua",
+    "Tracking\\ItemFilters.lua",
     "Tracking\\ItemDatabase.lua",
     "Tracking\\AutoCategoryIntegration.lua",
     "Project\\Tests\\AutoCategoryIntegrationTests.lua",
@@ -519,7 +524,7 @@ InventoryCompanion.FCOItemSaver = {
 }
 InventoryCompanion.DiagnosticLog = { Sample = function() end }
 """)
-for relative in ("Tracking\\ItemDatabase.lua", "Tracking\\PreparedScanning.lua",
+for relative in ("Tracking\\ItemFilters.lua", "Tracking\\ItemDatabase.lua", "Tracking\\PreparedScanning.lua",
     "Project\\Tests\\PreparedScanningTests.lua"):
     prepared_scanning_lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
 panel_layout_lua = LuaRuntime(unpack_returned_tuples=True)
@@ -527,6 +532,9 @@ panel_layout_lua.globals().PanelLayoutSource = (root / "Tracking\\PanelLayout.lu
 panel_layout_lua.globals().ProgressBarSource = (root / "Banking\\ProgressBarResources.lua").read_text(encoding="utf-8-sig")
 panel_layout_lua.globals().ResourceBarSource = (root / "Banking\\ResourceProgressBars.lua").read_text(encoding="utf-8-sig")
 panel_layout_lua.execute((root / "Project\\Tests\\PanelLayoutTests.lua").read_text(encoding="utf-8-sig"))
+scan_performance_lua = LuaRuntime(unpack_returned_tuples=True)
+scan_performance_lua.globals().ScanPerformanceSource = (root / "Core\\ScanPerformance.lua").read_text(encoding="utf-8-sig")
+scan_performance_lua.execute((root / "Project\\Tests\\ScanPerformanceTests.lua").read_text(encoding="utf-8-sig"))
 currency_grid_lua = LuaRuntime(unpack_returned_tuples=True)
 currency_grid_lua.globals().CurrencyGridSource = (root / "Tracking\\CurrencyPanel.lua").read_text(encoding="utf-8-sig")
 currency_grid_lua.execute((root / "Project\\Tests\\CurrencyGridColumnsTests.lua").read_text(encoding="utf-8-sig"))
@@ -551,7 +559,7 @@ acceptance_lua.globals().AcceptanceLoadCheckSource = (root / "Core\\LoadCheck.lu
 for relative in (
     "Core\\Init.lua", "Core\\Constants.lua", "Core\\DiagnosticLog.lua",
     "Core\\Scanning.lua", "Core\\FCOItemSaver.lua", "Core\\AcceptanceTests.lua",
-    "Tracking\\ItemDatabase.lua", "Tracking\\PreparedScanning.lua",
+    "Tracking\\ItemFilters.lua", "Tracking\\ItemDatabase.lua", "Tracking\\PreparedScanning.lua",
     "Tracking\\AutoCategoryIntegration.lua", "Project\\Tests\\GroupEditorTests.lua",
     "Tracking\\EditPanelTabManager.lua", "Tracking\\EditPanelGroupsTab.lua",
     "Tracking\\ItemTrackerPanel.lua", "Project\\Tests\\FeatureAcceptanceTests.lua",
@@ -567,6 +575,7 @@ if not args.item_editor_only:
         acceptance_lua.globals().GetFeatureAcceptanceTests(),
         diagnostic_log_lua.globals().GetDiagnosticLogTests(),
         panel_layout_lua.globals().GetPanelLayoutTests(),
+        scan_performance_lua.globals().GetScanPerformanceTests(),
         currency_grid_lua.globals().GetCurrencyGridColumnsTests(),
         notification_lua.globals().InventoryCompanion.GetItemNotificationTests(),
         fco_lua.globals().GetFCOItemSaverTests(),

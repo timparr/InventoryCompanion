@@ -105,6 +105,21 @@ local function PatternKind(index) return GetControl(controls["InventoryCompanion
 local function PatternKindButton(index) return GetControl(controls["InventoryCompanion_PatternEditRow_" .. index], "BtnKind") end
 local function MarkerRow(index) return controls["InventoryCompanion_MarkerEditRow_" .. index] end
 local function MarkerCombo(index) return GetControl(MarkerRow(index), "Marker").combo end
+local function FilterRow(index) return controls["InventoryCompanion_FilterEditRow_" .. index] end
+local function SelectFilter(index, filterId)
+    local combo = GetControl(FilterRow(index), "Filter").combo
+    for _, item in ipairs(combo.items) do
+        if item.filterId == filterId then item.callback(nil, item.name, item, true); return end
+    end
+    error("Filter is not offered: " .. filterId)
+end
+local function SelectFilterCharacter(index, name)
+    local combo = GetControl(FilterRow(index), "Character").combo
+    for _, item in ipairs(combo.items) do
+        if item.characterName == name then item.callback(nil, item.name, item, true); return end
+    end
+    error("Character is not offered: " .. name)
+end
 local function SelectMarker(index, markerId)
     for _, item in ipairs(MarkerCombo(index).items) do
         if item.markerId == markerId then item.callback(nil, item.name, item, true); return end
@@ -214,6 +229,91 @@ function this.GetGroupEditorTests()
         this.UpdateEditorLayout = updateLayout
         this.RefreshGroupsEditor()
         assert(MarkerRow(1).hidden and this.accountWide.trackedRules.default == nil)
+    end)
+
+    Add("Group editor filter drafts preserve other edits and save only complete conditions", function()
+        this.accountWide.fcoIntegrationState = "enabled"
+        this.RefreshGroupsEditor()
+        local edit = Pattern(1)
+        edit:SetText("unsaved")
+        edit.handlers.OnTextChanged(edit)
+        Click(Right("BtnAddMarker"))
+        Click(Right("BtnAddFilter"))
+        assert(this.accountWide.trackedRules.default == nil and not MarkerRow(1).hidden)
+        SelectFilter(1, "stolen")
+        assert(this.accountWide.trackedRules.default.itemFilters.include[1].id == "stolen")
+        assert(Pattern(1):GetText() == "unsaved" and not MarkerRow(1).hidden)
+        assert(FilterRow(1).anchor.y < MarkerRow(1).anchor.y, "Filters precede markers within each section")
+        Click(GetControl(FilterRow(1), "BtnKind"))
+        assert(this.accountWide.trackedRules.default.itemFilters.exclude[1].id == "stolen")
+        Click(GetControl(FilterRow(1), "BtnDelete"))
+        assert(this.accountWide.trackedRules.default == nil)
+        Click(Right("BtnAddFilter"))
+        this.CreateCustomRule("other", "Other")
+        this.RefreshGroupsEditor()
+        Click(controls["InventoryCompanion_GroupRow_2"])
+        Click(controls["InventoryCompanion_GroupRow_1"])
+        assert(FilterRow(1).hidden, "Leaving the group clears unsaved filter rows")
+    end)
+
+    Add("Group editor selected character stays active until replacement and marks unavailable names", function()
+        local roster = { "Crafter", "Other" }
+        GetNumCharacters = function() return #roster end
+        GetCharacterInfo = function(index) return roster[index] end
+        Click(Right("BtnAddFilter"))
+        SelectFilter(1, "craftedByCharacter")
+        assert(this.accountWide.trackedRules.default == nil, "Incomplete character filter must stay unsaved")
+        SelectFilterCharacter(1, "Crafter")
+        local saved = this.accountWide.trackedRules.default
+        assert(saved.itemFilters.include[1].characterName == "Crafter")
+        local summary = GetControl(FilterRow(1), "Summary")
+        assert(not summary.hidden and GetControl(summary, "Text").text == "Crafted by Crafter")
+        summary.handlers.OnMouseUp(summary)
+        assert(saved.itemFilters.include[1].characterName == "Crafter", "Editing retains the active selection")
+        SelectFilterCharacter(1, "Other")
+        assert(saved.itemFilters.include[1].characterName == "Other")
+        roster = { "Crafter" }
+        this.RefreshGroupsEditor()
+        summary = GetControl(FilterRow(1), "Summary")
+        local text = GetControl(summary, "Text")
+        assert(text.text == "Crafted by Other (unavailable)" and text.color[2] == 0.3)
+        assert(saved.itemFilters.include[1].characterName == "Other", "Unavailable selection must not retarget")
+    end)
+
+    Add("Group editor rejects stale filter actions and supports undo", function()
+        this.RefreshTrackedItemsEditor, this.RefreshAutoCategoryEditor = function() end, function() end
+        this.EndEditorVisit(InventoryCompanion_GroupsWindow)
+        this.RefreshGroupsEditor()
+        Click(Right("BtnAddFilter"))
+        local oldEntry
+        for _, entry in ipairs(GetControl(FilterRow(1), "Filter").combo.items) do
+            if entry.filterId == "junk" then oldEntry = entry end
+        end
+        assert(oldEntry)
+        this.RefreshGroupsEditor()
+        oldEntry.callback(nil, oldEntry.name, oldEntry, true)
+        assert(this.accountWide.trackedRules.default == nil
+            and this.groupEditorError:find("group changed", 1, true))
+        local oldRules, hud = this.GetRuntimeRules(), hudRefreshes
+        SelectFilter(1, "junk")
+        assert(this.GetRuntimeRules() ~= oldRules and hudRefreshes == hud + 1)
+        local undo = GetControl(InventoryCompanion_GroupsWindow, "BtnUndo")
+        assert(not undo.hidden)
+        Click(undo)
+        assert(this.accountWide.trackedRules.default == nil)
+    end)
+
+    Add("Replacing a filter with selected character retains the original until selection", function()
+        GetNumCharacters = function() return 1 end
+        GetCharacterInfo = function() return "Crafter" end
+        this.UpdateRuleItemFilters("default", { include = { { id = "stolen" } }, exclude = {} })
+        this.RefreshGroupsEditor()
+        SelectFilter(1, "craftedByCharacter")
+        local saved = this.accountWide.trackedRules.default
+        assert(saved.itemFilters.include[1].id == "stolen")
+        SelectFilterCharacter(1, "Crafter")
+        assert(saved.itemFilters.include[1].id == "craftedByCharacter"
+            and saved.itemFilters.include[1].characterName == "Crafter")
     end)
 
     Add("Group editor marker selection moves and replaces without duplicating markers", function()

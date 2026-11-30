@@ -3069,6 +3069,96 @@ function this.GetTrackerPanelTests()
         assert(reported, "Debug key must include read-only Item Transfers diagnostics")
     end)
 
+    Add("Writ investigation guides the debug key and restores it after errors", function()
+        local previous = {
+            run = this.RunTests, report = this.ReportItemTransferDiagnostics,
+            context = this.GetItemTransferContext, userError = this.Utils.UserError,
+            output = d, dialog = ZO_Dialogs_ShowDialog, itemType = GetItemLinkItemType,
+            masterWrit = ITEMTYPE_MASTER_WRIT, parse = ZO_LinkHandler_ParseLink,
+            description = GenerateMasterWritBaseText, quality = GetItemLinkQuality,
+            level = GetItemLinkRequiredLevel, cp = GetItemLinkRequiredChampionPoints,
+            api = GetAPIVersion, scan = this.Scanning.GetBagContents,
+            record = this.DiagnosticLog.RecordTestReport,
+        }
+        local normalRuns, reports, messages, errors, savedLines, dialog = 0, 0, {}, {}, nil, nil
+        this.RunTests = function() normalRuns = normalRuns + 1 end
+        this.ReportItemTransferDiagnostics = function() reports = reports + 1 end
+        this.Utils.UserError = function(message) errors[#errors + 1] = message end
+        this.GetItemTransferContext = function() return { key = "houseBank", bagId = 987 } end
+        d = function(message) messages[#messages + 1] = message end
+        ZO_Dialogs_ShowDialog = function(name) dialog = name end
+        GetAPIVersion = function() return 123 end
+        ITEMTYPE_MASTER_WRIT = 999
+        GetItemLinkItemType = function(link) return link == "writ" and 999 or 1 end
+        ZO_LinkHandler_ParseLink = function()
+            return nil, nil, nil, nil, nil, nil, nil, nil, nil, 42, 207, 4
+        end
+        GenerateMasterWritBaseText = function() return "Make the item" end
+        GetItemLinkQuality = function() return 4 end
+        GetItemLinkRequiredLevel = function() return 50 end
+        GetItemLinkRequiredChampionPoints = function() return 150 end
+        this.Scanning.GetBagContents = function(bags)
+            assert(bags[1] == BAG_BACKPACK and bags[2] == BAG_BANK and bags[3] == BAG_SUBSCRIBER_BANK)
+            assert(bags[4] == 987)
+            return {
+                { itemId = 100, link = "writ", icon = "/esoui/art/icons/master_writ_enchanting.dds", bagId = BAG_BACKPACK, slotIndex = 0, count = 1 },
+                { itemId = 42, link = "candidate", bagId = 987, slotIndex = 3, count = 2 },
+                { itemId = 43, link = "unrelated", bagId = BAG_BANK, slotIndex = 2, count = 4 },
+            }
+        end
+        this.DiagnosticLog.RecordTestReport = function(lines)
+            savedLines = lines
+            return { sequence = 42 }
+        end
+
+        this.ArmWritInvestigation()
+        this.Debug()
+        assert(dialog == "InventoryCompanion_WRIT_INVESTIGATION" and normalRuns == 0 and savedLines == nil)
+        this.Debug()
+        assert(normalRuns == 0 and reports == 0 and #messages == 1)
+        assert(savedLines[1]:find("API=123", 1, true) and savedLines[2]:find("houseBank", 1, true))
+        assert(savedLines[5]:find("Make the item", 1, true))
+        assert(savedLines[6]:find("id=42 slots=1 writLevel=207 writQuality=4", 1, true))
+        assert(savedLines[7]:find("bag=987 slot=3 count=2 quality=4 level=50 cp=150", 1, true))
+        assert(messages[1]:find("#42", 1, true) and messages[1]:find("/reloadui", 1, true))
+        this.Debug()
+        assert(normalRuns == 1 and reports == 1)
+
+        this.DiagnosticLog.RecordTestReport = function() return nil, "log unavailable" end
+        this.ArmWritInvestigation()
+        this.Debug()
+        this.Debug()
+        assert(#errors == 1 and errors[1]:find("log unavailable", 1, true))
+        this.Debug()
+        assert(normalRuns == 2 and reports == 2)
+
+        ZO_Dialogs_ShowDialog = function() error("simulated dialog failure") end
+        this.ArmWritInvestigation()
+        local dialogOk, dialogFailure = pcall(this.Debug)
+        assert(not dialogOk and tostring(dialogFailure):find("simulated dialog failure", 1, true))
+        this.Debug()
+        assert(normalRuns == 3 and reports == 3)
+        ZO_Dialogs_ShowDialog = function(name) dialog = name end
+
+        this.Scanning.GetBagContents = function() error("simulated scan failure") end
+        this.ArmWritInvestigation()
+        this.Debug()
+        local ok, failure = pcall(this.Debug)
+        assert(not ok and tostring(failure):find("simulated scan failure", 1, true))
+        this.Debug()
+        assert(normalRuns == 4 and reports == 4)
+
+        this.RunTests, this.ReportItemTransferDiagnostics = previous.run, previous.report
+        this.GetItemTransferContext, this.Utils.UserError = previous.context, previous.userError
+        this.DiagnosticLog.RecordTestReport = previous.record
+        this.Scanning.GetBagContents, GetAPIVersion = previous.scan, previous.api
+        d, ZO_Dialogs_ShowDialog = previous.output, previous.dialog
+        GetItemLinkItemType, ITEMTYPE_MASTER_WRIT, ZO_LinkHandler_ParseLink =
+            previous.itemType, previous.masterWrit, previous.parse
+        GenerateMasterWritBaseText, GetItemLinkQuality = previous.description, previous.quality
+        GetItemLinkRequiredLevel, GetItemLinkRequiredChampionPoints = previous.level, previous.cp
+    end)
+
     Add("Main addon settings expose AutoCategory recovery navigation and open the item editor", function()
         Setup({ 2 }, 20, false)
         this.accountWide.PanelSettings.Tracker.showTrackedItemsPanel = false
@@ -3184,6 +3274,7 @@ function this.GetTrackerPanelTests()
             debugControls[control.name] = control
             assert(fcoControls[control.name] == nil, "FCO lifecycle actions must not remain under Debugging")
         end
+        assert(dialogs.InventoryCompanion_WRIT_INVESTIGATION.mainText.text:find("press the Debug Key again", 1, true))
         assert(debugControls["Add test FCO groups"] and debugControls["Add overlapping FCO test groups"]
             and not fcoControls["Add test FCO groups"] and not fcoControls["Add overlapping FCO test groups"],
             "Temporary test-group buttons must stay under Debugging, not the FCO panel")

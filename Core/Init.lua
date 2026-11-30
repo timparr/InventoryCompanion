@@ -3,7 +3,7 @@ InventoryCompanion = {
 	DisplayName = "Inventory Companion",
     Author = "@Tim-P",
     Version = "1.9.1",
-    SettingsVersion = 15,
+    SettingsVersion = 16,
     SettingsName = "InventoryCompanion_SavedVariables_dev",
 }
 local this = InventoryCompanion
@@ -100,6 +100,7 @@ local function Initialize()
     this.InitCurrencyPanel()
     this.InitializeItemTransfersPanel()
     this.CreateSettingsPanel()
+    this.ArmWritInvestigation()
     this.PanelLayout.CompleteInitialization()
     this.UpdateEventRegistry()
 
@@ -199,7 +200,81 @@ end
 ------------------------------------------------------------------
 -- Debug Key
 ------------------------------------------------------------------
+local pendingWritInvestigation = nil
+
+function this.ArmWritInvestigation()
+    pendingWritInvestigation = "instructions"
+end
+
+local function RunWritInvestigation()
+    local context = this.GetItemTransferContext()
+    local lines = {
+        "[InventoryCompanion investigation] Master writ candidates; API=" .. tostring(GetAPIVersion()),
+        context and ("[InventoryCompanion investigation] Open storage: " .. context.key .. ", bag=" .. tostring(context.bagId))
+            or "[InventoryCompanion investigation] No supported bank or chest open.",
+    }
+    local bags = { BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK }
+    if context and context.key == "houseBank" then
+        bags[#bags + 1] = context.bagId
+    end
+    local contents = this.Scanning.GetBagContents(bags)
+    local byItemId, writs = {}, {}
+    for _, item in ipairs(contents) do
+        if GetItemLinkItemType(item.link) == ITEMTYPE_MASTER_WRIT then
+            writs[#writs + 1] = item
+        else
+            if not byItemId[item.itemId] then byItemId[item.itemId] = {} end
+            local matches = byItemId[item.itemId]
+            matches[#matches + 1] = item
+        end
+    end
+    lines[#lines + 1] = string.format("[InventoryCompanion investigation] Sealed writs found: %d", #writs)
+    for _, writ in ipairs(writs) do
+        local icon = writ.icon and writ.icon:lower()
+        local kind = icon == "/esoui/art/icons/master_writ_provisioning.dds" and "provisioning"
+            or icon == "/esoui/art/icons/master_writ_enchanting.dds" and "enchanting" or nil
+        lines[#lines + 1] = string.format("[InventoryCompanion investigation] Writ: bag=%s slot=%s kind=%s link=%s",
+            tostring(writ.bagId), tostring(writ.slotIndex), kind or "other/unidentified", writ.link)
+        lines[#lines + 1] = "[InventoryCompanion investigation] Requirement: " .. tostring(GenerateMasterWritBaseText(writ.link))
+        if kind then
+            local fields = { ZO_LinkHandler_ParseLink(writ.link) }
+            local resultId = tonumber(fields[10])
+            if resultId and resultId > 0 then
+                local candidates = byItemId[resultId] or {}
+                lines[#lines + 1] = string.format("[InventoryCompanion investigation] Same-ID candidates: id=%d slots=%d writLevel=%s writQuality=%s",
+                    resultId, #candidates, tostring(fields[11]), tostring(fields[12]))
+                for _, item in ipairs(candidates) do
+                    lines[#lines + 1] = string.format("[InventoryCompanion investigation] Candidate: bag=%s slot=%s count=%s quality=%s level=%s cp=%s link=%s",
+                        tostring(item.bagId), tostring(item.slotIndex), tostring(item.count),
+                        tostring(GetItemLinkQuality(item.link)), tostring(GetItemLinkRequiredLevel(item.link)),
+                        tostring(GetItemLinkRequiredChampionPoints(item.link)), item.link)
+                end
+            else
+                lines[#lines + 1] = "[InventoryCompanion investigation] Result item ID unavailable; no candidate comparison."
+            end
+        end
+    end
+    lines[#lines + 1] = "[InventoryCompanion investigation] Same-ID candidates are not proof of a match or readiness."
+    local report, reason = this.DiagnosticLog.RecordTestReport(lines)
+    if not report then
+        this.Utils.UserError("Writ investigation report could not be saved: " .. tostring(reason), "Temporary Investigations")
+        return
+    end
+    d(string.format("[InventoryCompanion investigation] Report #%d recorded. /reloadui or log out to save it to disk.",
+        report.sequence))
+end
+
 function this.Debug()
+    if pendingWritInvestigation == "instructions" then
+        pendingWritInvestigation = nil
+        ZO_Dialogs_ShowDialog("InventoryCompanion_WRIT_INVESTIGATION")
+        pendingWritInvestigation = "run"
+        return
+    elseif pendingWritInvestigation == "run" then
+        pendingWritInvestigation = nil
+        RunWritInvestigation()
+        return
+    end
     this.RunTests("verbose copy autocategory")
     this.ReportItemTransferDiagnostics()
 end

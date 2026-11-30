@@ -371,6 +371,10 @@ local function ValidateSavedRules(rules, context)
             assert(ruleName ~= "miscellaneous", path .. " cannot have marker conditions")
             CheckMarkerConditions(saved.markerConditions, path .. ".markerConditions")
         end
+        if saved.itemFilters ~= nil then
+            assert(ruleName ~= "miscellaneous", path .. " cannot have item filters")
+            this.ItemFilters.Validate(saved.itemFilters, path .. ".itemFilters")
+        end
         if saved.display ~= nil then
             assert(type(saved.display) == "table", path .. ".display must be a table")
             CheckDisplay(saved.display, path .. ".display", true)
@@ -1457,7 +1461,7 @@ function this.PrepareSavedVariables()
                 string.format("[InventoryCompanion] %s uses saved-variable version %s, but this addon supports version %s. "
                     .. "Initialization stopped without changing saved data. Install a compatible newer addon or restore a compatible backup.",
                     context, tostring(version), tostring(this.SettingsVersion)))
-            assert(this.SettingsVersion == 15 and (version == 15 or version == 14 or version <= 11),
+            assert(this.SettingsVersion == 16 and (version == 16 or version == 15 or version == 14 or version <= 11),
                 context .. " has no supported migration from version " .. tostring(version)
                     .. " to version " .. tostring(this.SettingsVersion))
             local fcoState = accountFCOState
@@ -1774,6 +1778,7 @@ function this.GetRuntimeRules(candidateSavedRules, candidateFCOCreated)
             markerId = base and base.isFCOGroup and this.FCOItemSaver.GetMarkerId(ruleName) or nil,
             slotMatcher = base and base.slotMatcher or nil,
             markerConditions = saved.markerConditions,
+            itemFilters = saved.itemFilters,
         }
         if base and base.isFCOGroup then
             assert(fcoGroupsCreated == true,
@@ -1866,6 +1871,7 @@ function this.GetActiveTrackedRules(includeHidden)
                 markerId = rule.markerId,
                 slotMatcher = rule.slotMatcher,
                 markerConditions = rule.markerConditions,
+                itemFilters = rule.itemFilters,
                 isInactive = rule.isInactive,
                 inactiveReason = rule.inactiveReason,
             }
@@ -2151,10 +2157,25 @@ function this.UpdateRuleMarkerConditions(ruleName, conditions)
     this.AutoCategoryIntegration.OnRuleMutation("patterns", ruleName)
 end
 
+function this.UpdateRuleItemFilters(ruleName, conditions)
+    assert(type(ruleName) == "string" and ruleName ~= "" and ruleName ~= "miscellaneous",
+        "Item filters require an editable group")
+    if conditions ~= nil then this.ItemFilters.Validate(conditions, "Rule item filters") end
+    local savedRules = GetRawSavedRules()
+    assert(GetBaseline(ruleName) ~= nil or savedRules[ruleName] ~= nil,
+        "Item filters reference an unknown group: " .. ruleName)
+    if savedRules[ruleName] == nil then savedRules[ruleName] = {} end
+    savedRules[ruleName].itemFilters = conditions and CopySavedValue(conditions) or nil
+    PruneRule(savedRules, ruleName)
+    this.InvalidateRuleCache()
+    this.AutoCategoryIntegration.OnRuleMutation("patterns", ruleName)
+end
+
 function this.HasResettableRuleOverrides(ruleName)
     local saved = GetRawSavedRules()[ruleName]
     return saved ~= nil and (saved.displayName ~= nil or saved.patterns ~= nil
-        or saved.addedPatterns ~= nil or saved.removedPatterns ~= nil or saved.markerConditions ~= nil)
+        or saved.addedPatterns ~= nil or saved.removedPatterns ~= nil or saved.markerConditions ~= nil
+        or saved.itemFilters ~= nil)
 end
 
 function this.CreateCustomRule(ruleName, displayName)
@@ -2190,6 +2211,7 @@ function this.ResetRule(ruleName)
         saved.addedPatterns = nil
         saved.removedPatterns = nil
         saved.markerConditions = nil
+        saved.itemFilters = nil
         PruneRule(savedRules, ruleName)
     end
     this.InvalidateRuleCache()
@@ -2346,9 +2368,13 @@ CompilePatterns = function(patterns)
     return compiled
 end
 
-function this.ItemMatchesCompiledRule(lowerName, rule, bagId, slotIndex, markerAnswers)
+function this.ItemMatchesCompiledRule(lowerName, rule, bagId, slotIndex, markerAnswers, filterFacts)
     if lowerName == nil or rule.isInactive then return false end
     local conditions = rule.markerConditions
+    local itemFilters = rule.itemFilters
+    if itemFilters then
+        assert(filterFacts ~= nil, "Item filter matching requires the item's fact context")
+    end
     if conditions then
         assert(type(bagId) == "number" and type(slotIndex) == "number",
             "FCO group matching requires the item's bag and slot")
@@ -2389,6 +2415,11 @@ function this.ItemMatchesCompiledRule(lowerName, rule, bagId, slotIndex, markerA
         end
         assert(type(included) == "boolean", "FCO slot matcher must return a boolean")
     end
+    if not included and itemFilters then
+        for _, condition in ipairs(itemFilters.include) do
+            if this.ItemFilters.Evaluate(condition, filterFacts) == true then included = true; break end
+        end
+    end
     if not included then return false end
 
     for _, pattern in ipairs(rule.compiledExcludedPatterns) do
@@ -2399,6 +2430,11 @@ function this.ItemMatchesCompiledRule(lowerName, rule, bagId, slotIndex, markerA
             if markerAnswers[markerId] then return false end
         end
     end
+    if itemFilters then
+        for _, condition in ipairs(itemFilters.exclude) do
+            if this.ItemFilters.Evaluate(condition, filterFacts) ~= false then return false end
+        end
+    end
     return true
 end
 
@@ -2406,7 +2442,8 @@ function this.ItemMatchesRuntimeRule(itemLink, rule, bagId, slotIndex)
     if rule.isInactive then return false end
     local name = GetItemLinkName(itemLink)
     if not name then return false end
-    return this.ItemMatchesCompiledRule(name:lower(), rule, bagId, slotIndex)
+    local facts = rule.itemFilters and this.ItemFilters.NewFacts(itemLink, bagId, slotIndex) or nil
+    return this.ItemMatchesCompiledRule(name:lower(), rule, bagId, slotIndex, nil, facts)
 end
 
 function this.ItemMatchesRule(itemLink, pattern)
@@ -2560,8 +2597,12 @@ local function findMatchingRulesCompiled(lowerName, compiledRules, itemData)
         local _
         _, markerAnswers = this.FCOItemSaver.ReadMarkers(markerIds, itemData.bagId, itemData.slotIndex)
     end
+    local filterFacts
     for ruleName, rule in pairs(compiledRules) do
-        if this.ItemMatchesCompiledRule(lowerName, rule, itemData.bagId, itemData.slotIndex, markerAnswers) then
+        if rule.itemFilters and not rule.isInactive and filterFacts == nil then
+            filterFacts = this.ItemFilters.NewFacts(itemData.link, itemData.bagId, itemData.slotIndex)
+        end
+        if this.ItemMatchesCompiledRule(lowerName, rule, itemData.bagId, itemData.slotIndex, markerAnswers, filterFacts) then
             matchedRules[ruleName] = true
         end
     end
@@ -2676,6 +2717,7 @@ local function BuildMasterItemList(trackedItems, activeRules, bagIdList, collect
             markerKey = ruleData.markerKey,
             markerId = ruleData.markerId,
             markerConditions = ruleData.markerConditions,
+            itemFilters = ruleData.itemFilters,
             isInactive = ruleData.isInactive,
         }
         if collectGroupBookkeeping then

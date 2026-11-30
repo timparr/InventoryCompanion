@@ -2,19 +2,37 @@
 
 [SIZE="2"][B][current version][/B][/SIZE]
 
+[B]Headline Feature - Semi-automatic Bank Transfers[/B]
+
+Do you find yourself always transferring your "sell at guild store" items from bank to backpack and back again? Your deconstruction items? What about your potions and gear sets?
+
+Enable transfers for the groups you want to move, then open your bank or house chest. The new Item Transfers panel shows your groups and how many matching items are available. Choose [B]Withdraw[/B] to bring them into your backpack, or [B]Deposit[/B] to put them into storage, without selecting each item individually.
+
+Use your normal Include and Exclude rules, including optional FCO ItemSaver markers, to decide what belongs in each group. You stay in control: nothing moves just because you open the bank.
+
 [LIST]
-[*]Added Item Transfers for enabled normal groups at the bank, subscriber bank and house chests. Deposit and Withdraw tiles show matching item quantities, reuse the group's Include/Exclude rules and report confirmed progress.
-[*]By default, the transfer panel sits immediately left of the bank or house chest with bottom edges aligned, taking priority over displaced IC panels while keeping clear of the backdrop and keybind strip. Group titles show one representative marker/item icon, without an icon tooltip.
-[*]The transfer panel snaps and docks like other IC panels. Dragged positions survive reopening and UI reload, separately for bank and house chests per character; Shift-release keeps the exact drop. Automatic avoidance does not overwrite your saved position.
-[*]Transfer groups use compact rows with leading category icons, truncated long names and mirrored side-by-side route buttons. Deposit (left) reads quantity, bag, right arrow, bank; Withdraw (right) reads bag, left arrow, bank, quantity. Each number belongs to its source. Tighter spacing, soft charcoal backings, larger text and fixed blue bag/gold bank colours improve readability without changing progress-bar preferences. A fixed header shows bright help text with grey icons while idle, or progress during transfers, with the same blank line below either so the list never jumps. Short tooltips show only the action and quantity; a small gap separates usable from empty/inactive groups.
-[*]Both buttons in the active group remain full contrast as their quantities update; other groups dim while all conflicting actions stay blocked.
-[*]Normal-group panel progress includes a percentage alongside confirmed x/y items. Removed legacy crafted-transfer HUD percentage milestones and normal-group success announcements; failure warnings remain.
-[*]Group and crafted bulk transfers quiet routine item/group gain and bag/bank-space notifications, including pending space announcements. Tracker counts and notification baselines still update; ordinary notifications resume after the run. Currency notifications and existing chest merging are unchanged.
-[*]Manage Groups now has a profile-owned transfer On/Off control and Transfer enabled/disabled filters. New groups start Off.
-[*]Both existing crafted-item hotkeys now open or raise Item Transfers without moving items. The bank-only My Crafted Writ Items row retains the original crafted-item transfer list.
-[*]Item Transfers remembers whether it was open separately for the bank and house chests, per character. Closing the panel does not cancel an active transfer; leaving storage does.
-[*]Added read-only /ictransferstatus diagnostics, also included by the Debug Key.
+[*]Enable transfers in Manage Groups independently of tracker visibility and pickup notifications. Transfer enabled/disabled filters help find your groups; new groups start Off.
+[*]Move one group's whole eligible stacks at a time, at a normal or subscriber bank or house chest. Guild banks, Craft Bag and Furniture Vault are not included.
+[*]Compact bag/bank route buttons show the direction and item quantity. Both buttons in the active group stay bright while other groups dim. Normal-group progress shows confirmed item totals and percentage in a fixed header, without shifting the list.
+[*]The panel sits beside the bank or chest, snaps and docks like other IC panels, and remembers dragged positions and whether it was open separately for bank and house chests, per character. Automatic moves preserve your saved position.
+[*]Closing the panel does not cancel a transfer; leaving storage does. The bank-only My Crafted Writ Items row retains the existing crafted-item transfer list.
+[/LIST]
+
+[B]Existing hotkeys:[/B] Both crafted-item transfer keys now open or raise Item Transfers instead of moving items immediately. Your assigned keys are preserved; choose a Deposit or Withdraw action in the panel.
+
+[B]Other changes[/B]
+[LIST]
+[*]Added group Include and Exclude filters for creators, daily-writ crafts, item properties, alliances and tradeability. These combine with name patterns and optional FCO markers.
+[*]Group and crafted bulk transfers quiet routine item/group gain and bag/bank-space announcements. Removed normal-group success announcements and the old crafted-transfer HUD percentage milestones. Failure warnings remain; ordinary notifications resume after the run. Currency-amount notifications and automatic chest merging are unchanged.
 [*]Added Helm of the Veiled Heritance to the crafted-item transfer list as a specific exception to the crafted-by-current-character restriction. Other listed items retain their existing restrictions.
+[/LIST]
+
+[B]Back End Fixes[/B]
+[LIST]
+[*][B]Saved-data change:[/B] Group filters require saved-variable schema 16. Back up your SavedVariables before upgrading; older builds cannot read the upgraded data.
+[*][B]Transfer safety:[/B] Normal-group queues coordinate with other item transfers and stop when storage or profile changes. Rejected or unconfirmed moves produce one summary warning; only confirmed moves count as completed.
+[*][B]Notification handling:[/B] Quiet bulk runs clear pending space announcements while tracker counts and notification baselines continue updating.
+[*][B]Debugging change:[/B] Added read-only /ictransferstatus diagnostics, also included by the Debug Key.
 [/LIST]
 
 [SIZE="2"][B]1.9.0[/B][/SIZE]
