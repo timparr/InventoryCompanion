@@ -61,6 +61,11 @@ end
 
 TOPLEFT, TOPRIGHT = "TOPLEFT", "TOPRIGHT"
 TOP = "TOP"
+SI_UNIT_NAME = 1
+function zo_strformat(format, name)
+    assert(format == SI_UNIT_NAME)
+    return (name:gsub("%^[MF]x$", ""))
+end
 SCENE_SHOWING, SCENE_HIDDEN = "showing", "hidden"
 SCENE_MANAGER = {}
 ZO_Scene = { New = function()
@@ -139,6 +144,8 @@ function this.GetGroupEditorTests()
         table.insert(tests, { name = name, run = function()
             this.accountWide = { trackedRules = {}, fcoIntegrationState = "off" }
             this.character = { trackedRules = {}, useCharacterItemList = false }
+            GetNumCharacters = function() return 2 end
+            GetCharacterInfo = function(index) return ({ "Crafter", "Other" })[index] end
             this.FCOItemSaver.IsReady = function() return true end
             this.FCOItemSaver.IsMarkerIdAvailable = function(id) return id >= 1 and id <= 3 end
             this.FCOItemSaver.GetConditionsInactiveReason = function() return nil end
@@ -280,6 +287,31 @@ function this.GetGroupEditorTests()
         assert(saved.itemFilters.include[1].characterName == "Other", "Unavailable selection must not retarget")
     end)
 
+    Add("Group editor formats selected character names without changing stored identity", function()
+        local roster = { "Crafter^Fx", "Other^Mx" }
+        GetNumCharacters = function() return #roster end
+        GetCharacterInfo = function(index) return roster[index] end
+        Click(Right("BtnAddFilter"))
+        SelectFilter(1, "craftedByCharacter")
+        local characters = GetControl(FilterRow(1), "Character").combo
+        assert(characters.items[1].name == "Crafter" and characters.items[2].name == "Other")
+        SelectFilterCharacter(1, "Crafter^Fx")
+        local saved = this.accountWide.trackedRules.default.itemFilters.include[1]
+        assert(saved.characterName == "Crafter^Fx", "Formatting must not alter saved identity")
+        local summary = GetControl(FilterRow(1), "Summary")
+        assert(GetControl(summary, "Text").text == "Crafted by Crafter")
+        summary.handlers.OnMouseUp(summary)
+        assert(GetControl(FilterRow(1), "Character").combo.selected == "Crafter")
+        roster = { "Other^Mx" }
+        this.RefreshGroupsEditor()
+        Click(GetControl(FilterRow(1), "BtnKind"))
+        summary = GetControl(FilterRow(1), "Summary")
+        assert(GetControl(summary, "Text").text == "Crafted by Crafter (unavailable)")
+        summary.handlers.OnMouseUp(summary)
+        assert(GetControl(FilterRow(1), "Character").combo.selected == "Crafter")
+        assert(saved.characterName == "Crafter^Fx")
+    end)
+
     Add("Group editor rejects stale filter actions and supports undo", function()
         this.RefreshTrackedItemsEditor, this.RefreshAutoCategoryEditor = function() end, function() end
         this.EndEditorVisit(InventoryCompanion_GroupsWindow)
@@ -314,6 +346,38 @@ function this.GetGroupEditorTests()
         SelectFilterCharacter(1, "Crafter")
         assert(saved.itemFilters.include[1].id == "craftedByCharacter"
             and saved.itemFilters.include[1].characterName == "Crafter")
+    end)
+
+    Add("Filter choices omit existing conditions but allow unused characters", function()
+        local roster = { "Crafter", "Other" }
+        GetNumCharacters = function() return #roster end
+        GetCharacterInfo = function(index) return roster[index] end
+        this.UpdateRuleItemFilters("default", {
+            include = { { id = "stolen" }, { id = "craftedByCharacter", characterName = "Crafter" } },
+            exclude = { { id = "junk" } },
+        })
+        this.RefreshGroupsEditor()
+        Click(Right("BtnAddFilter"))
+        local function offered(index, id)
+            for _, item in ipairs(GetControl(FilterRow(index), "Filter").combo.items) do
+                if item.filterId == id then return true end
+            end
+            return false
+        end
+        assert(not offered(3, "stolen") and not offered(3, "junk"),
+            "Filters in either section are unavailable")
+        assert(offered(3, "craftedByCharacter"), "Unused roster character keeps the filter available")
+        SelectFilter(3, "craftedByCharacter")
+        local characters = GetControl(FilterRow(3), "Character").combo.items
+        assert(#characters == 1 and characters[1].characterName == "Other")
+        SelectFilterCharacter(3, "Other")
+        Click(Right("BtnAddFilter"))
+        assert(not offered(4, "craftedByCharacter"), "No unused characters hides the filter")
+        local summary = GetControl(FilterRow(1), "Summary")
+        summary.handlers.OnMouseUp(summary)
+        characters = GetControl(FilterRow(1), "Character").combo.items
+        assert(#characters == 1 and characters[1].characterName == "Crafter",
+            "Editing retains its own character but excludes other rows' selections")
     end)
 
     Add("Group editor marker selection moves and replaces without duplicating markers", function()

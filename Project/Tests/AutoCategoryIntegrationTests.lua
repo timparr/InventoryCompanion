@@ -2,6 +2,7 @@ local this = InventoryCompanion
 local integration = this.AutoCategoryIntegration
 this.StartTrackerMarkerPolling = function() end
 this.DiagnosticLog = { Event = function() return false end }
+this.AutoCategoryInvestigation = { RecordEmptyLink = function() end }
 
 local contexts = {
     { key = "backpack", bag = 1 },
@@ -2076,6 +2077,63 @@ function this.GetAutoCategoryIntegrationTests()
                 assert(table.concat(this.accountWide.autoCategoryOrder.contexts.backpack.display, ",") == beforeOrder)
                 assert(backpack.rules[1].showpriority == beforeFirst and backpack.rules[1000].showpriority == beforeLast)
                 assert(integration.IsFaulted() and not this.GetAutoCategoryState().enabled)
+            end,
+        },
+        {
+            name = "AutoCategory empty links do not fault and preserve diagnostics and contract checks",
+            run = function()
+                local function StartPredicate()
+                    PrepareActive({ alpha = { autoCategoryEnabled = true } })
+                    AutoCategory.Inited = false
+                    AutoCategory.Plugins["Inventory Companion"] = nil
+                    this.accountWide.autoCategoryIntegrationEnabled = nil
+                    integration.Initialize()
+                    AutoCategory.Plugins["Inventory Companion"].initialize()
+                    this.accountWide.autoCategoryIntegrationEnabled = true
+                    AutoCategory.checkingItemBagId, AutoCategory.checkingItemSlotIndex = 2, 207
+                    return AutoCategory.RulesW.predicate
+                end
+
+                local previousLog, previousInvestigation = this.DiagnosticLog, this.AutoCategoryInvestigation
+                local previousMatcher = this.ItemMatchesRuntimeRule
+                local events, observations, matches = {}, {}, 0
+                this.DiagnosticLog = { Event = function(kind, _, details)
+                    events[#events + 1] = { kind = kind, details = details }
+                    return true
+                end }
+                this.AutoCategoryInvestigation = { RecordEmptyLink = function(bag, slot, rule)
+                    observations[#observations + 1] = { bag, slot, rule }
+                end }
+                this.ItemMatchesRuntimeRule = function()
+                    matches = matches + 1
+                    return true
+                end
+                local predicate = StartPredicate()
+                this.AutoCategoryTestClock.Advance(2000)
+                AutoCategory.checkingItemLink = ""
+                assert(predicate("alpha") == false and predicate("__ic_other") == false)
+                assert(not integration.IsFaulted() and matches == 0)
+                assert(#observations == 2 and observations[1][1] == 2 and observations[1][2] == 207
+                    and observations[1][3] == "alpha")
+                assert(#events == 1 and events[1].kind == "acEmptyItemLink"
+                    and events[1].details[1]:find("bag=2 slot=207 rule=alpha", 1, true))
+                this.AutoCategoryTestClock.Advance(1000)
+                assert(predicate("alpha") == false and #events == 2,
+                    "A later empty-link incident must remain observable")
+                AutoCategory.checkingItemLink = "valid link"
+                assert(predicate("alpha") == true and matches == 1)
+
+                AutoCategory.checkingItemLink = false
+                assert(predicate("alpha") == false and integration.IsFaulted())
+                assert(this.autoCategoryFailure:find("checkingItemLink must be a string", 1, true))
+
+                predicate = StartPredicate()
+                AutoCategory.checkingItemLink = ""
+                assert(predicate("missing") == false and integration.IsFaulted())
+                assert(this.autoCategoryFailure:find("unknown Inventory Companion group", 1, true))
+
+                this.DiagnosticLog, this.AutoCategoryInvestigation = previousLog, previousInvestigation
+                this.ItemMatchesRuntimeRule = previousMatcher
             end,
         },
         {

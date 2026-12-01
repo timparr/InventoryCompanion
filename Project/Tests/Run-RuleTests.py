@@ -43,7 +43,12 @@ transfer_viewport = transfer_panel.find("Control[@name='$(parent)Rows']")
 assert transfer_viewport.find("Anchor").attrib == {
     "point": "TOPLEFT", "offsetX": "16", "offsetY": "88"
 }, "Reserve a blank line below the interchangeable header"
-assert transfer_viewport.find("Dimensions").attrib == {"x": "416", "y": "420"}
+assert transfer_viewport.find("Dimensions").attrib == {"x": "416", "y": "370"}
+for name, offset in (("Result", "-34"), ("ResultDetails", "-12")):
+    label = transfer_panel.find(f"Label[@name='$(parent){name}']")
+    assert label.find("Anchor").attrib == {
+        "point": "BOTTOMLEFT", "offsetX": "16", "offsetY": offset
+    }, f"{name} must remain below the transfer list"
 editor_xml = ET.parse(root / "Tracking" / "EditPanelItemsTab.xml")
 editor_row = editor_xml.find(".//Control[@name='InventoryCompanion_TrackedItemRow_Template']/Controls")
 item_label = editor_row.find("Label[@name='$(parent)ItemLabel']")
@@ -289,6 +294,17 @@ saved_variables_lua.globals().SavedVariablesIntegrationSource = (
 saved_variables_lua.globals().SavedVariablesFCOSource = (
     root / "Core\\FCOItemSaver.lua"
 ).read_text(encoding="utf-8-sig")
+# Unmodified schema-16 DEV reader from the committed group-filter implementation.
+for field, relative in (
+    ("Schema16DevInitSource", "Core/Init.lua"),
+    ("Schema16DevConstantsSource", "Core/Constants.lua"),
+    ("Schema16DevFiltersSource", "Tracking/ItemFilters.lua"),
+    ("Schema16DevDatabaseSource", "Tracking/ItemDatabase.lua"),
+    ("Schema16DevIntegrationSource", "Tracking/AutoCategoryIntegration.lua"),
+):
+    saved_variables_lua.globals()[field] = subprocess.check_output(
+        ["git", "--no-pager", "show", f"72506328:{relative}"], cwd=root
+    ).decode("utf-8-sig")
 for field, relative in (
     ("TransferReleaseInitSource", "Core/Init.lua"),
     ("TransferReleaseConstantsSource", "Core/Constants.lua"),
@@ -451,8 +467,12 @@ tracker_lua.globals().GetGameTimeMilliseconds = lambda: int(perf_counter() * 100
 tracker_lua.globals().TrackerEventSource = (root / "Core\\Events.lua").read_text(encoding="utf-8-sig")
 tracker_lua.globals().TrackerInGameTestSource = (root / "Core\\Tests.lua").read_text(encoding="utf-8-sig")
 tracker_lua.globals().TrackerPanelSource = (root / "Tracking\\ItemTrackerPanel.lua").read_text(encoding="utf-8-sig")
+tracker_lua.globals().AutoCategoryInvestigationSource = (
+    root / "Core\\AutoCategoryInvestigation.lua"
+).read_text(encoding="utf-8-sig")
 for relative in (
     "Core\\Init.lua",
+    "Core\\AutoCategoryInvestigation.lua",
     "Core\\Constants.lua",
     "Core\\FCOItemSaver.lua",
     "Core\\Scanning.lua",

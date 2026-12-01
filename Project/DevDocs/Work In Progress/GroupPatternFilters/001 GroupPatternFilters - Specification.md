@@ -45,8 +45,8 @@ below. Spec approval is not plan approval or GO to code.
 Q6 tradeability behavior has been discussed. Tradeability checks, alliance ID
 and context validation, item-fact
 availability and refresh events remain technical verification in the plan.
-Whether to replace the bank-only crafted compatibility row (Q8) is deferred to
-a separate decision; this feature preserves it.
+Tim subsequently directed removal of the bank-only crafted compatibility row
+and its legacy transfer path during post-implementation review.
 
 ## Scope and non-goals
 
@@ -54,7 +54,7 @@ a separate decision; this feature preserves it.
 - Allow filters to be used as exclusions as well as inclusions.
 - Tim selected the listed checks and **Items: Treasures** for the feature on
   2026-11-29, then removed Sellable as a standalone check. Crafting: Created by me is
-  already demonstrated by existing transfer code;
+  was demonstrated by the former crafted-transfer code;
   investigate the remaining checks' precise definitions and feasibility without
   treating them as optional. Return to Tim if a requested check cannot be supported.
 - Keep **crafted by a selected alt** distinct from current-character and
@@ -85,8 +85,8 @@ a separate decision; this feature preserves it.
   semantics. Do not create a virtual group for each new check.
 - No new transfer execution engine, automatic transfers, custom quantities,
   cross-group actions, currency-panel group totals (D11), or wider UI restyling.
-- No removal of the crafted compatibility row, its helm exception or existing
-  key assignments without a separate agreed replacement decision.
+- Remove the crafted compatibility row, its hard-coded list and helm exception
+  following Tim's post-implementation decision. Preserve existing key assignments.
 - No pricing-addon dependency, generic expression language or unrestricted
   scripting editor.
 
@@ -102,6 +102,7 @@ could be added; it does not settle the control layout or combination rules.
 | Check | Intended distinction / evidence needed | Feasibility | Proposed group filter UI | How to test |
 |---|---|---|---|---|
 | Crafting: Created by me | Creator is the current character, not merely any character on the account. | CONFIRMED: existing crafted transfers compare creator with the current character. | Name the filter | Included if:<br>- The creator name matches the current character. |
+| Crafting: Not created by me | Creator differs from the logged-in character, including items without a creator. | Requested by Tim during feature review; live validation pending. | Name the filter, including as an exclusion. | Matches if:<br>- The item was not created by the current character. |
 | Crafting: Created by my account | Compare the item's creator name with current roster names; this is a name match, not independent proof of account ownership. | [?] API evidenced: creator and roster names available; rename/deletion limitation accepted. Name formatting and account/server scope still need validation. | Name the filter | Included if:<br>- The creator name matches a character on the current roster. |
 | Crafting: Created by selected character | Compare the item's creator name with the selected roster character's current name; never silently select the logged-in character. | [?] API evidenced: creator names and roster IDs/names available; rename/deletion limitation accepted. Name formatting and contexts still need validation. | Select filter, then choose a character from the roster; show unavailable selections in red with an "unavailable" label. | Included if:<br>- The creator name matches the selected character's current roster name. |
 | Crafting: Daily Writ Items (Blacksmithing) | Blacksmithing items from the regular daily-writ cycle, at any crafting level and independently of creator. | Cycle families evidenced by Lazy Writ Crafter; IC matching to be tested. | Name the filter | Included if:<br>- The item is a blacksmithing daily-writ cycle item. |
@@ -148,6 +149,11 @@ Proposed workflow:
 Reuse the editor's existing row, selection and draft patterns. Filter rows use
 the same Include/Exclude swap button as pattern and marker rows. Unconfigured
 draft rows must not affect matching or be saved as valid conditions.
+
+Filter choices already used by the group are not offered again. The
+selected-character filter remains available while the roster contains an unused
+character; its character dropdown omits characters already used by other rows.
+An edited row retains its own selection.
 
 Use one common icon for filter rows, separate from the Include/Exclude indicator.
 Try ESO's `EsoUI/Art/WorldMap/map_indexIcon_filters_up.dds`; verify its appearance
@@ -271,9 +277,9 @@ AND NOT (any Exclude pattern OR any Exclude filter OR any Exclude marker)
   set of items. Older builds must reject the newer schema without modifying data.
 - Follow the actual older-backup migration UAT safeguards when the schema changes;
   synthetic tests alone do not certify migration on normal game data.
-- Keep the bank-only crafted row and `TargetItems` semantics unchanged; any
-  replacement is deferred to a separate decision.
-  A genuine Crafting: Created by me check must not inherit the helm's `anyCreator` exception.
+- Remove the bank-only crafted row and `TargetItems` list. Normal groups decide
+  their own membership; Crafting: Created by me does not inherit the former
+  helm's `anyCreator` exception.
 
 ## Acceptance criteria
 
@@ -288,7 +294,7 @@ AND NOT (any Exclude pattern OR any Exclude filter OR any Exclude marker)
 | AC7 | Older supported builds reject the new schema without mutation; migration preserves unrelated data. | Actual older-reader isolated tests before normal saved-data use; real older-schema backup migration UAT. |
 | AC8 | Tracking, notifications, AutoCategory and group transfers agree on membership; rule/metadata changes cannot leave stale transfer eligibility. | Consumer parity and active-transfer revalidation tests; approved in-game scenarios. |
 | AC9 | No-filter rules issue zero new filter API reads; needed facts are read at most once per item per shared matching pass. | Instrumented isolated API-call counters and existing safe synthetic burst checks. |
-| AC10 | Existing crafted-row eligibility, bindings, Miscellaneous, Other and unrelated groups remain unchanged. | Existing transfer/rule/editor regression suites; explicit compatibility UAT. |
+| AC10 | The legacy crafted row and code are removed; existing binding assignments, Miscellaneous, Other and unrelated groups remain unchanged. | Transfer/panel/binding regression suites; in-game verification pending. |
 | AC12 | Each of the seven daily-writ filters matches only its own craft, across crafting levels and regardless of creator. Each can be included or excluded independently; selecting all seven includes the combined cycle. | Representative positive and negative items for each craft and level, including exclusions for glyphs, food/drink and potions/poisons; combinations with patterns and other craft filters. |
 
 ## Options and product decisions
@@ -298,7 +304,7 @@ AND NOT (any Exclude pattern OR any Exclude filter OR any Exclude marker)
 | D1 | Combine filters with patterns and markers. | Match any Include and veto any Exclude, as today. | AGREED by Tim on 2026-11-29. |
 | D2 | Current-character, selected-character and account-wide creator choices. | Make scope explicit; use a stable selection where reliable item/roster data permits it. | AGREED by Tim: separate checks and retain unavailable selections visibly in red with an "unavailable" label. Identity, name formatting and context verification remain technical work. |
 | D3 | Which items are eligible for the PVP alliance checks. | Match only the recorded alliance-specific IDs, not shared or unlisted IDs. | AGREED by Tim on 2026-11-29; list/context verification remains in the plan. |
-| D4 | Replace legacy crafted row now versus retain it while equivalence is demonstrated. | Retain unchanged until an explicit replacement decision and tests. | Replacement is outside this feature's scope; Q8 is deferred to a separate decision. |
+| D4 | Replace legacy crafted row now versus retain it while equivalence is demonstrated. | Retain until Tim makes a replacement decision. | Initially deferred; Tim subsequently requested removal of the virtual row and old transfer paths during post-implementation review. |
 | D5 | One all-crafts daily-writ check versus craft-specific checks. | Separate checks so individual crafts can be included or excluded. | AGREED by Tim on 2026-11-29: split Daily Writ Items by craft. |
 | D6 | Filter Include/Exclude control. | Reuse the existing pattern/marker swap button. | AGREED by Tim on 2026-11-30. |
 
@@ -306,11 +312,10 @@ AND NOT (any Exclude pattern OR any Exclude filter OR any Exclude marker)
 
 - [Shared matching](../../../../Tracking/ItemDatabase.lua) currently combines
   Include names/markers with OR, then applies Exclude vetoes.
-- [Creator collection](../../../../Banking/BankTransfers.lua) currently compares
-  `GetItemCreatorName` with `GetUnitName("player")`; this establishes prior art
-  for current-character checks, not verified selected-alt/account ownership.
-- [Legacy item list](../../../../Banking/CraftedItems.lua) contains static names
-  and the explicit `anyCreator` helm exception.
+- The former creator collection compared `GetItemCreatorName` with
+  `GetUnitName("player")`; this is prior art for current-character checks, not
+  verification of selected-alt/account ownership.
+- The removed legacy item list contained static names and an `anyCreator` helm exception.
 - [Miscellaneous](../../../../Core/Constants.lua) is a virtual group with empty
   patterns, not an existing general item-filter implementation to duplicate.
 - Consult the [AutoCategory master specification](../../Archive/FeatureSpecs/AutoCategoryIntegration.md)

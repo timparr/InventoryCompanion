@@ -106,7 +106,7 @@
                     <Anchor point="TOPLEFT" offsetX="16" offsetY="44"/>
                 </Label>
                 <Control name="$(parent)Rows" inherits="ZO_ScrollContainer">
-                    <Dimensions x="416" y="420"/>
+                    <Dimensions x="416" y="370"/>
                     <Anchor point="TOPLEFT" offsetX="16" offsetY="88"/>
                     <Controls>
                         <Scroll name="$(parent)Scroll" override="true">
@@ -118,6 +118,14 @@
                         </Scroll>
                     </Controls>
                 </Control>
+                <Label name="$(parent)Result" font="ZoFontGame" color="FFFFFF" wrapMode="ELLIPSE" hidden="true">
+                    <Dimensions x="400" y="22"/>
+                    <Anchor point="BOTTOMLEFT" offsetX="16" offsetY="-34"/>
+                </Label>
+                <Label name="$(parent)ResultDetails" font="ZoFontGameSmall" color="FFFFFF" wrapMode="ELLIPSE" hidden="true">
+                    <Dimensions x="400" y="22"/>
+                    <Anchor point="BOTTOMLEFT" offsetX="16" offsetY="-12"/>
+                </Label>
             </Controls>
         </TopLevelControl>
     </Controls>

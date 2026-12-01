@@ -2,6 +2,7 @@ local this = InventoryCompanion
 
 local definitions = {
     { id = "craftedByMe", name = "Crafting: Created by me", label = "Created by me" },
+    { id = "notCraftedByMe", name = "Crafting: Not created by me", label = "Not created by me" },
     { id = "craftedByAccount", name = "Crafting: Created by my account", label = "Created by my account" },
     { id = "craftedByCharacter", name = "Crafting: Created by selected character", label = "Crafted by ...",
         characterParameter = true },
@@ -217,7 +218,7 @@ function filters.Evaluate(condition, facts)
     assert(type(facts) == "table" and type(facts.values) == "table",
         "Item filter evaluation requires a fact context")
     local id = condition.id
-    if id == "craftedByMe" then
+    if id == "craftedByMe" or id == "notCraftedByMe" then
         local creator = ReadCreator(facts)
         local player = ReadFact(facts, "player", function()
             if type(GetUnitName) ~= "function" then return nil end
@@ -225,6 +226,7 @@ function filters.Evaluate(condition, facts)
             if type(name) == "string" and name ~= "" then return name end
         end)
         if creator == nil or player == nil then return nil end
+        if id == "notCraftedByMe" then return creator ~= player end
         return creator ~= "" and creator == player
     elseif id == "craftedByAccount" or id == "craftedByCharacter" then
         local roster = ReadRoster(facts)

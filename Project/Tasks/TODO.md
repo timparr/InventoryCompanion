@@ -114,9 +114,9 @@ material, not approved implementation scope.
   controls and schema/downgrade safeguards. The scope revision requires
   independent review and renewed spec approval; plan review,
   approval and explicit coding approval remain pending.
-  Preserve D12's bank-only crafted compatibility row and existing key assignments
-  until equivalent configurable groups are available, tested and replacement is
-  explicitly agreed. Currency Panel group totals remain separate under D11.
+  Tim subsequently requested removal of D12's crafted compatibility row and
+  legacy transfer path; existing key assignments remain. Currency Panel group
+  totals remain separate under D11.
 - **D11. Group Totals on the Currency Panel:** Show item-group counts as
   totals only, without individual item rows. Requested locations: "backpack/bag";
   clarify the intended location split when specifying this feature. Consider

@@ -3059,17 +3059,149 @@ function this.GetTrackerPanelTests()
 
     Add("Debug key runs tests without the long tracker performance benchmark", function()
         local previous, previousReport = this.RunTests, this.ReportItemTransferDiagnostics
+        local previousContext = this.GetItemTransferContext
         local arguments, reported
         this.RunTests = function(value) arguments = value end
         this.ReportItemTransferDiagnostics = function() reported = true end
+        this.GetItemTransferContext = function() return nil end
         this.Debug()
         this.RunTests = previous
         this.ReportItemTransferDiagnostics = previousReport
+        this.GetItemTransferContext = previousContext
         assert(arguments == "verbose copy autocategory")
         assert(reported, "Debug key must include read-only Item Transfers diagnostics")
     end)
 
-    Add("Writ investigation guides the debug key and restores it after errors", function()
+    Add("Debug key runs the bank investigation without arming", function()
+        local previous, run, reports = this.AutoCategoryInvestigation, this.RunTests, this.ReportItemTransferDiagnostics
+        local invoked = 0
+        this.AutoCategoryInvestigation = { RunIfBankOpen = function() invoked = invoked + 1; return true end }
+        this.RunTests = function() error("Normal tests must not run when the bank test handles the key") end
+        this.ReportItemTransferDiagnostics = function() error("Normal diagnostics must not run") end
+        this.Debug()
+        this.AutoCategoryInvestigation, this.RunTests, this.ReportItemTransferDiagnostics = previous, run, reports
+        assert(invoked == 1)
+    end)
+
+    Add("AutoCategory bank investigation verifies item identity and stops safely", function()
+        local function NewFixture()
+            local fixture = { slots = { [1] = { [0] = { link = "item", id = "123" } }, [2] = {} },
+                timers = {}, reports = {}, errors = {}, moves = {}, faulted = false }
+            local addon = {
+                FCOItemSaver = {
+                    IsMarkerAvailable = function() return true end,
+                    ReadMarker = function(_, bag, slot) return bag == 1 and slot == 0 end,
+                },
+                DiagnosticLog = {
+                    IsAvailable = function() return true end,
+                    RecordTestReport = function(lines)
+                        fixture.reports[#fixture.reports + 1] = table.concat(lines, "\n")
+                        return { sequence = #fixture.reports }
+                    end,
+                },
+                AutoCategoryIntegration = {
+                    IsFaulted = function() return fixture.faulted end,
+                    IsEditorActive = function() return not fixture.faulted end,
+                },
+                Utils = { UserError = function(message) fixture.errors[#fixture.errors + 1] = message end },
+                GetItemTransferContext = function() return { key = "bank", bagId = 2 } end,
+                IsItemTransferWorkBusy = function() return fixture.busy == true end,
+            }
+            local env = setmetatable({
+                InventoryCompanion = addon, BAG_BACKPACK = 1, INVENTORY_BACKPACK = 1, INVENTORY_BANK = 2,
+                EVENT_INVENTORY_SINGLE_SLOT_UPDATE = 1,
+                PLAYER_INVENTORY = { inventories = {
+                    [2] = { listView = {}, currentContext = "bankSearch" },
+                } },
+                ZO_ScrollList_GetDataList = function()
+                    return { { data = { bagId = 1, slotIndex = 0, itemLink = "item", uid = "123" } } }
+                end,
+                GetGameTimeMilliseconds = function() return 100 end,
+                GetBagSize = function() return 1 end,
+                FindFirstEmptySlotInBag = function() return 0 end,
+                GetItemLink = function(bag, slot)
+                    local item = fixture.slots[bag][slot]
+                    return item and item.link or ""
+                end,
+                GetItemUniqueId = function(bag, slot)
+                    local item = fixture.slots[bag][slot]
+                    return item and item.id
+                end,
+                Id64ToString = function(id) return id end,
+                GetSlotStackSize = function() return 1 end,
+                IsItemPlayerLocked = function() return false end,
+                IsItemStolen = function() return false end,
+                ZO_Dialogs_ShowDialog = function(_, data) fixture.selected = data end,
+                zo_callLater = function(callback) fixture.timers[#fixture.timers + 1] = callback end,
+                d = function() end,
+            }, { __index = _G })
+            env.EVENT_MANAGER = {
+                RegisterForEvent = function(_, _, _, callback) fixture.event = callback end,
+                UnregisterForEvent = function() fixture.event = nil end,
+            }
+            env.CallSecureProtected = function(_, source, sourceSlot, target, targetSlot)
+                fixture.moves[#fixture.moves + 1] = { source, sourceSlot, target, targetSlot }
+                if fixture.failReturn and #fixture.moves == 2 then return false, "denied" end
+                fixture.slots[target][targetSlot] = fixture.slots[source][sourceSlot]
+                fixture.slots[source][sourceSlot] = nil
+                fixture.faulted = true
+                addon.autoCategoryFailureTraceback = "synthetic AutoCategory failure"
+                fixture.event(nil, source, sourceSlot, nil, nil, 0, -1)
+                fixture.event(nil, target, targetSlot, nil, nil, 0, 1)
+                return true
+            end
+            local chunk = assert(loadstring(AutoCategoryInvestigationSource))
+            setfenv(chunk, env)()
+            function fixture:Select()
+                assert(addon.AutoCategoryInvestigation.RunIfBankOpen())
+                assert(self.selected and self.selected.id == "123")
+            end
+            function fixture:Drain()
+                while #self.timers > 0 do table.remove(self.timers, 1)() end
+            end
+            fixture.addon = addon
+            return fixture
+        end
+
+        local success = NewFixture()
+        success:Select()
+        success.addon.AutoCategoryInvestigation.Start(success.selected)
+        success.addon.AutoCategoryInvestigation.RecordEmptyLink(2, 0, "alpha")
+        success:Drain()
+        assert(#success.moves == 2 and success.slots[1][0].id == "123" and success.slots[2][0] == nil)
+        assert(not success.event and #success.reports == 1)
+        assert(success.reports[1]:find("synthetic AutoCategory failure", 1, true))
+        assert(success.reports[1]:find("empty-link predicate bag=2 slot=0 rule=alpha", 1, true))
+        assert(success.reports[1]:find("Empty-link predicate checks: 1", 1, true))
+        assert(success.reports[1]:find("rows=1 relevant=1 context=bankSearch", 1, true))
+        assert(success.reports[1]:find("Item returned to its original slot", 1, true))
+
+        local occupied = NewFixture()
+        occupied:Select()
+        occupied.slots[2][0] = { link = "other", id = nil }
+        occupied.addon.AutoCategoryInvestigation.Start(occupied.selected)
+        assert(#occupied.moves == 0 and #occupied.errors == 1)
+
+        local denied = NewFixture()
+        denied:Select()
+        denied.failReturn = true
+        denied.addon.AutoCategoryInvestigation.Start(denied.selected)
+        denied:Drain()
+        assert(#denied.moves == 2 and denied.slots[2][0].id == "123" and not denied.event)
+        assert(denied.reports[1]:find("Return request failed", 1, true))
+
+        local busy = NewFixture()
+        busy.busy = true
+        assert(busy.addon.AutoCategoryInvestigation.RunIfBankOpen())
+        assert(not busy.selected and #busy.moves == 0 and #busy.errors == 1)
+        busy.busy = false
+        busy:Select()
+        busy.busy = true
+        busy.addon.AutoCategoryInvestigation.Start(busy.selected)
+        assert(#busy.moves == 0 and #busy.errors == 2 and busy.errors[2]:find("storage transfer", 1, true))
+    end)
+
+    Add("Writ investigation records its read-only report directly", function()
         local previous = {
             run = this.RunTests, report = this.ReportItemTransferDiagnostics,
             context = this.GetItemTransferContext, userError = this.Utils.UserError,
@@ -3111,42 +3243,20 @@ function this.GetTrackerPanelTests()
             return { sequence = 42 }
         end
 
-        this.ArmWritInvestigation()
-        this.Debug()
-        assert(dialog == "InventoryCompanion_WRIT_INVESTIGATION" and normalRuns == 0 and savedLines == nil)
-        this.Debug()
+        this.RunWritInvestigation()
         assert(normalRuns == 0 and reports == 0 and #messages == 1)
         assert(savedLines[1]:find("API=123", 1, true) and savedLines[2]:find("houseBank", 1, true))
         assert(savedLines[5]:find("Make the item", 1, true))
         assert(savedLines[6]:find("id=42 slots=1 writLevel=207 writQuality=4", 1, true))
         assert(savedLines[7]:find("bag=987 slot=3 count=2 quality=4 level=50 cp=150", 1, true))
         assert(messages[1]:find("#42", 1, true) and messages[1]:find("/reloadui", 1, true))
-        this.Debug()
-        assert(normalRuns == 1 and reports == 1)
-
         this.DiagnosticLog.RecordTestReport = function() return nil, "log unavailable" end
-        this.ArmWritInvestigation()
-        this.Debug()
-        this.Debug()
+        this.RunWritInvestigation()
         assert(#errors == 1 and errors[1]:find("log unavailable", 1, true))
-        this.Debug()
-        assert(normalRuns == 2 and reports == 2)
-
-        ZO_Dialogs_ShowDialog = function() error("simulated dialog failure") end
-        this.ArmWritInvestigation()
-        local dialogOk, dialogFailure = pcall(this.Debug)
-        assert(not dialogOk and tostring(dialogFailure):find("simulated dialog failure", 1, true))
-        this.Debug()
-        assert(normalRuns == 3 and reports == 3)
-        ZO_Dialogs_ShowDialog = function(name) dialog = name end
 
         this.Scanning.GetBagContents = function() error("simulated scan failure") end
-        this.ArmWritInvestigation()
-        this.Debug()
-        local ok, failure = pcall(this.Debug)
+        local ok, failure = pcall(this.RunWritInvestigation)
         assert(not ok and tostring(failure):find("simulated scan failure", 1, true))
-        this.Debug()
-        assert(normalRuns == 4 and reports == 4)
 
         this.RunTests, this.ReportItemTransferDiagnostics = previous.run, previous.report
         this.GetItemTransferContext, this.Utils.UserError = previous.context, previous.userError
@@ -3274,7 +3384,7 @@ function this.GetTrackerPanelTests()
             debugControls[control.name] = control
             assert(fcoControls[control.name] == nil, "FCO lifecycle actions must not remain under Debugging")
         end
-        assert(dialogs.InventoryCompanion_WRIT_INVESTIGATION.mainText.text:find("press the Debug Key again", 1, true))
+        assert(dialogs.InventoryCompanion_AUTOCATEGORY_INVESTIGATION, "Bank test needs a confirmation dialog")
         assert(debugControls["Add test FCO groups"] and debugControls["Add overlapping FCO test groups"]
             and not fcoControls["Add test FCO groups"] and not fcoControls["Add overlapping FCO test groups"],
             "Temporary test-group buttons must stay under Debugging, not the FCO panel")

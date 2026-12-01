@@ -704,7 +704,7 @@ local function GetOrCreateFilterRow(scrollChild, index)
     return row
 end
 
-local function PopulateFilterRow(row, filter, definitions, groupName)
+local function PopulateFilterRow(row, filter, definitions, groupName, groupFilters, roster)
     local token, profile = {}, this.GetSettingsProfile()
     local rules = profile.trackedRules
     row.filterToken = token
@@ -722,6 +722,25 @@ local function PopulateFilterRow(row, filter, definitions, groupName)
     local isEditing = original and editingFilter and editingFilter.kind == kind
         and SameFilter(editingFilter.original, original)
     local selectedId = draft and draft.id or isEditing and editingFilter.id or original and original.id
+    local usedIds, usedCharacters = {}, {}
+    for _, section in ipairs({ "include", "exclude" }) do
+        for _, other in ipairs(groupFilters[section]) do
+            local condition = other.condition
+            if condition and condition ~= original then
+                if condition.id == "craftedByCharacter" then
+                    usedCharacters[condition.characterName] = true
+                else
+                    usedIds[condition.id] = true
+                end
+            end
+        end
+    end
+    local availableCharacters = {}
+    if roster then
+        for _, name in ipairs(roster) do
+            if not usedCharacters[name] then availableCharacters[#availableCharacters + 1] = name end
+        end
+    end
     local selectedDefinition
     for _, definition in ipairs(definitions) do
         if definition.id == selectedId then selectedDefinition = definition; break end
@@ -743,7 +762,8 @@ local function PopulateFilterRow(row, filter, definitions, groupName)
     combo:SetSortsItems(false)
     combo:ClearItems()
     for _, definition in ipairs(definitions) do
-        if definition.id ~= selectedId then
+        if definition.id ~= selectedId and not usedIds[definition.id]
+            and (not definition.characterParameter or #availableCharacters > 0) then
             local entry = combo:CreateItemEntry(definition.name, function(_, _, itemData, selectionChanged)
                 if not selectionChanged then return end
                 if not IsCurrentRow() then return end
@@ -768,7 +788,6 @@ local function PopulateFilterRow(row, filter, definitions, groupName)
     combo:SetSelectedItem(selectedDefinition and selectedDefinition.label or "Select a filter")
 
     if isCharacter or showSummary then
-        local roster = GetFilterRoster()
         local available = false
         if roster and original and original.characterName then
             for _, name in ipairs(roster) do
@@ -777,7 +796,8 @@ local function PopulateFilterRow(row, filter, definitions, groupName)
         end
         if showSummary then
             local text = GetControl(summary, "Text")
-            text:SetText("Crafted by " .. original.characterName .. (available and "" or " (unavailable)"))
+            text:SetText("Crafted by " .. zo_strformat(SI_UNIT_NAME, original.characterName)
+                .. (available and "" or " (unavailable)"))
             if available then text:SetColor(1, 1, 1, 1) else text:SetColor(1, 0.3, 0.3, 1) end
             summary:SetHandler("OnMouseUp", function()
                 if not IsCurrentRow() then return end
@@ -791,19 +811,21 @@ local function PopulateFilterRow(row, filter, definitions, groupName)
             assert(characters, "Groups editor is missing a character selector")
             characters:SetSortsItems(false)
             characters:ClearItems()
-            for _, name in ipairs(roster or {}) do
-                local entry = characters:CreateItemEntry(name, function(_, _, itemData, selectionChanged)
-                    if not selectionChanged then return end
-                    if not IsCurrentRow() then return end
-                    assert(itemData and itemData.characterName, "Character selection is missing its name")
-                    if draft then RemoveFilterDraft(draft) end
-                    SaveFilterChange(groupName, original, kind,
-                        { id = "craftedByCharacter", characterName = itemData.characterName }, kind)
-                end)
+            for _, name in ipairs(availableCharacters) do
+                local entry = characters:CreateItemEntry(zo_strformat(SI_UNIT_NAME, name),
+                    function(_, _, itemData, selectionChanged)
+                        if not selectionChanged then return end
+                        if not IsCurrentRow() then return end
+                        assert(itemData and itemData.characterName, "Character selection is missing its name")
+                        if draft then RemoveFilterDraft(draft) end
+                        SaveFilterChange(groupName, original, kind,
+                            { id = "craftedByCharacter", characterName = itemData.characterName }, kind)
+                    end)
                 entry.characterName = name
                 characters:AddItem(entry)
             end
-            characters:SetSelectedItem(original and original.characterName or "Select character")
+            local selectedName = original and original.id == "craftedByCharacter" and original.characterName
+            characters:SetSelectedItem(selectedName and zo_strformat(SI_UNIT_NAME, selectedName) or "Select character")
         end
     end
     local button = GetControl(row, "BtnKind")
@@ -1093,6 +1115,8 @@ local function PopulateSingleGroupPane(activeRules)
                 isFilter = true, isExclusion = draft.isExclusion, draft = draft,
             }
         end
+        local filterRoster
+        if #filters.include + #filters.exclude > 0 then filterRoster = GetFilterRoster() end
         titleLabel:SetText(string.format("Group Name: %s (%d patterns/rules)", displayName,
             #rows + #markers.include + #markers.exclude + #filters.include + #filters.exclude))
 
@@ -1179,7 +1203,7 @@ local function PopulateSingleGroupPane(activeRules)
             row:SetAnchor(TOPLEFT, patternScrollChild, TOPLEFT, 0, offsetY)
             row:SetHidden(false)
             offsetY = offsetY + rowHeight
-            PopulateFilterRow(row, filter, definitions, selectedGroupName)
+            PopulateFilterRow(row, filter, definitions, selectedGroupName, filters, filterRoster)
         end
         for _, marker in ipairs(markers[section]) do
             markerIndex = markerIndex + 1

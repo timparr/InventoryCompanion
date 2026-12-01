@@ -1,10 +1,11 @@
 InventoryCompanion = InventoryCompanion or {}
 local this = InventoryCompanion
 
-local panel, rows, status, instruction
+local panel, rows, status, instruction, resultLabel, resultDetails
 local cards = {}
 local activeScene, displayedContext, visitContext
 local displayedProfile, displayedRules
+local cachedRows, cachedProfile, cachedRules
 local generation, pendingRefresh = 0, nil
 local stripAdded, initialized, wasRunning = false, false, false
 local eventName = "InventoryCompanion_ItemTransfersPanel"
@@ -135,38 +136,7 @@ local function RemoveStrip()
     end
 end
 
-local function BuildRows(context)
-    local profile, result = this.GetSettingsProfile(), {}
-    local rules = this.GetRuntimeRules()
-    local iconWarning
-    for key, rule in pairs(rules) do
-        if rule.transferEnabled and not rule.isVirtual and key ~= "miscellaneous" then
-            local entry = { key = key, name = rule.displayName, reason = rule.inactiveReason }
-            local deposits, withdrawals = {}, {}
-            if not entry.reason then
-                local deposit, withdraw
-                deposits, deposit = this.CollectGroupTransferCandidates(profile, key, "deposit", context)
-                withdrawals, withdraw = this.CollectGroupTransferCandidates(profile, key, "withdraw", context)
-                entry.deposit, entry.withdraw = deposit, withdraw
-            else
-                entry.deposit, entry.withdraw = 0, 0
-            end
-            local reason
-            entry.icon, reason = GetGroupIcon(rule, deposits, withdrawals)
-            iconWarning = iconWarning or reason
-            result[#result + 1] = entry
-        end
-    end
-    if context.key == "bank" then
-        local deposits, deposit = this.CollectCraftedItemTransfers({ BAG_BACKPACK }, BAG_BANK)
-        local withdrawals, withdraw = this.CollectCraftedItemTransfers({ BAG_BANK, BAG_SUBSCRIBER_BANK }, BAG_BACKPACK)
-        result[#result + 1] = { crafted = true, name = "My Crafted Writ Items",
-            deposit = deposit, withdraw = withdraw, icon = GetRepresentativeIcon(deposits, withdrawals) }
-    end
-    if iconWarning and iconWarning ~= lastIconWarning then
-        this.Utils.UserWarning("Item Transfers: " .. iconWarning)
-    end
-    lastIconWarning = iconWarning
+local function SortRows(result)
     table.sort(result, function(a, b)
         local emptyA = a.deposit == 0 and a.withdraw == 0
         local emptyB = b.deposit == 0 and b.withdraw == 0
@@ -175,22 +145,115 @@ local function BuildRows(context)
         if nameA ~= nameB then return nameA < nameB end
         return (a.key or "") < (b.key or "")
     end)
+end
+
+local function BuildRows(context, contents)
+    local profile, result = this.GetSettingsProfile(), {}
+    local rules = this.GetRuntimeRules()
+    local iconWarning
+    for key, rule in pairs(rules) do
+        if rule.transferEnabled and not rule.isVirtual and key ~= "miscellaneous" then
+            local entry = { key = key, name = rule.displayName, reason = rule.inactiveReason }
+            local deposits, withdrawals = {}, {}
+            if not entry.reason then
+                entry.deposit, entry.withdraw = 0, 0
+                if contents then
+                    for _, item in ipairs(contents) do
+                        for _, direction in ipairs({ "deposit", "withdraw" }) do
+                            local candidate = this.GetGroupTransferSlotCandidate(profile, key, direction, context, item)
+                            if candidate then
+                                local list = direction == "deposit" and deposits or withdrawals
+                                list[#list + 1] = candidate
+                                entry[direction] = entry[direction] + candidate.count
+                            end
+                        end
+                    end
+                else
+                    deposits, entry.deposit = this.CollectGroupTransferCandidates(profile, key, "deposit", context)
+                    withdrawals, entry.withdraw = this.CollectGroupTransferCandidates(profile, key, "withdraw", context)
+                end
+            else
+                entry.deposit, entry.withdraw = 0, 0
+            end
+            entry.deposits, entry.withdrawals = deposits, withdrawals
+            local reason
+            entry.icon, reason = GetGroupIcon(rule, deposits, withdrawals)
+            iconWarning = iconWarning or reason
+            result[#result + 1] = entry
+        end
+    end
+    if iconWarning and iconWarning ~= lastIconWarning then
+        this.Utils.UserWarning("Item Transfers: " .. iconWarning)
+    end
+    lastIconWarning = iconWarning
+    SortRows(result)
     return result, profile, rules
+end
+
+local function OptimisticRows(progress)
+    local result = {}
+    for _, original in ipairs(cachedRows) do
+        local entry = {}
+        for key, value in pairs(original) do entry[key] = value end
+        local source = progress.direction
+        local target = source == "deposit" and "withdraw" or "deposit"
+        local candidates = source == "deposit" and original.deposits or original.withdrawals
+        for _, attempted in ipairs(progress.candidates) do
+            if attempted.attempted then
+                for _, candidate in ipairs(candidates) do
+                    if candidate.sourceBag == attempted.sourceBag and candidate.sourceSlot == attempted.sourceSlot then
+                        local count = math.min(candidate.count, attempted.count)
+                        entry[source] = entry[source] - count
+                        entry[target] = entry[target] + count
+                        break
+                    end
+                end
+            end
+        end
+        result[#result + 1] = entry
+    end
+    SortRows(result)
+    return result
 end
 
 local function UpdateStatus(progress, shared)
     status:SetHidden(not progress and not shared)
-    instruction:SetHidden(progress ~= nil or shared)
+    instruction:SetHidden(progress ~= nil or shared ~= nil)
     if progress then
         local percent = progress.totalCount > 0
-            and math.floor(progress.confirmedCount * 100 / progress.totalCount) or 0
-        status:SetText(string.format("Transferred %d / %d items (%d%%); failed %d",
-            progress.confirmedCount, progress.totalCount, percent, progress.failedCount))
+            and math.floor(progress.attemptedCount * 100 / progress.totalCount) or 0
+        status:SetText(string.format("Transferring %d / %d items (%d%%)",
+            progress.attemptedCount, progress.totalCount, percent))
     elseif shared then
-        status:SetText("Transfer in progress")
+        local percent = shared.totalCount > 0
+            and math.floor(shared.attemptedCount * 100 / shared.totalCount) or 0
+        status:SetText(string.format("Auto-merging %d / %d items (%d%%)",
+            shared.attemptedCount, shared.totalCount, percent))
     else
         status:SetText("")
     end
+end
+
+local function UpdateResult(result)
+    resultLabel:SetHidden(result == nil)
+    if not result then
+        resultLabel:SetText("")
+        resultDetails:SetText("")
+        resultDetails:SetHidden(true)
+        return
+    end
+    local bag = "|c66BFFF" .. zo_iconFormatInheritColor("EsoUI/Art/Tooltips/icon_bag.dds", 20, 20) .. "|r"
+    local bank = "|cFFD166" .. zo_iconFormatInheritColor("EsoUI/Art/Tooltips/icon_bank.dds", 20, 20) .. "|r"
+    local source, target = bag, bank
+    if result.direction == "withdraw" then source, target = bank, bag end
+    resultLabel:SetText(string.format("%d %s transferred: %s -> %s", result.transferredCount,
+        result.transferredCount == 1 and "item" or "items", source, target))
+    local details = {}
+    if result.failedCount > 0 then details[#details + 1] = "Failed: " .. result.failedCount end
+    if result.unconfirmedCount > 0 then details[#details + 1] = "Unconfirmed: " .. result.unconfirmedCount end
+    if result.notAttemptedCount > 0 then details[#details + 1] = "Not attempted: " .. result.notAttemptedCount end
+    resultDetails:SetText(table.concat(details, "  "))
+    resultDetails:SetHidden(#details == 0)
 end
 
 local function ConfigureTile(tile, count, entry, direction, profile, context, dimmed)
@@ -239,16 +302,13 @@ local function ConfigureTile(tile, count, entry, direction, profile, context, di
             this.Utils.UserWarning("Another transfer is already in progress.")
             return
         end
-        if entry.crafted then
-            if direction == "deposit" then this.Deposit() else this.Withdraw() end
-        else
-            this.QueueGroupItemTransfers(profile, entry.key, direction, context)
-        end
+        this.RefreshItemTransfersPanel()
+        this.QueueGroupItemTransfers(profile, entry.key, direction, context)
         this.RefreshItemTransfersPanel()
     end)
 end
 
-function this.RefreshItemTransfersPanel()
+function this.RefreshItemTransfersPanel(contents)
     if panel:IsHidden() then return end
     local context = this.GetItemTransferContext()
     if not SameContext(displayedContext, context) then
@@ -257,11 +317,20 @@ function this.RefreshItemTransfersPanel()
         visitContext = context and { key = context.key, bagId = context.bagId } or nil
         return
     end
-    local entries, profile, rules = BuildRows(context)
-    local shared = this.IsSharedTransferWorkRunning()
-    local busy = this.IsGroupItemTransferRunning() or shared
     local progress = this.GetGroupItemTransferProgress()
-    local crafted = this.IsCraftedItemTransferRunning()
+    local entries, profile, rules
+    if progress then
+        entries, profile, rules = OptimisticRows(progress), cachedProfile, cachedRules
+    else
+        entries, profile, rules = BuildRows(context, contents)
+        cachedRows, cachedProfile, cachedRules = entries, profile, rules
+        if contents then
+            InvalidateRefresh()
+            wasRunning = false
+        end
+    end
+    local shared = this.GetSharedItemTransferProgress()
+    local busy = this.IsGroupItemTransferRunning() or shared
     local offset, previousEmpty = 0, true
     for index, entry in ipairs(entries) do
         local card = cards[index]
@@ -284,8 +353,7 @@ function this.RefreshItemTransfersPanel()
         icon:SetAlpha(empty and 0.55 or 1)
         reason:SetHidden(not empty)
         reason:SetText(entry.reason and ("Inactive: " .. entry.reason) or "No items to transfer")
-        local active = (progress and progress.profile == profile and progress.ruleKey == entry.key)
-            or (entry.crafted and crafted)
+        local active = progress and progress.profile == profile and progress.ruleKey == entry.key
         local dimmed = busy and not active
         ConfigureTile(GetControl(card, "Deposit"), entry.deposit, entry, "deposit", profile, context, dimmed)
         ConfigureTile(GetControl(card, "Withdraw"), entry.withdraw, entry, "withdraw", profile, context, dimmed)
@@ -295,15 +363,22 @@ function this.RefreshItemTransfersPanel()
     SizeActionColumns(#entries)
     UpdateActionColours()
     UpdateStatus(progress, shared)
+    UpdateResult(this.GetLastItemTransferResult())
     ZO_Scroll_UpdateScrollBar(GetControl(panel, "Rows"))
     displayedProfile, displayedRules = profile, rules
 end
 
-function this.OpenItemTransfers()
+function this.RefreshItemTransferStatus()
+    if panel:IsHidden() then return end
+    UpdateStatus(this.GetGroupItemTransferProgress(), this.GetSharedItemTransferProgress())
+    UpdateResult(this.GetLastItemTransferResult())
+end
+
+local function OpenItemTransfers(remember)
     local context = this.GetItemTransferContext()
     if not context then
         this.Utils.UserWarning("Item Transfers is available only at a bank or house chest.")
-        return
+        return false
     end
     if visitContext and not SameContext(visitContext, context) then
         HidePanel()
@@ -311,11 +386,20 @@ function this.OpenItemTransfers()
     end
     visitContext = { key = context.key, bagId = context.bagId }
     displayedContext = { key = context.key, bagId = context.bagId }
-    this.character.itemTransfersPanelOpen[context.key] = true
+    if remember then this.character.itemTransfersPanelOpen[context.key] = true end
     panel:SetHidden(false)
     panel:SetDrawLevel(100)
     this.RefreshItemTransfersPanel()
     this.PanelLayout.UpdateContext()
+    return true
+end
+
+function this.OpenItemTransfers()
+    return OpenItemTransfers(true)
+end
+
+function this.ShowAutomaticItemTransfers()
+    return OpenItemTransfers(false)
 end
 
 local function ScheduleRefresh()
@@ -326,7 +410,8 @@ local function ScheduleRefresh()
         visitContext = context and { key = context.key, bagId = context.bagId } or nil
         return
     end
-    if panel:IsHidden() or pendingRefresh then return end
+    if panel:IsHidden() or pendingRefresh or this.IsGroupItemTransferRunning()
+        or this.IsSharedTransferWorkRunning() then return end
     if not SameContext(displayedContext, context) then
         HidePanel()
         CancelStorageWork("Storage changed")
@@ -343,7 +428,7 @@ local function ScheduleRefresh()
                 HidePanel()
                 CancelStorageWork("Storage changed")
                 visitContext = current and { key = current.key, bagId = current.bagId } or nil
-            else
+            elseif not this.IsGroupItemTransferRunning() and not this.IsSharedTransferWorkRunning() then
                 this.RefreshItemTransfersPanel()
             end
         end
@@ -385,7 +470,8 @@ function this.ReportItemTransferDiagnostics()
         .. ", remembered bank=" .. tostring(this.character.itemTransfersPanelOpen.bank)
         .. ", houseBank=" .. tostring(this.character.itemTransfersPanelOpen.houseBank))
     if context then
-        local entries = BuildRows(context)
+        local progress = this.GetGroupItemTransferProgress()
+        local entries = progress and OptimisticRows(progress) or BuildRows(context)
         for _, entry in ipairs(entries) do
             d(string.format("[InventoryCompanion] %s: deposit=%d withdraw=%d%s", entry.name,
                 entry.deposit, entry.withdraw, entry.reason and (" inactive=" .. entry.reason) or ""))
@@ -394,8 +480,8 @@ function this.ReportItemTransferDiagnostics()
     local progress = this.GetGroupItemTransferProgress()
     d("[InventoryCompanion] Item Transfers operation: running=" .. tostring(this.IsGroupItemTransferRunning())
         .. ", shared=" .. tostring(this.IsSharedTransferWorkRunning())
-        .. (progress and string.format(", confirmed=%d total=%d failed=%d",
-            progress.confirmedCount, progress.totalCount, progress.failedCount) or ""))
+        .. (progress and string.format(", attempted=%d total=%d",
+            progress.attemptedCount, progress.totalCount) or ""))
 end
 
 function this.InitializeItemTransfersPanel()
@@ -405,6 +491,8 @@ function this.InitializeItemTransfersPanel()
     rows = GetControl(GetControl(GetControl(panel, "Rows"), "Scroll"), "Child")
     status = GetControl(panel, "Status")
     instruction = GetControl(panel, "Instruction")
+    resultLabel = GetControl(panel, "Result")
+    resultDetails = GetControl(panel, "ResultDetails")
     instruction:SetMaxLineCount(1)
     this.PanelLayout.RegisterItemTransfersPanel(panel)
     GetControl(panel, "Manage"):SetHandler("OnClicked", function() this.OpenEditGroupsPanel() end)
@@ -427,8 +515,14 @@ function this.InitializeItemTransfersPanel()
         end
     end
     EVENT_MANAGER:RegisterForEvent(eventName, EVENT_CLOSE_BANK, StorageClosed)
-    EVENT_MANAGER:RegisterForEvent(eventName, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, ScheduleRefresh)
-    EVENT_MANAGER:RegisterForEvent(eventName, EVENT_INVENTORY_FULL_UPDATE, ScheduleRefresh)
+    EVENT_MANAGER:RegisterForEvent(eventName, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, function(_, bagId)
+        this.NoteItemTransferInventoryUpdate(bagId)
+        ScheduleRefresh()
+    end)
+    EVENT_MANAGER:RegisterForEvent(eventName, EVENT_INVENTORY_FULL_UPDATE, function()
+        this.NoteItemTransferInventoryUpdate(nil)
+        ScheduleRefresh()
+    end)
     EVENT_MANAGER:RegisterForUpdate(eventName, 250, function()
         local running = this.IsGroupItemTransferRunning() or this.IsSharedTransferWorkRunning()
         local changed = false

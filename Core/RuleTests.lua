@@ -219,6 +219,45 @@ function this.GetRuleTests()
             "A matching pattern remains an independent include")
     end)
 
+    Add("Not created by me excludes relative to the logged-in character", function()
+        this.Utils = { UserWarning = function() end }
+        local player, creator = "Character A", "Character A"
+        GetUnitName = function() return player end
+        GetItemCreatorName = function() return creator end
+        local rule = {
+            compiledPatterns = { "item" }, compiledExcludedPatterns = {},
+            itemFilters = { include = {}, exclude = { { id = "notCraftedByMe" } } },
+        }
+        local function matches()
+            return this.ItemMatchesCompiledRule("item", rule, 1, 0, nil,
+                this.ItemFilters.NewFacts("test link", 1, 0))
+        end
+        Equal(matches(), true, "Current character's item remains")
+        player = "Character B"
+        Equal(matches(), false, "Another character's item is excluded")
+        creator = "Character B"
+        Equal(matches(), true, "New current character's item remains")
+        creator = nil
+        Equal(matches(), false, "An item without a creator is excluded")
+        GetUnitName = nil
+        Equal(matches(), false, "Unknown current character cannot broaden membership")
+        GetUnitName = function() return player end
+        GetItemLinkName = function() return "item" end
+        local savedRule = { displayName = "Custom", patterns = { "*" }, itemFilters = rule.itemFilters }
+        this.accountWide.trackedRules.custom = this.CopySavedValue(savedRule)
+        this.character.trackedRules.custom = this.CopySavedValue(savedRule)
+        creator = "Character A"
+        for _, perCharacter in ipairs({ false, true }) do
+            this.character.useCharacterItemList = perCharacter
+            this.InvalidateRuleCache()
+            local active = this.GetRuntimeRules().custom
+            player = "Character A"
+            Equal(this.ItemMatchesRuntimeRule("test link", active, 1, 0), true, "Creator matches current profile")
+            player = "Character B"
+            Equal(this.ItemMatchesRuntimeRule("test link", active, 1, 0), false, "Other creator is excluded in profile")
+        end
+    end)
+
     Add("Marker includes and filter exclusions use the same matching rule", function()
         BAG_BACKPACK = 1
         IsItemStolen = function() return true end

@@ -2,7 +2,7 @@ local function Setup()
     local env = setmetatable({}, { __index = _G })
     local f = { controls = {}, cards = {}, events = {}, timers = {}, scenes = {},
         counts = {}, candidates = {}, itemLinks = {}, icons = {}, qualities = {}, markerIcons = {},
-        craft = { 0, 0 }, queue = {}, warnings = {}, cancels = 0,
+        queue = {}, warnings = {}, cancels = 0,
         adds = 0, removes = 0, deposits = 0, withdrawals = 0,
         colourReads = 0, instructionHeight = 22 }
     local this = { character = { itemTransfersPanelOpen = {} }, Utils = {} }
@@ -75,7 +75,8 @@ local function Setup()
     local panel = Control("panel")
     panel.hidden = true
     env.InventoryCompanion_ItemTransfersPanel = panel
-    for _, name in ipairs({ "Manage", "Close", "Status", "Instruction", "Rows", "RowsScroll", "RowsScrollChild" }) do
+    for _, name in ipairs({ "Manage", "Close", "Status", "Instruction", "Result", "ResultDetails",
+        "Rows", "RowsScroll", "RowsScrollChild" }) do
         Control("panel" .. name)
     end
     for _, name in ipairs({ "Status", "Instruction" }) do
@@ -83,7 +84,7 @@ local function Setup()
         f.controls["panel" .. name]:SetHeight(22)
     end
     f.controls.panelRows:SetAnchor(env.TOPLEFT, panel, env.TOPLEFT, 16, 88)
-    f.controls.panelRows:SetHeight(420)
+    f.controls.panelRows:SetHeight(370)
     env.GetControl = function(parent, suffix) return assert(f.controls[parent.name .. suffix], suffix) end
     env.ZO_Scroll_UpdateScrollBar = function() end
     env.CreateControlFromVirtual = function(_, _, _, index)
@@ -119,24 +120,22 @@ local function Setup()
         f.scans = (f.scans or 0) + 1
         return f.candidates[key] and f.candidates[key][direction] or {}, f.counts[key][direction]
     end
-    this.CollectCraftedItemTransfers = function(sources, target)
-        if target == env.BAG_BANK then
-            assert(#sources == 1 and sources[1] == env.BAG_BACKPACK)
-            return {}, f.craft[1]
+    this.GetGroupTransferSlotCandidate = function(_, key, direction, _, item)
+        if item.matches[key] and item.direction == direction then
+            return { sourceBag = item.bagId, sourceSlot = item.slotIndex, count = item.count }
         end
-        assert(target == env.BAG_BACKPACK and sources[1] == env.BAG_BANK
-            and sources[2] == env.BAG_SUBSCRIBER_BANK)
-        return {}, f.craft[2]
     end
     this.QueueGroupItemTransfers = function(profile, key, direction, context)
         f.queue[#f.queue + 1] = { profile = profile, key = key, direction = direction, context = context }
     end
-    this.Deposit = function() f.deposits = f.deposits + 1 end
-    this.Withdraw = function() f.withdrawals = f.withdrawals + 1 end
     this.IsGroupItemTransferRunning = function() return f.running == true end
     this.IsSharedTransferWorkRunning = function() return f.shared == true end
-    this.IsCraftedItemTransferRunning = function() return f.shared == true and f.crafted == true end
+    this.GetSharedItemTransferProgress = function()
+        return f.shared and (f.sharedProgress or { attemptedCount = 0, totalCount = 0 }) or nil
+    end
     this.GetGroupItemTransferProgress = function() return f.progress end
+    this.GetLastItemTransferResult = function() return f.result end
+    this.NoteItemTransferInventoryUpdate = function(bag) f.lastInventoryBag = bag or "full" end
     this.CancelGroupItemTransfers = function()
         f.cancels = f.cancels + 1
         if f.running then this.RefreshItemTransfersPanel() end
@@ -165,6 +164,37 @@ end
 
 function GetItemTransferPanelTests()
     return {
+        {
+            name = "Item transfer result footer persists and shows directional icons and issues",
+            run = function()
+                local f = Setup()
+                f:show("bank", 2)
+                f.this.OpenItemTransfers()
+                local result, details = f.controls.panelResult, f.controls.panelResultDetails
+                assert(result.hidden and details.hidden)
+                f.result = { direction = "deposit", transferredCount = 23,
+                    failedCount = 2, unconfirmedCount = 3, notAttemptedCount = 4 }
+                f.this.RefreshItemTransfersPanel()
+                assert(not result.hidden and result.text:find("23 items transferred", 1, true))
+                local bag = assert(result.text:find("icon_bag.dds", 1, true))
+                local bank = assert(result.text:find("icon_bank.dds", 1, true))
+                assert(bag < bank and not details.hidden)
+                assert(details.text == "Failed: 2  Unconfirmed: 3  Not attempted: 4")
+                assert(f.controls.panelStatus.hidden and not f.controls.panelInstruction.hidden)
+                f.controls.panelClose.handlers.OnClicked()
+                f.this.OpenItemTransfers()
+                assert(not result.hidden and result.text:find("23 items transferred", 1, true))
+                f.result = { direction = "withdraw", transferredCount = 1,
+                    failedCount = 0, unconfirmedCount = 0, notAttemptedCount = 0 }
+                f.this.RefreshItemTransfersPanel()
+                assert(result.text:find("1 item transferred", 1, true))
+                assert(result.text:find("icon_bank.dds", 1, true) < result.text:find("icon_bag.dds", 1, true))
+                assert(details.hidden)
+                f.result = nil
+                f.this.RefreshItemTransferStatus()
+                assert(result.hidden and details.hidden)
+            end,
+        },
         {
             name = "Item transfer mirrored rows keep full quantities and fixed location colours independent of capacity preferences",
             run = function()
@@ -235,21 +265,23 @@ function GetItemTransferPanelTests()
                 local instruction = f.controls.panelInstruction
                 local anchors = viewport.anchorCount
                 local function CheckLayout()
-                    assert(viewport.y == 88 and viewport.height == 420 and viewport.anchorCount == anchors)
+                    assert(viewport.y == 88 and viewport.height == 370 and viewport.anchorCount == anchors)
                     assert(status.y == 44 and instruction.y == 44)
                     assert(status.height == 22 and instruction.height == 22)
                     assert(viewport.y - instruction.y - instruction.height == 22)
                 end
                 assert(status.hidden and not instruction.hidden)
                 CheckLayout()
-                f.progress = { profile = f.profile, ruleKey = "a", confirmedCount = 3, totalCount = 7, failedCount = 0 }
+                f.progress = { profile = f.profile, ruleKey = "a", attemptedCount = 3, totalCount = 7,
+                    direction = "deposit", candidates = {} }
                 f.running = true
                 f.this.RefreshItemTransfersPanel()
                 assert(not status.hidden and instruction.hidden and status.text:find("(42%)", 1, true))
                 CheckLayout()
                 f.progress, f.running, f.shared = nil, false, true
+                f.sharedProgress = { attemptedCount = 3, totalCount = 7 }
                 f.this.RefreshItemTransfersPanel()
-                assert(not status.hidden and instruction.hidden and status.text == "Transfer in progress")
+                assert(not status.hidden and instruction.hidden and status.text == "Auto-merging 3 / 7 items (42%)")
                 CheckLayout()
                 f.shared = false
                 f.this.RefreshItemTransfersPanel()
@@ -265,26 +297,24 @@ function GetItemTransferPanelTests()
                 f.rules.b = { displayName = "B", transferEnabled = true }
                 f.counts.a = { deposit = 14, withdraw = 28 }
                 f.counts.b = { deposit = 7, withdraw = 8 }
-                f.craft = { 4, 2 }
+                f.candidates.a = { deposit = { { sourceBag = 1, sourceSlot = 0, count = 3 } }, withdraw = {} }
                 f:show("bank", 2)
                 f.this.OpenItemTransfers()
-                for _, mode in ipairs({ "group", "wrong-profile", "crafted", "merge" }) do
-                    local count = mode == "group" and 11 or 9
+                for _, mode in ipairs({ "group", "wrong-profile", "merge" }) do
                     f.running = mode == "group" or mode == "wrong-profile"
-                    f.shared, f.crafted = not f.running, mode == "crafted"
+                    f.shared = not f.running
                     f.progress = f.running and {
                         profile = mode == "wrong-profile" and {} or f.profile,
-                        ruleKey = "a", confirmedCount = 3, totalCount = 14, failedCount = 0,
+                        ruleKey = "a", attemptedCount = 3, totalCount = 14, direction = "deposit",
+                        candidates = { { sourceBag = 1, sourceSlot = 0, count = 3, attempted = true } },
                     } or nil
-                    f.counts.a = { deposit = count, withdraw = count + 12 }
-                    f.craft = { 2, 1 }
+                    f.counts.a = { deposit = 9, withdraw = 21 }
                     f.this.RefreshItemTransfersPanel()
-                    assert(f:child(1, "DepositText").text == tostring(count))
-                    assert(f:child(1, "WithdrawText").text == tostring(count + 12))
-                    assert(f:child(3, "DepositText").text == "2" and f:child(3, "WithdrawText").text == "1")
+                    assert(f:child(1, "DepositText").text == (f.running and "11" or "9"))
+                    assert(f:child(1, "WithdrawText").text == (f.running and "31" or "21"))
                     local warnings = #f.warnings
-                    for index = 1, 3 do
-                        local active = (mode == "group" and index == 1) or (mode == "crafted" and index == 3)
+                    for index = 1, 2 do
+                        local active = mode == "group" and index == 1
                         for _, direction in ipairs({ "Deposit", "Withdraw" }) do
                             assert(f:child(index, direction).alpha == (active and 1 or 0.45), mode)
                             for _, suffix in ipairs({ "Text", "Icon", "TargetIcon", "Arrow" }) do
@@ -295,11 +325,11 @@ function GetItemTransferPanelTests()
                         end
                     end
                     assert(#f.queue == 0 and f.deposits == 0 and f.withdrawals == 0)
-                    assert(#f.warnings == warnings + 6, mode .. " work must block both actions in every group")
+                    assert(#f.warnings == warnings + 4, mode .. " work must block both actions in every group")
                 end
-                f.running, f.shared, f.crafted, f.progress = false, false, false, nil
+                f.running, f.shared, f.progress = false, false, nil
                 f.this.RefreshItemTransfersPanel()
-                for index = 1, 3 do
+                for index = 1, 2 do
                     assert(f:child(index, "Deposit").alpha == 1 and f:child(index, "Withdraw").alpha == 1)
                 end
                 for _, direction in ipairs({ "Deposit", "Withdraw" }) do
@@ -445,6 +475,30 @@ function GetItemTransferPanelTests()
             end,
         },
         {
+            name = "Automatic chest display preserves preference and dismissal across scene ordering",
+            run = function()
+                local f = Setup()
+                f:show("bank", 2)
+                f.context = { key = "houseBank", bagId = 8 }
+                assert(f.this.ShowAutomaticItemTransfers())
+                assert(not f.panel.hidden and f.cancels == 1 and f.sharedCancels == 1)
+                assert(not f.this.character.itemTransfersPanelOpen.houseBank)
+                f.shared = true
+                f.sharedProgress = { attemptedCount = 2, totalCount = 5 }
+                f.this.RefreshItemTransferStatus()
+                assert(f.controls.panelStatus.text == "Auto-merging 2 / 5 items (40%)")
+                f.controls.panelClose.handlers.OnClicked()
+                assert(f.panel.hidden and f.shared and not f.this.character.itemTransfersPanelOpen.houseBank)
+                f.scenes.houseBank.callback(nil, f.env.SCENE_SHOWN)
+                assert(f.panel.hidden and f.sharedCancels == 1)
+                f.this.RefreshItemTransferStatus()
+                assert(f.panel.hidden)
+                f:hide("houseBank")
+                f:show("houseBank", 8)
+                assert(f.panel.hidden)
+            end,
+        },
+        {
             name = "Item transfer panel remembers each storage visit and dismissal without canceling",
             run = function()
                 local f = Setup()
@@ -472,23 +526,18 @@ function GetItemTransferPanelTests()
             end,
         },
         {
-            name = "Item transfer cards use separate eligible counts and crafted actions",
+            name = "Item transfer cards show only enabled groups and use their eligible counts",
             run = function()
                 local f = Setup()
                 f.rules.sell = { displayName = "Sell", transferEnabled = true, display = { isHidden = true } }
                 f.counts.sell = { deposit = 0, withdraw = 9 }
-                f.craft = { 4, 2 }
                 f:show("bank", 2)
                 f.this.OpenItemTransfers()
-                assert(f:child(1, "Name").text == "My Crafted Writ Items")
-                assert(f:child(2, "Name").text == "Sell")
-                assert(f:child(2, "Deposit").hidden and not f:child(2, "Withdraw").hidden)
-                assert(f:child(2, "WithdrawText").text == "9")
-                f:click(f:child(2, "Withdraw"))
-                assert(#f.queue == 1 and f.queue[1].key == "sell" and f.queue[1].direction == "withdraw")
-                f:click(f:child(1, "Deposit"))
+                assert(#f.cards == 1 and f:child(1, "Name").text == "Sell")
+                assert(f:child(1, "Deposit").hidden and not f:child(1, "Withdraw").hidden)
+                assert(f:child(1, "WithdrawText").text == "9")
                 f:click(f:child(1, "Withdraw"))
-                assert(f.deposits == 1 and f.withdrawals == 1 and #f.queue == 1)
+                assert(#f.queue == 1 and f.queue[1].key == "sell" and f.queue[1].direction == "withdraw")
                 f.controls.panelManage.handlers.OnClicked()
                 assert(f.manages == 1 and not f.panel.hidden)
             end,
@@ -511,6 +560,27 @@ function GetItemTransferPanelTests()
                 assert(f:child(2, "Reason").text == "No items to transfer")
                 assert(f:child(3, "Reason").text == "Inactive: FCO unavailable")
                 assert(f:child(3, "Deposit").hidden and f:child(3, "Withdraw").hidden)
+            end,
+        },
+        {
+            name = "Item transfer auto-merge avoids repeated scans including previously queued refreshes",
+            run = function()
+                local f = Setup()
+                f.rules.a = { displayName = "A", transferEnabled = true }
+                f.counts.a = { deposit = 3, withdraw = 0 }
+                f:show("houseBank", 8)
+                f.this.OpenItemTransfers()
+                local scans = f.scans
+                f.events[11]()
+                assert(#f.timers == 1)
+                f.shared = true
+                f.timers[1]()
+                f.events[11](); f.events[12](); f.update()
+                assert(f.scans == scans and #f.timers == 1)
+                f.shared = false
+                f.counts.a.deposit = 0
+                f.this.RefreshItemTransfersPanel()
+                assert(f.scans == scans + 2 and f:child(1, "Deposit").hidden)
             end,
         },
         {
@@ -586,21 +656,72 @@ function GetItemTransferPanelTests()
             end,
         },
         {
+            name = "Item transfer panel uses optimistic overlapping counts and one final snapshot",
+            run = function()
+                local f = Setup()
+                for _, key in ipairs({ "a", "b", "c" }) do
+                    f.rules[key] = { displayName = string.upper(key), transferEnabled = true }
+                    f.counts[key] = { deposit = key == "c" and 0 or 5, withdraw = 0 }
+                end
+                local source = { sourceBag = 1, sourceSlot = 0, count = 5 }
+                f.candidates.a = { deposit = { source }, withdraw = {} }
+                f.candidates.b = { deposit = { source }, withdraw = {} }
+                f:show("bank", 2)
+                f.this.OpenItemTransfers()
+                local scans = f.scans
+                f.running = true
+                f.progress = { profile = f.profile, ruleKey = "a", direction = "deposit",
+                    attemptedCount = 5, totalCount = 5,
+                    candidates = { { sourceBag = 1, sourceSlot = 0, count = 5, attempted = true } } }
+                f.this.RefreshItemTransfersPanel()
+                assert(f:child(1, "Deposit").hidden and f:child(1, "WithdrawText").text == "5")
+                assert(f:child(2, "Deposit").hidden and f:child(2, "WithdrawText").text == "5")
+                assert(not f.controls.panelStatus.text:find("failed", 1, true))
+                f.events[f.env.EVENT_INVENTORY_SINGLE_SLOT_UPDATE](f.env.EVENT_INVENTORY_SINGLE_SLOT_UPDATE, 1)
+                assert(f.lastInventoryBag == 1)
+                f.events[f.env.EVENT_INVENTORY_FULL_UPDATE]()
+                assert(f.lastInventoryBag == "full")
+                f.update()
+                assert(f.scans == scans and #f.timers == 0)
+                f.controls.panelClose.handlers.OnClicked()
+                f.this.OpenItemTransfers()
+                assert(f.scans == scans and f:child(1, "WithdrawText").text == "5")
+
+                f.running, f.progress = false, nil
+                f.result = { direction = "deposit", transferredCount = 3,
+                    failedCount = 2, unconfirmedCount = 0, notAttemptedCount = 0 }
+                f.finalContents = {
+                    { bagId = 1, slotIndex = 0, count = 2, direction = "deposit",
+                        matches = { a = true, b = true } },
+                    { bagId = 3, slotIndex = 0, count = 3, direction = "withdraw",
+                        matches = { a = true, c = true } },
+                }
+                f.this.RefreshItemTransfersPanel(f.finalContents)
+                assert(f.scans == scans)
+                assert(f:child(1, "DepositText").text == "2" and f:child(1, "WithdrawText").text == "3")
+                assert(f:child(2, "DepositText").text == "2" and f:child(2, "Withdraw").hidden)
+                assert(f:child(3, "Deposit").hidden and f:child(3, "WithdrawText").text == "3")
+                assert(f.controls.panelStatus.hidden and f.controls.panelResult.text:find("3 items transferred", 1, true))
+                assert(f.controls.panelResultDetails.text == "Failed: 2")
+            end,
+        },
+        {
             name = "Item transfer panel excludes unsupported storage and reports progress without moving items",
             run = function()
                 local f = Setup()
                 f.this.OpenItemTransfers()
                 assert(f.panel.hidden and #f.warnings == 1 and f.deposits == 0 and f.withdrawals == 0)
                 f:show("bank", 2)
-                f.progress = { confirmedCount = 3, totalCount = 7, failedCount = 1 }
                 f.this.OpenItemTransfers()
-                assert(f.controls.panelStatus.text == "Transferred 3 / 7 items (42%); failed 1")
-                f.progress = { confirmedCount = 7, totalCount = 7, failedCount = 0 }
+                f.progress = { attemptedCount = 3, totalCount = 7, direction = "deposit", candidates = {} }
                 f.this.RefreshItemTransfersPanel()
-                assert(f.controls.panelStatus.text == "Transferred 7 / 7 items (100%); failed 0")
-                f.progress = { confirmedCount = 0, totalCount = 0, failedCount = 0 }
+                assert(f.controls.panelStatus.text == "Transferring 3 / 7 items (42%)")
+                f.progress = { attemptedCount = 7, totalCount = 7, direction = "deposit", candidates = {} }
                 f.this.RefreshItemTransfersPanel()
-                assert(f.controls.panelStatus.text == "Transferred 0 / 0 items (0%); failed 0")
+                assert(f.controls.panelStatus.text == "Transferring 7 / 7 items (100%)")
+                f.progress = { attemptedCount = 0, totalCount = 0, direction = "deposit", candidates = {} }
+                f.this.RefreshItemTransfersPanel()
+                assert(f.controls.panelStatus.text == "Transferring 0 / 0 items (0%)")
                 f.env.SLASH_COMMANDS["/ictransferstatus"]()
                 assert(f.deposits == 0 and f.withdrawals == 0 and #f.queue == 0)
             end,

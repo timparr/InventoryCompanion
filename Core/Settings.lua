@@ -158,11 +158,19 @@ local function RegisterProfileCopyDialog()
 end
 
 local function RegisterTemporaryInvestigationDialog()
-    ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_WRIT_INVESTIGATION", {
+    ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_AUTOCATEGORY_INVESTIGATION", {
         gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
-        title = { text = "Master Writ Investigation" },
-        mainText = { text = "Open a house chest if you want to include it, then press the Debug Key again. The investigation records sealed writs and candidate items from your backpack and bank in the diagnostic log. It does not move items. /reloadui or log out to save the results." },
-        buttons = { { text = SI_DIALOG_OK } },
+        title = { text = "AutoCategory Bank Investigation" },
+        mainText = { text = function(dialog)
+            local work = dialog.data
+            return "Move " .. work.link .. " from your backpack to an empty bank slot, then attempt to return it? "
+                .. "The test records inventory and AutoCategory diagnostics. If a move fails or is interrupted, "
+                .. "the item may remain in the bank."
+        end },
+        buttons = {
+            { text = "Start", callback = function(dialog) this.AutoCategoryInvestigation.Start(dialog.data) end },
+            { text = SI_DIALOG_CANCEL },
+        },
     })
 end
 
@@ -594,6 +602,12 @@ function this.CreateSettingsPanel()
         { type = "button", name = "Clear Diagnostic Log",
             func = function() ZO_Dialogs_ShowDialog("InventoryCompanion_CONFIRM_CLEAR_DIAGNOSTICS") end,
             width = "full" },
+        { type = "submenu", name = "Temporary Investigations", controls = {
+            { type = "button", name = "Master writ investigation",
+                tooltip = "Record a read-only master writ report. Open a house chest first to include it.",
+                func = function() this.RunWritInvestigation() end,
+                width = "full" },
+        } },
         { type = "button", name = "Add test FCO groups",
             tooltip = "Add three visible backpack-only test groups and place them first in this profile's AutoCategory lists. No change occurs until you confirm.",
             func = function()

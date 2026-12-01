@@ -100,7 +100,6 @@ local function Initialize()
     this.InitCurrencyPanel()
     this.InitializeItemTransfersPanel()
     this.CreateSettingsPanel()
-    this.ArmWritInvestigation()
     this.PanelLayout.CompleteInitialization()
     this.UpdateEventRegistry()
 
@@ -120,14 +119,6 @@ EVENT_MANAGER:RegisterForEvent(this.Name, EVENT_ADD_ON_LOADED, OnAddOnLoaded)
 ------------------------------------------------------------------
 -- Keybind Endpoints
 ------------------------------------------------------------------
-function this.Deposit()
-    this.QueueCraftedItemTransfers({ BAG_BACKPACK }, BAG_BANK)
-end
-
-function this.Withdraw()
-    this.QueueCraftedItemTransfers({ BAG_BANK, BAG_SUBSCRIBER_BANK }, BAG_BACKPACK)
-end
-
 function this.ToggleEditPanel()
     this.ToggleTrackedItemsEditor()
 end
@@ -200,13 +191,7 @@ end
 ------------------------------------------------------------------
 -- Debug Key
 ------------------------------------------------------------------
-local pendingWritInvestigation = nil
-
-function this.ArmWritInvestigation()
-    pendingWritInvestigation = "instructions"
-end
-
-local function RunWritInvestigation()
+function this.RunWritInvestigation()
     local context = this.GetItemTransferContext()
     local lines = {
         "[InventoryCompanion investigation] Master writ candidates; API=" .. tostring(GetAPIVersion()),
@@ -265,16 +250,8 @@ local function RunWritInvestigation()
 end
 
 function this.Debug()
-    if pendingWritInvestigation == "instructions" then
-        pendingWritInvestigation = nil
-        ZO_Dialogs_ShowDialog("InventoryCompanion_WRIT_INVESTIGATION")
-        pendingWritInvestigation = "run"
-        return
-    elseif pendingWritInvestigation == "run" then
-        pendingWritInvestigation = nil
-        RunWritInvestigation()
-        return
-    end
+    -- Temporary investigation hook; remove it when the AutoCategory bank investigation is finished.
+    if this.AutoCategoryInvestigation.RunIfBankOpen() then return end
     this.RunTests("verbose copy autocategory")
     this.ReportItemTransferDiagnostics()
 end

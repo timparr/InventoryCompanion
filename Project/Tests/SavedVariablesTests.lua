@@ -13,11 +13,13 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease)
     InventoryCompanion = releaseReader and { IsDevelopment = development == true } or nil
     assert(loadstring(packagedRelease and PackagedReleaseInitSource
         or releaseReader == "transfers" and TransferReleaseInitSource
+        or releaseReader == 16 and Schema16DevInitSource
         or releaseReader == 15 and Schema15DevInitSource
         or releaseReader == 14 and Schema14DevInitSource
         or releaseReader == 11 and Schema11ReleaseInitSource
         or releaseReader and Schema10ReleaseInitSource or SavedVariablesInitSource))()
     assert(loadstring(releaseReader == "transfers" and TransferReleaseConstantsSource
+        or releaseReader == 16 and Schema16DevConstantsSource
         or releaseReader == 15 and Schema15DevConstantsSource
         or releaseReader == 14 and Schema14DevConstantsSource
         or releaseReader == 11 and Schema11ReleaseConstantsSource
@@ -40,13 +42,17 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease)
         IsEnabled = function() return false end,
         GetEnableRevision = function() return 0 end,
     }
-    if not releaseReader then assert(loadstring(SavedVariablesItemFiltersSource))() end
+    if not releaseReader or releaseReader == 16 then
+        assert(loadstring(releaseReader == 16 and Schema16DevFiltersSource or SavedVariablesItemFiltersSource))()
+    end
     assert(loadstring(releaseReader == "transfers" and TransferReleaseDatabaseSource
+        or releaseReader == 16 and Schema16DevDatabaseSource
         or releaseReader == 15 and Schema15DevDatabaseSource
         or releaseReader == 14 and Schema14DevDatabaseSource
         or releaseReader == 11 and Schema11ReleaseDatabaseSource
         or releaseReader and Schema10ReleaseDatabaseSource or SavedVariablesDatabaseSource))()
     assert(loadstring(releaseReader == "transfers" and TransferReleaseIntegrationSource
+        or releaseReader == 16 and Schema16DevIntegrationSource
         or releaseReader == 15 and Schema15DevIntegrationSource
         or releaseReader == 14 and Schema14DevIntegrationSource
         or releaseReader == 11 and Schema11ReleaseIntegrationSource
@@ -324,7 +330,7 @@ function GetSavedVariablesTests()
             end,
         },
         {
-            name = "Schema 15 profiles and retained backups migrate to 16 without changing rules",
+            name = "Schema 15 profiles and retained backups migrate without changing rules",
             run = function()
                 local function Rules()
                     return { custom = { displayName = "Custom", patterns = { "*writ*" },
@@ -351,7 +357,7 @@ function GetSavedVariablesTests()
             end,
         },
         {
-            name = "Schema 16 preserves valid filters in active and retained backup rules",
+            name = "Schema 16 filters migrate in active and retained backup rules",
             run = function()
                 local function Rules()
                     return { custom = { patterns = { "*" }, itemFilters = {
@@ -366,8 +372,38 @@ function GetSavedVariablesTests()
                 local active = addon.CopySavedValue(account.trackedRules)
                 local backup = addon.CopySavedValue(account.accountWideListBackup.trackedRules)
                 addon.PrepareSavedVariables()
-                assert(addon.SavedValuesEqual(account.trackedRules, active)
+                assert(account.version == 16 and addon.SavedValuesEqual(account.trackedRules, active)
                     and addon.SavedValuesEqual(account.accountWideListBackup.trackedRules, backup))
+            end,
+        },
+        {
+            name = "Actual schema 16 DEV reader rejects the new filter without mutation",
+            run = function()
+                for _, location in ipairs({ "$AccountWide", "inactive", "otherAccount", "backup" }) do
+                    local newer = { version = 16, trackedRules = {
+                        custom = { patterns = { "*" },
+                            itemFilters = { include = {}, exclude = { { id = "notCraftedByMe" } } } },
+                    }, unrelated = { keep = true } }
+                    local saved = { Default = { account = {
+                        ["$AccountWide"] = { version = 16, trackedRules = {} },
+                    } } }
+                    if location == "backup" then
+                        saved.Default.account["$AccountWide"].accountWideListBackup = {
+                            formatVersion = 1, trackedRules = newer.trackedRules, trackedItems = {},
+                            autoCategoryOrder = { contexts = {} },
+                        }
+                    elseif location == "otherAccount" then
+                        saved.Default.other = { inactive = newer }
+                    else
+                        saved.Default.account[location] = newer
+                    end
+                    local addon, calls = LoadAddon(saved, 16, true)
+                    assert(addon.SettingsVersion == 16)
+                    local before = addon.CopySavedValue(saved)
+                    AssertStopped(addon, calls, "unknown filter ID")
+                    assert(addon.SavedValuesEqual(saved, before),
+                        "Schema-16 DEV must reject newer data before any mutation")
+                end
             end,
         },
         {

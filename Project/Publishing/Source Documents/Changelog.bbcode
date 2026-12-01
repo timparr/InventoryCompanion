@@ -13,9 +13,9 @@ Use your normal Include and Exclude rules, including optional FCO ItemSaver mark
 [LIST]
 [*]Enable transfers in Manage Groups independently of tracker visibility and pickup notifications. Transfer enabled/disabled filters help find your groups; new groups start Off.
 [*]Move one group's whole eligible stacks at a time, at a normal or subscriber bank or house chest. Guild banks, Craft Bag and Furniture Vault are not included.
-[*]Compact bag/bank route buttons show the direction and item quantity. Both buttons in the active group stay bright while other groups dim. Normal-group progress shows confirmed item totals and percentage in a fixed header, without shifting the list.
+[*]Compact bag/bank route buttons show the direction and item quantity. Both buttons in the active group stay bright while other groups dim. Progress and figures assume moves succeed until a final scan reconciles them and reports failures.
 [*]The panel sits beside the bank or chest, snaps and docks like other IC panels, and remembers dragged positions and whether it was open separately for bank and house chests, per character. Automatic moves preserve your saved position.
-[*]Closing the panel does not cancel a transfer; leaving storage does. The bank-only My Crafted Writ Items row retains the existing crafted-item transfer list.
+[*]Closing the panel does not cancel a transfer; leaving storage does. The former My Crafted Writ Items row and hard-coded list have been removed; configure normal groups instead.
 [/LIST]
 
 [B]Existing hotkeys:[/B] Both crafted-item transfer keys now open or raise Item Transfers instead of moving items immediately. Your assigned keys are preserved; choose a Deposit or Withdraw action in the panel.
@@ -23,8 +23,14 @@ Use your normal Include and Exclude rules, including optional FCO ItemSaver mark
 [B]Other changes[/B]
 [LIST]
 [*]Added group Include and Exclude filters for creators, daily-writ crafts, item properties, alliances and tradeability. These combine with name patterns and optional FCO markers.
-[*]Group and crafted bulk transfers quiet routine item/group gain and bag/bank-space announcements. Removed normal-group success announcements and the old crafted-transfer HUD percentage milestones. Failure warnings remain; ordinary notifications resume after the run. Currency-amount notifications and automatic chest merging are unchanged.
-[*]Added Helm of the Veiled Heritance to the crafted-item transfer list as a specific exception to the crafted-by-current-character restriction. Other listed items retain their existing restrictions.
+[*]Group transfers and automatic house-chest stack merging quiet routine item/group gain and bag/bank-space announcements. Failure warnings remain; ordinary notifications resume after the run, and currency-amount notifications are unchanged. When chest merging has work to do, the Item Transfers panel opens automatically and shows attempted progress without changing your remembered open preference.
+[*]After a group transfer or automatic chest merge, the panel footer keeps the final quantity and direction until the next transfer, with failed, unconfirmed and unattempted quantities listed separately. The final check measures items leaving the source.
+[*]The former crafted-item list's special Helm of the Veiled Heritance exception has been removed; include the helm in a normal group if needed.
+[/LIST]
+
+[B]Bug fixes[/B]
+[LIST]
+[*]Fixed Inventory Companion's AutoCategory synchronization stopping when AutoCategory checks an empty inventory slot.
 [/LIST]
 
 [B]Back End Fixes[/B]

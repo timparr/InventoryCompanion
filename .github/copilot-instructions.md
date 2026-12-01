@@ -34,7 +34,7 @@ There is no build or linter; the addon runs inside the ESO client.
 ## Conventions
 
 - **Fail hard, fail fast.** Don't nil-guard, early-return, or add fallbacks for addon-owned functions/state; call them directly so defects throw at the root cause. Guard only at boundaries: ZOS APIs, other addons/libraries, and **saved variables** (users edit them; validate/normalize on load, preserve unrelated data, report malformed values).
-- **Saved-variable schema:** bump the schema version whenever older builds can't safely read/preserve new data (even additive fields). Validate every profile and migrate non-destructively before ZOS constructors, and test that older builds reject the newer version without modifying data. DEV and release settings globals are separate; downgrades within either installation still require protection.
+- **Saved-variable schema:** use at most one bump per release; do not bump again for further development changes. Validate and migrate all profiles before ZOS constructors, and test older released builds reject incompatible data without mutation. For older DEV builds at the same schema, verify safe preservation or rejection before reuse; otherwise restore a compatible verified backup. DEV and release settings globals are separate.
 - Lua 5.1 only: `xpcall` doesn't forward extra args (wrap in a closure); no `goto`, integer division, or bitwise operators.
 - Prioritize in-game tests for rule matching/overrides and safe synthetic inventory-burst performance checks that never mutate live inventory or saved variables.
 - Publishing text (readme, manual, changelog, features) uses BBCode with `.bbcode` extensions (`Project\Processes\References\ESOUIFormatting.md`); changelog entries use BBCode headings/lists, not Markdown.

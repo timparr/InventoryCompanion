@@ -421,6 +421,8 @@ in the control clarification or its wiring. Reviewed plan SHA-256:
 
 ## Implementation record, review and handoff
 
+- Tim's subsequent feature-review changes, independent code review and test
+  evidence are recorded in the [post-implementation record](<006 GroupPatternFilters - Post-Implementation Changes.md>).
 - Started `Tracking\ItemFilters.lua` with the filter catalogue and saved-condition
   validation. Added candidate daily-writ item-ID sets for the five equipment and
   glyph crafts and provisioning, plus alchemy item-ID/tier matching and an

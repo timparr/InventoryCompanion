@@ -40,6 +40,7 @@ local reconciling = false
 local pendingGeneration = 0
 local pendingFullReconcile = false
 local nextErrorWindow = 0
+local nextEmptyLinkEventAt = 0
 local resetProfile
 local InstallExternalHooks
 local CopySavedValue
@@ -1106,15 +1107,27 @@ local function RegisterPlugin()
         local function MatchesRule(ruleKey)
             if not this.GetAutoCategoryState().enabled then return false end
             assert(type(ac.checkingItemLink) == "string", "AutoCategory checkingItemLink must be a string")
+            local rule
             if ruleKey == otherRuleKey then
-                return this.ItemMatchesRuntimeRule(ac.checkingItemLink, otherRule,
-                    ac.checkingItemBagId, ac.checkingItemSlotIndex)
+                rule = otherRule
+            else
+                local rules = GetRuntimeRules()
+                rule = rules[ruleKey]
+                assert(rule ~= nil, "Registered AutoCategory expression references unknown Inventory Companion group: "
+                    .. tostring(ruleKey))
             end
-            local rules = GetRuntimeRules()
-            local rule = rules[ruleKey]
-            assert(rule ~= nil, "Registered AutoCategory expression references unknown Inventory Companion group: "
-                .. tostring(ruleKey))
-            assert(type(ac.checkingItemLink) == "string", "AutoCategory checkingItemLink must be a string")
+            if ac.checkingItemLink == "" then
+                -- Temporary evidence hook; remove it with the bank investigation.
+                this.AutoCategoryInvestigation.RecordEmptyLink(ac.checkingItemBagId, ac.checkingItemSlotIndex, ruleKey)
+                local now = GetGameTimeMilliseconds()
+                if now >= nextEmptyLinkEventAt then
+                    nextEmptyLinkEventAt = now + 1000
+                    this.DiagnosticLog.Event("acEmptyItemLink", "AutoCategory supplied an empty item link; no match.",
+                        { string.format("bag=%s slot=%s rule=%s", tostring(ac.checkingItemBagId),
+                            tostring(ac.checkingItemSlotIndex), tostring(ruleKey)) })
+                end
+                return false
+            end
             return this.ItemMatchesRuntimeRule(ac.checkingItemLink, rule,
                 ac.checkingItemBagId, ac.checkingItemSlotIndex)
         end
