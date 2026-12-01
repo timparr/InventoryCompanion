@@ -243,3 +243,11 @@ function investigation.RunIfBankOpen()
         "AutoCategory investigation")
     return true
 end
+
+function investigation.Run()
+    if not investigation.RunIfBankOpen() then
+        this.Utils.UserError("Open a personal bank before starting the investigation.", "AutoCategory investigation")
+    end
+end
+
+SLASH_COMMANDS["/icbankinvestigation"] = investigation.Run

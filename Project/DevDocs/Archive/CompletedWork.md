@@ -24,6 +24,17 @@ specifications may also be retained with their archived records. Active work liv
 
 ## Verified Addon Work
 
+- **Group Pattern Filters (D9):** Accepted by Tim on 1 December 2026:
+  "group pattern filters is done"; archive, commit and merge authorized.
+  Adds item-property filters to normal groups and removes the legacy crafted
+  transfer row. Independent reviews found no significant remaining issues;
+  the latest full offline Lua 5.1 suite passed 480/480. Acceptance does not
+  certify the unperformed in-game checks in the records, including migration
+  using an actual older-schema backup, which remains required for release.
+  See the [specification](<GroupPatternFilters/001 GroupPatternFilters - Specification.md>),
+  [implementation record](<GroupPatternFilters/002 GroupPatternFilters - Implementation Plan.md>)
+  and [post-implementation record](<GroupPatternFilters/006 GroupPatternFilters - Post-Implementation Changes.md>).
+
 - **Item Transfer Groups (D12):** Accepted by Tim on 29 November 2026:
   "its done!"; archive, commit and merge closeout authorized the same day.
   Adds normal-group bank/subscriber-bank/house-chest transfers, mirrored action

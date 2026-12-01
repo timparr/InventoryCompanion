@@ -1,6 +1,6 @@
 # Additional Group Filters: feature spec
 
-Status: APPROVED - scope revision reviewed and approved
+Status: ACCEPTED - archived; outstanding in-game checks remain pending
 TODO item: [D9, Group Pattern Filters](../../../Tasks/TODO.md)
 Owner: @Tim-P
 Updated: 2026-11-29
@@ -32,7 +32,7 @@ The **Crafting: Daily Writ Items** filters are separate for each craft, covering
 the regular daily-writ cycles across all crafting levels, independently of
 who crafted the item. Include or exclude crafts independently: for example,
 exclude daily-writ glyphs, food and drink, or potions and poisons.
-This is proposed wording, not shipped functionality.
+This describes the implemented feature; release is a separate process.
 
 Follow the [feature development process](../../../Processes/FeatureDevelopment.md).
 Tim selected D9 and authorized preparing these documents on 2026-11-29, following
@@ -92,12 +92,11 @@ and its legacy transfer path during post-implementation review.
 
 ## Selected filter catalogue
 
-All checks below are in scope by Tim's request. Selection does not establish
-unverified API capabilities or settle their exact behavior. `[?]` marks checks
-whose feasibility or behavior still needs confirmation. The existing
-current-character creator comparison is confirmed, but its integration into
-these filters has not yet been tested. The UI column proposes how each filter
-could be added; it does not settle the control layout or combination rules.
+All checks below are in scope by Tim's request. The catalogue retains its
+original feasibility notes: `[?]` marks checks whose live behavior or contexts
+still need confirmation. Implementation and offline verification are recorded
+in the plan and post-implementation record; unperformed in-game checks remain
+pending. The UI column records the original proposals.
 
 | Check | Intended distinction / evidence needed | Feasibility | Proposed group filter UI | How to test |
 |---|---|---|---|---|
@@ -342,6 +341,8 @@ review of the scope change.
   superseded by the scope revision.
 - Approval of scope revision: Tim, 2026-11-30, for reviewed SHA-256
   `69223A445CAC37DD069AD5A52812A52543BF470818270E98AAA7DF6955419925`.
-- Feature acceptance and actual acceptance evidence: PENDING.
+- Feature accepted by Tim on 2026-12-01: "group pattern filters is done";
+  archive, commit and merge authorized. Unperformed in-game checks, including
+  migration using an actual older-schema backup, remain pending.
 
 Spec approval does not authorize coding. Plan approval and GO to code are separate.

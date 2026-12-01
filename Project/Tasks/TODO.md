@@ -19,10 +19,12 @@ material, not approved implementation scope.
 ## Section A: 🛠️ In Progress & Immediate Tasks
 
 - No immediate tasks listed. FCO marker editing, Debug Key acceptance checks,
-  installation identity, selective-test isolation and Item Transfer Groups (D12)
-  are completed and archived;
+  installation identity, selective-test isolation, Item Transfer Groups (D12)
+  and Group Pattern Filters (D9) are completed and archived;
   see the [completed-work index](../DevDocs/Archive/CompletedWork.md).
   Actual schema-11 to schema-15 migration passed on 26 November 2026.
+  Actual older-schema backup migration for schema 16 remains pending release UAT;
+  other unperformed D9 in-game checks remain identified in its archived records.
   Normal F16 crafting/banking observation remains open under F16 below.
 
 ---
@@ -77,46 +79,6 @@ material, not approved implementation scope.
   house chests showing nicknames and stack states.
 - **D8. Wizard's Wardrobe Integration:** Add gear set checks, quick deposit
   keybinds, and inter-character gear sync.
-- **D9. Group Pattern Filters:** Add reusable item-check filters to existing
-  groups, rather than creating separate virtual groups for each check. Provide
-  group-editor controls to combine these filters with existing name patterns
-  and marker conditions. Tim selected these checks on 29 November:
-  - Items: Marked as junk.
-  - Items: Stolen.
-  - Crafting: Created by me (the current character): confirmed for D9; feasibility already established.
-  - Crafting: Created by selected character, subject to verifying reliable identity.
-  - Crafting: Created by my account, subject to verifying reliable creator/account data.
-  - Crafting: Daily Writ Items split by the seven crafts, covering the regular
-    three-day cycle across all crafting levels and independently of creator.
-  - Items: Bind on equip.
-  - Tradeable: Bind on equip (tradeable).
-  - Tradeable: Tradeable bind on pickup: temporarily tradeable BoP items.
-  - PVP (My Alliance): match listed alliance-specific IDs for the current character's alliance.
-  - PVP (Not My Alliance): match listed IDs for another alliance, including in
-    combination with patterns or markers.
-    Both checks use the recorded alliance-specific IDs; shared and unlisted
-    items match neither check. Verify the IDs and storage contexts.
-  - Items: Treasures: items marked "Treasure" in game and sold to fences; verify API support.
-  Sellable is not a standalone check: a sellable group could combine treasure,
-  junk and possibly an FCO marker, subject to the agreed combination logic.
-  Define each check precisely, especially binding type versus current bound/
-  tradeable state, and agree how checks combine with Include/Exclude matches
-  (AND/OR, exclusions and empty conditions). Validate ESO API availability and
-  bag/slot requirements; unavailable data must not broaden matches. Reuse the
-  shared runtime group matcher so tracking, notifications, AutoCategory and
-  group transfers gain the filters without separate matching implementations.
-  Inspect the existing Miscellaneous virtual group for relevant prior art.
-  Preserve existing groups and add saved-schema/downgrade protection as needed.
-  Selected for specification by Tim on 29 November after D12 completion.
-  [Draft specification](<../DevDocs/Work In Progress/GroupPatternFilters/001 GroupPatternFilters - Specification.md>)
-  and [provisional implementation plan](<../DevDocs/Work In Progress/GroupPatternFilters/002 GroupPatternFilters - Implementation Plan.md>)
-  capture the selected checks, creator/alliance semantics, shared matching, editor
-  controls and schema/downgrade safeguards. The scope revision requires
-  independent review and renewed spec approval; plan review,
-  approval and explicit coding approval remain pending.
-  Tim subsequently requested removal of D12's crafted compatibility row and
-  legacy transfer path; existing key assignments remain. Currency Panel group
-  totals remain separate under D11.
 - **D11. Group Totals on the Currency Panel:** Show item-group counts as
   totals only, without individual item rows. Requested locations: "backpack/bag";
   clarify the intended location split when specifying this feature. Consider
@@ -279,7 +241,7 @@ They may be refined or discarded during future triage.
   determine how to identify suitable items and handle unavailable saved
   conditions. A recorded completion does not prove the items remain in storage.
   Prior feasibility evidence is in the
-  [group-filter spike](<../DevDocs/Work In Progress/GroupPatternFilters/004 GroupPatternFilters - Feasibility Spike.md>).
+  [group-filter spike](<../DevDocs/Archive/GroupPatternFilters/004 GroupPatternFilters - Feasibility Spike.md>).
 
 C1, D5, F8, F15, F17 and F18 are grouped for discussion as **Quieter Panels and Quick
 Controls**: [draft specification](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)

@@ -21,6 +21,10 @@ If there is only one investigation rather than a useful set of buttons, the
 temporary Debug Key flow can instead show instructions on the first press and
 run the diagnostic on the second, then restore normal Debug Key behavior.
 
+The retained AutoCategory bank investigation is an exception: start it from
+Temporary Investigations or use `/icbankinvestigation` at a personal bank. It
+asks for confirmation and does not intercept the Debug Key.
+
 For results that need to be read outside the game, append a report using
 `DiagnosticLog.RecordTestReport`. Tell the tester to `/reloadui` or log out to
 persist it; do not ask them to copy chat output. This intentionally writes to

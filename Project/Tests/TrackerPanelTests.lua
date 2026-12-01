@@ -3057,30 +3057,21 @@ function this.GetTrackerPanelTests()
         this.UpdateEventRegistry = registry
     end)
 
-    Add("Debug key runs tests without the long tracker performance benchmark", function()
+    Add("Debug key runs tests even when the bank is open", function()
         local previous, previousReport = this.RunTests, this.ReportItemTransferDiagnostics
-        local previousContext = this.GetItemTransferContext
+        local previousContext, previousInvestigation = this.GetItemTransferContext, this.AutoCategoryInvestigation
         local arguments, reported
         this.RunTests = function(value) arguments = value end
         this.ReportItemTransferDiagnostics = function() reported = true end
-        this.GetItemTransferContext = function() return nil end
+        this.GetItemTransferContext = function() return { key = "bank" } end
+        this.AutoCategoryInvestigation = { RunIfBankOpen = function() error("Debug key must not start the investigation") end }
         this.Debug()
         this.RunTests = previous
         this.ReportItemTransferDiagnostics = previousReport
         this.GetItemTransferContext = previousContext
+        this.AutoCategoryInvestigation = previousInvestigation
         assert(arguments == "verbose copy autocategory")
         assert(reported, "Debug key must include read-only Item Transfers diagnostics")
-    end)
-
-    Add("Debug key runs the bank investigation without arming", function()
-        local previous, run, reports = this.AutoCategoryInvestigation, this.RunTests, this.ReportItemTransferDiagnostics
-        local invoked = 0
-        this.AutoCategoryInvestigation = { RunIfBankOpen = function() invoked = invoked + 1; return true end }
-        this.RunTests = function() error("Normal tests must not run when the bank test handles the key") end
-        this.ReportItemTransferDiagnostics = function() error("Normal diagnostics must not run") end
-        this.Debug()
-        this.AutoCategoryInvestigation, this.RunTests, this.ReportItemTransferDiagnostics = previous, run, reports
-        assert(invoked == 1)
     end)
 
     Add("AutoCategory bank investigation verifies item identity and stops safely", function()
@@ -3110,6 +3101,7 @@ function this.GetTrackerPanelTests()
             local env = setmetatable({
                 InventoryCompanion = addon, BAG_BACKPACK = 1, INVENTORY_BACKPACK = 1, INVENTORY_BANK = 2,
                 EVENT_INVENTORY_SINGLE_SLOT_UPDATE = 1,
+                SLASH_COMMANDS = {},
                 PLAYER_INVENTORY = { inventories = {
                     [2] = { listView = {}, currentContext = "bankSearch" },
                 } },
@@ -3152,6 +3144,7 @@ function this.GetTrackerPanelTests()
             end
             local chunk = assert(loadstring(AutoCategoryInvestigationSource))
             setfenv(chunk, env)()
+            fixture.slashCommands = env.SLASH_COMMANDS
             function fixture:Select()
                 assert(addon.AutoCategoryInvestigation.RunIfBankOpen())
                 assert(self.selected and self.selected.id == "123")
@@ -3164,7 +3157,8 @@ function this.GetTrackerPanelTests()
         end
 
         local success = NewFixture()
-        success:Select()
+        success.slashCommands["/icbankinvestigation"]()
+        assert(success.selected and success.selected.id == "123")
         success.addon.AutoCategoryInvestigation.Start(success.selected)
         success.addon.AutoCategoryInvestigation.RecordEmptyLink(2, 0, "alpha")
         success:Drain()
@@ -3175,6 +3169,12 @@ function this.GetTrackerPanelTests()
         assert(success.reports[1]:find("Empty-link predicate checks: 1", 1, true))
         assert(success.reports[1]:find("rows=1 relevant=1 context=bankSearch", 1, true))
         assert(success.reports[1]:find("Item returned to its original slot", 1, true))
+
+        local closed = NewFixture()
+        closed.addon.GetItemTransferContext = function() return nil end
+        closed.slashCommands["/icbankinvestigation"]()
+        assert(not closed.selected and #closed.moves == 0
+            and closed.errors[1] == "Open a personal bank before starting the investigation.")
 
         local occupied = NewFixture()
         occupied:Select()
@@ -3335,6 +3335,20 @@ function this.GetTrackerPanelTests()
         assert(explanationIndex < copyIndex, "Profile-copy explanation must precede the dropdown")
         assert(options[#options].name == "Debugging" and options[#options].type == "submenu",
             "Debugging must be the final expander")
+        local investigations
+        for _, control in ipairs(debugging.controls) do
+            if control.name == "Temporary Investigations" then investigations = control end
+        end
+        local bankInvestigation
+        for _, control in ipairs(investigations.controls) do
+            if control.name == "AutoCategory bank investigation" then bankInvestigation = control end
+        end
+        local previousInvestigation = this.AutoCategoryInvestigation
+        local invoked = 0
+        this.AutoCategoryInvestigation = { Run = function() invoked = invoked + 1 end }
+        bankInvestigation.func()
+        assert(invoked == 1)
+        this.AutoCategoryInvestigation = previousInvestigation
         for index = integrationsIndex + 2, #options do
             assert(options[index].type == "submenu", "Only expanders may follow the integration introduction")
         end

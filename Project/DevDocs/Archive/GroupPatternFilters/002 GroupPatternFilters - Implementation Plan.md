@@ -1,6 +1,6 @@
 # Additional Group Filters: implementation plan
 
-Status: APPROVED - implementation authorized
+Status: HISTORICAL - implementation accepted and archived
 TODO item: [D9](../../../Tasks/TODO.md)
 Spec: [001 GroupPatternFilters - Specification.md](<001 GroupPatternFilters - Specification.md>) (scope revision approved)
 Post-implementation record: [006 GroupPatternFilters - Post-Implementation Changes.md](<006 GroupPatternFilters - Post-Implementation Changes.md>)
@@ -17,8 +17,8 @@ before independent plan review; retain separate plan approval and GO-to-code gat
 
 ## Current implementation and prior art
 
-Inspected source baseline: `e6d71f68` on main, plus the separate uncommitted
-changelog editorial revision. No runtime changes for D9 have been made.
+Historical planning baseline: `e6d71f68` on main, plus the separate uncommitted
+changelog editorial revision. At that point no runtime changes for D9 had been made.
 
 - [ItemDatabase.lua](../../../../Tracking/ItemDatabase.lua):
   `ValidateSavedRules` (line 346), `ValidateSavedRuleProfiles` (441),
@@ -476,6 +476,6 @@ in the control clarification or its wiring. Reviewed plan SHA-256:
   `Init.lua` `B5A05D826ED70E9427CA424B389AEB7322D9334B46744F7CFF6E6EBDD553BF1B`.
 - Independent code review and offline tests: COMPLETE. In-game evidence: PENDING.
 - Approved in-game/migration scope and actual results: PENDING.
-- Feature acceptance, completed-work/archive closeout: PENDING.
-- Commit/merge authorization for D9: PENDING.
+- Feature accepted by Tim on 2026-12-01; archive and commit/merge authorized.
+  Acceptance does not mark unperformed in-game checks as passed.
 - Release: separate process; not authorized by this planning request.

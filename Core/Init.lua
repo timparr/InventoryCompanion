@@ -250,8 +250,7 @@ function this.RunWritInvestigation()
 end
 
 function this.Debug()
-    -- Temporary investigation hook; remove it when the AutoCategory bank investigation is finished.
-    if this.AutoCategoryInvestigation.RunIfBankOpen() then return end
+    -- Ephemeral control: temporarily repurpose for investigations, then restore this test path.
     this.RunTests("verbose copy autocategory")
     this.ReportItemTransferDiagnostics()
 end
