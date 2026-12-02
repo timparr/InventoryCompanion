@@ -71,19 +71,21 @@ material, not approved implementation scope.
   storage beyond backpack, bank, subscriber bank, and the optional craft bag.
   The existing Untracked filter already covers those bags; do not reimplement it.
   "All owned" storage beyond that scope is not established by the current scan.
-- **D5. Global Panel Show/Hide Context Menu:** Add a right-click option on any
-  panel to show/hide all HUD overlays collectively.
+- **D5. Global Panel Show/Hide:** Add an account-wide settings toggle and
+  hotkey to show/hide the tracker, currency panel and standalone progress bars
+  collectively.
 - **D6. Consolidated Gained Messages:** Buffer rapid-fire item pickups (under
   one second) into a single summary chat/HUD message.
 - **D7. World Chest Indicators:** Add persistent floating icons over known
   house chests showing nicknames and stack states.
 - **D8. Wizard's Wardrobe Integration:** Add gear set checks, quick deposit
   keybinds, and inter-character gear sync.
-- **D11. Group Totals on the Currency Panel:** Show item-group counts as
-  totals only, without individual item rows. Requested locations: "backpack/bag";
-  clarify the intended location split when specifying this feature. Consider
-  renaming the Currency Panel to Summary Panel if it includes broader item/group
-  summaries.
+- **D11. Group Summaries:** Explore fixed header-only group rows on the Item
+  Tracker and single group values on the Currency Panel, without individual item
+  rows. Requested locations: "backpack/bag"; clarify the intended location split.
+  Consider renaming the Currency Panel to Summary Panel if it includes broader
+  item/group summaries. See the
+  [draft specification](<../DevDocs/Work In Progress/GroupSummaries/001 GroupSummaries - Specification.md>).
 ---
 
 ## Section E: 🏗️ Post-V1 Refactoring Tickets
@@ -132,9 +134,10 @@ They may be refined or discarded during future triage.
 - **F2. Summed Character and Bank Currency Balances:** Offer a combined total
   for currencies held in both locations, distinct from the existing combined
   cell that displays the two balances separately.
-- **F3. Dedicated Resource Editor Tab:** Consider configuring currencies and
-  capacity resources in a dedicated Resources tab in the custom editor rather
-  than only through LibAddonMenu.
+- **F3. Dedicated Resource Editor Tab:** Add a currency management tab to the
+  custom editor rather than keeping currency management in LibAddonMenu.
+  Discuss the detailed layout and placement of capacity controls. See the
+  [draft specification](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>).
 - **F4. Currency Panel Overlap and Visibility:** Broader panel repositioning
   and mode-specific visibility remain shelved beyond D10.3's settings-open
   overlay. Any additional behavior needs a fresh discussion. See the
@@ -164,12 +167,15 @@ They may be refined or discarded during future triage.
 - **F12. Per-Character Tracker Placement:** Consider saving the item tracker
   window position separately for each character while keeping other settings
   account-wide.
-- **F13. Combat HUD and Notification Controls:** Optional combat suppression,
-  configurable independently by panel and notification area/type (for example,
-  mute notifications while leaving panels visible). Detect combat entry/exit;
-  restore normal visibility and notification behavior on exit without changing
-  saved preferences. Discuss which areas are independently configurable and
-  whether suppressed notifications are discarded or summarized afterward.
+- **F13. Adapt to Combat:** Explore optional combat adaptations, including
+  possible changes beyond panels and notifications. One idea is to extend the
+  global panel-visibility control with **Show**, **Hide** and **Hide in combat**
+  modes. Also consider independent
+  controls for panel and notification areas/types, such as muting notifications
+  while leaving panels visible. Detect combat entry/exit and restore the
+  appropriate behavior without changing individual preferences. Discuss hotkey
+  behavior, which areas are independently configurable, and whether suppressed
+  notifications are discarded or summarized afterward.
   Separate future idea, not part of D10's current implementation scope.
 
 - **F14. Whole-Addon Gamepad Review:** Test the entire addon in gamepad mode,
@@ -224,10 +230,10 @@ They may be refined or discarded during future triage.
   verifies and logs only or also heals; this needs a root-cause finding first
   and a spec change. Not started.
 
-- **F17. Debug Panel Shortcuts (Mini-TODO):** Consider making diagnostic
-  commands easier to run or copy from the debugging panel, such as buttons
-  for common scripts and a separate area for the existing Add Groups actions.
-  The Debug Key already runs `/ictest verbose copy autocategory`.
+- **F17. Debug Panel:** Explore a persistent panel toggled by the Debug Key,
+  with buttons for debug commands and possible future log viewing. The Debug Key
+  currently runs `/ictest verbose copy autocategory` directly. See the
+  [draft specification](<../DevDocs/Work In Progress/DebugPanel/001 DebugPanel - Specification.md>).
 
 - **F18. Improve First-Run Defaults:** Make notifications and the item tracker
   panel less noisy by default. Improve initial panel positions so panels do not
@@ -243,12 +249,13 @@ They may be refined or discarded during future triage.
   Prior feasibility evidence is in the
   [group-filter spike](<../DevDocs/Archive/GroupPatternFilters/004 GroupPatternFilters - Feasibility Spike.md>).
 
-C1, D5, F8, F15, F17 and F18 are grouped for discussion as **Quieter Panels and Quick
-Controls**: [draft specification](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
-and [provisional implementation plan](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/002 QuieterPanelsAndQuickControls - Implementation Plan.md>).
-The bundle is approved for document drafting only; detailed behavior, independent
-reviews, spec/plan approvals and GO to code remain pending.
-C1 and D5 are provisional additions and may be removed during spec discussion.
+F3, F15, F18 and D5 form the current **Quieter Panels and Quick Controls** discussion
+list: [specification](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
+and [implementation plan](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/002 QuieterPanelsAndQuickControls - Implementation Plan.md>).
+Tim approved the spec and plan and gave GO to code after the independent plan
+review; review findings must be resolved before implementation.
+C1 and F8 were in the earlier draft but are omitted from the current discussion
+list; F17 has moved to its own draft spec.
 
 Source design history: [Currency Preferences](../DevDocs/Archive/CurrencyPanel/CurrencyPreferences.md)
 and [Currency Panel Implementation Plan](../DevDocs/Archive/CurrencyPanel/ImplementationPlan.md),

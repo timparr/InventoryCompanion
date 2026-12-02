@@ -1,334 +1,506 @@
 # Quieter Panels and Quick Controls: implementation plan
 
-Status: PROVISIONAL - not approved; coding not authorized
-TODO items: [C1, D5, F8, F15, F17 and F18](../../../Tasks/TODO.md)
-Spec: [001 QuieterPanelsAndQuickControls - Specification.md](<001 QuieterPanelsAndQuickControls - Specification.md>) (draft, not approved)
+Status: APPROVED by Tim - independent review findings pending; coding gated on review
+TODO items: [F3, F15, F18 and D5](../../../Tasks/TODO.md)
+Spec: [001 QuieterPanelsAndQuickControls - Specification.md](<001 QuieterPanelsAndQuickControls - Specification.md>) (approved 2026-12-02)
 Owner: @Tim-P
-Updated: 2026-11-28
-Inspected source baseline: local `main`, `e81c097c`; existing README/TODO edits
-are unrelated working changes and must be preserved.
+Updated: 2026-12-02
+Inspected source baseline: `main`, `911d553c`
 
 Follow the [feature development process](../../../Processes/FeatureDevelopment.md).
-This plan describes proposed implementation contracts, not completed changes.
-
-C1 and D5 are provisionally included at the author's request and may be removed
-during spec discussion. Their tasks remain conditional on resolving product
-questions and inspecting the selected implementation paths. Other shortlist
-entries remain outside scope.
-
-## Open questions
-
-| ID | Question | What is needed to resolve it |
-|---|---|---|
-| Q1 | What exact new default matrix and startup/profile behavior should be implemented? | **Behavior decision:** resolve spec Q1-Q2 before freezing migration or tracker contracts. |
-| Q2 | What visibility controls and settings-preview behavior are wanted? | **Behavior decision:** resolve spec Q3, then trace the chosen restore route and preview exception. |
-| Q3 | Which diagnostic routines and output/copy controls belong here? | **Behavior decision:** resolve spec Q4; do not add a generic script runner. |
-| Q4 | How should pending first placement be represented and completed for late-enabled panels or insufficient viewport space? | **Investigation:** establish size readiness and reuse feasibility for existing geometry helpers; **behavior decision:** resolve spec Q5 before committing placement policy. |
-| Q5 | How do supported schema-15 readers reject the proposed schema, and how can old effective sparse defaults be preserved? | **Investigation:** inspect the schema-15 boundary and profile-copy/reset contracts; add an isolated previous-reader fixture and prove rejection before in-game changes. |
-| Q6 | Which toolbar actions and all-bank data flow are required? | **Behavior decision:** resolve spec Q6; **Investigation:** trace tracker location filtering and existing action handlers before choosing shared setters or a runtime mode. |
-| Q7 | How should global visibility interact with individual settings, scene preview and restoration? | **Behavior decision:** resolve spec Q7; **Investigation:** trace all panel refresh/visibility writers and the chosen independent restore endpoint. |
+Focused spec re-review identified a capacity-row grouping question; Tim
+confirmed that capacity rows follow the same behavior as currency rows.
+Independent focused re-review found no material inconsistency in that
+correction. Tim approved the plan and gave a conditional GO to code; independent
+plan review findings must be resolved before implementation. Tests remain pending.
 
 ## Current implementation and prior art
 
-- [Core/Constants.lua](../../../../Core/Constants.lua) declares built-in rule
-  display defaults and `defaultsAccount.PanelSettings`: Tracker at (50, 50),
-  Currency at (50, 150), empty tracker entries shown.
-- [Banking/ProgressBarResources.lua](../../../../Banking/ProgressBarResources.lua)
-  supplies capacity offsets (50, 90)/(50, 130), capped currency bars from (50, 170),
-  and prepares missing bar layouts in `InitializeProgressBarResources`.
-- [Tracking/ItemDatabase.lua](../../../../Tracking/ItemDatabase.lua):
-  `ResolveItemDisplay` resolves legacy versus explicit chat/HUD flags;
-  `PrepareSavedVariables` validates/migrates profiles before ZOS constructors;
-  `GetSettingsProfile` selects profile ownership; `SavePanelLayout` saves normal
-  or character-indexed scene positions; `RefreshProfileSettings` refreshes bars,
-  currency, tracker and `PanelLayout.OnProfileChanged`.
-  Built-in overrides are sparse and normalized against defaults, so changing
-  constants alone would change existing users' inherited choices.
-- [Tracking/PanelLayout.lua](../../../../Tracking/PanelLayout.lua):
-  `RegisterPanel` reads a prepared normal layout; `EnterContext` applies saved
-  coordinates directly in normal context and corrects collisions in supported
-  scenes. `CompleteInitialization` runs after panel creation. `NormalVisible`
-  and `UpdateVisibility` centrally decide visibility, including a gamepad
-  currency-settings preview exception.
-- [Tracking/ItemTrackerPanel.lua](../../../../Tracking/ItemTrackerPanel.lua):
-  `PopulateBaseRow` saves expansion through `SetRuleFlag`;
-  `ChooseLayout` combines preferred expansion, previous layout and row budget.
-  Its right-click menu already offers show/hide-empty.
-- [Tracking/CurrencyPanel.lua](../../../../Tracking/CurrencyPanel.lua):
-  `GetCurrencyPanelSettingsControls` owns resource settings;
-  `RefreshCurrencyPanel` sets hidden state based on eligible entries;
-  `InitCurrencyPanel` registers layout and mouse handlers.
-- [Core/Settings.lua](../../../../Core/Settings.lua) constructs the Debugging
-  LAM submenu and confirmed FCO test-group buttons.
-  [Core/Init.lua](../../../../Core/Init.lua) `Debug` calls
-  `RunTests("verbose copy autocategory")`; initialization creates bars, tracker,
-  currency and settings before `PanelLayout.CompleteInitialization`.
+- [Core/Init.lua](../../../../Core/Init.lua) initializes the diagnostic log and
+  FCO groups, calls `PrepareSavedVariables` before the two ZOS constructors,
+  validates profiles, initializes helpers/resources and panels, creates
+  settings, completes layout, then registers demand-based events.
+- [Tracking/ItemDatabase.lua](../../../../Tracking/ItemDatabase.lua)
+  validates and stages every saved profile before committing migrations.
+  `GetSettingsProfile` chooses account or character settings;
+  `RefreshProfileSettings` refreshes bars, currency, tracker, layout and events.
+  Rule display values are sparse overrides of
+  [Core/Constants.lua](../../../../Core/Constants.lua) and are normalized;
+  changing baseline constants would alter existing users' effective choices.
+- [Tracking/CurrencyPanel.lua](../../../../Tracking/CurrencyPanel.lua)
+  prepares currency preferences, renders currency/capacity entries, records
+  notification baselines and owns currency notifications. The zero-balance
+  setting hides a currency row only when all selected locations are zero.
+  `ShowCurrencyNotification` and `ShowCurrencyTransfer` currently send both
+  chat and HUD; currency notification enablement is independent of panel rows.
+- [Core/Events.lua](../../../../Core/Events.lua) shares inventory, currency and
+  capacity listeners between panels, bars and notifications. It prunes queued
+  refreshes when their consumer predicate becomes false.
+- [Tracking/PanelLayout.lua](../../../../Tracking/PanelLayout.lua) centrally
+  applies visibility, with special scene and gamepad preview paths; panel
+  refreshes also write hidden state before asking layout to update.
+  [Banking/ProgressBarResources.lua](../../../../Banking/ProgressBarResources.lua)
+  prepares missing bar settings and normal layouts;
+  [Banking/ResourceProgressBars.lua](../../../../Banking/ResourceProgressBars.lua)
+  initializes and refreshes the controls.
+- [Core/Settings.lua](../../../../Core/Settings.lua) owns the top-level LAM
+  controls. [Bindings.xml](../../../../Bindings.xml) routes keybinds to addon
+  endpoints, and `Initialize` registers their display names.
+- [Tracking/EditPanelTabManager.lua](../../../../Tracking/EditPanelTabManager.lua)
+  owns editor navigation, per-visit undo and window geometry. The existing
+  item editor has Show/Notify popovers; the AutoCategory editor has row arrows,
+  block selection and movement controls. Its ordering helper is coupled to
+  AutoCategory data; reuse only a suitable extracted ordering algorithm, not
+  AutoCategory integration state or mutations.
+- Currency rows currently have an independent `showCompact` and per-location
+  `hidden` flags. An included row with no selected location is shown in red in
+  settings but contributes no HUD value. Existing ordering and resource
+  discovery are in `GetResourceSettingsRows`, `SaveSettingsRowOrder` and
+  `GetResourceEntries` in CurrencyPanel.
 
 ## Technical options and decisions
 
 | ID | Alternatives and trade-offs | Recommendation | Agreed choice and evidence |
 |---|---|---|---|
-| D1 | Change defaults directly or snapshot old effective choices during migration. | Preserve old effective values before changing defaults; direct constant replacement is unsafe. | PENDING exact matrix and migration assessment. |
-| D2 | Save collapsed flags or overlay startup expansion in tracker runtime state. | Runtime overlay integrated with `ChooseLayout`, not saved-rule mutation. | PENDING spec Q2. |
-| D3 | Hide only in rendering or gate all central visibility decisions. | One currency master predicate used by renderer/layout; keep notification demand independent. | PENDING spec Q3. |
-| D4 | Fixed offsets or measured one-time placement. | Existing PanelLayout ownership with explicit pending placement; do not infer newness from coordinates. | PENDING size/overflow investigation. |
-| D5 | New debug window/module or existing LAM buttons. | Extend the existing Debugging submenu; reuse `Debug`/agreed entry points. | PENDING exact button list. |
-| D6 | Separate toolbar preferences versus shared existing action state. | Reuse empty-item state; decide all-bank representation only after its semantics are agreed. | PENDING spec Q6 and implementation trace. |
-| D7 | Global saved master flag versus runtime visibility override. | Central session override in PanelLayout, combined with individual eligibility. | PENDING spec Q7 and visibility trace. |
+| T1 | Change shared defaults or seed explicit choices only on a fresh installation. | Keep baseline defaults unchanged; seed explicit first-run values before panels and notifications initialize. | Tim agreed to first-run seeding on 2026-12-02. Overall plan approval remains pending. |
+| T3 | Hide each panel by mutating its saved setting, or apply a central visibility override. | Persist one account-wide flag and compose it last in layout visibility, leaving individual choices intact. | Plan approved by Tim on 2026-12-02; individual panel choices remain intact. |
+| T4 | Add a schema bump or use schema 16 with a compatible representation. | Keep schema 16. | Tim confirmed on 2026-12-02 that this release already has its schema bump and accepts losing the new hide-all setting when using an older DEV build. No additional bump is needed. |
+| T5 | Fixed first-run coordinates or a placement/reflow algorithm. | Seed the specified normal-layout coordinates only; retain existing scene behavior. | Tim chose the specified initial positions and no separate small-screen behavior. |
+| T6 | Build currency controls in LAM or a dedicated editor tab. | Add the specified tab; share resource data and appropriate row/order helpers while keeping currency behavior independent of AutoCategory. | Tim chose the tab and mockups and approved the plan on 2026-12-02. |
 
 ## SavedVariables changes and migration
 
-Current schema is 15. Proposed additions below are provisional, not an approved
-representation:
+Current DEV `SettingsVersion` is 16. The published `v1.9.0` reader is schema
+15. A schema-16 DEV reader also exists: the offline runner pins commit
+`72506328`, while `911d553c` is the latest inspected DEV baseline. Therefore
+schema-15 rejection alone does not establish safety for older schema-16 DEV
+builds, and no second bump is planned.
 
-```lua
-PanelSettings = {
-    Tracker = { startCategoriesCollapsed = false },
-    Currency = { showCurrencyPanel = true },
-}
-```
+### Proposed SavedVariables file shape
 
-Both fields follow existing profile ownership. First-placement provenance may
-require an additional panel field; its shape is PENDING Q4. No saved runtime
-expansion overlay is proposed.
-The recommended session-only global hide adds no saved field. Toolbar empty-item
-control reuses its existing field. Any stored all-bank or global-hide preference
-requires separate representation/migration assessment after Q6-Q7 are resolved.
+This is the relevant hierarchy after the change, not a complete file or a
+literal set of values. Field names for the new settings are provisional.
+`<account>`, `<character>`, `<currencyType>` and `<location>` are placeholders;
+currency types and locations use ESO's numeric IDs. DEV uses the global shown
+below; release uses `InventoryCompanion_SavedVariables` with the same shape.
+Fields marked existing may be sparse or absent, and omitted data is preserved.
 
-A schema bump is required before adding fields older builds cannot preserve.
-Proposed next schema: 16, subject to checking that it remains available when
-coding starts. Synchronize schema declarations and boundary tests, not addon
-release versions as part of drafting.
+**New fields only:**
 
-Migration must:
+- **`$AccountWide.hideAllPanels`** - global hide toggle.
+- **`PanelSettings.Currency.showCurrencyPanel`** - selected-profile panel toggle.
+- **`notifyChat` and `notifyHud`** - added to each currency and capacity
+  preference in the selected profile.
 
-1. Validate and stage every account/character profile before ZOS constructors,
-   preserving unrelated values and not mutating live data on failure.
-2. Resolve schema-15 effective built-in show/notify/expansion values using the
-   old defaults before new constants are applied; retain necessary explicit
-   overrides against the new defaults. Preserve separate chat/HUD choices.
-3. Default the startup option off and currency master on for existing profiles.
-   Preserve all existing normal/scene positions, even those matching old defaults.
-4. Apply new quieter defaults and placement eligibility only to genuinely new
-   profiles/panels under the agreed boundary contract. Profile copies retain
-   source choices rather than looking like fresh installations.
-5. Prove schema-15 readers reject schema-16 data unchanged. Existing schema-14
-   fixtures are not a substitute for the immediately previous reader.
+The full hierarchy below marks these fields in **bold** and with **`<<< NEW`**.
 
-Actual migration structure, missing-field policy and previous-reader evidence:
-PENDING Q5. No saved file or schema version is changed by these documents.
+<pre>
+InventoryCompanion_SavedVariables_dev
+  Default
+    [&lt;account&gt;]
+      ["$AccountWide"]
+        version = 16                                existing
+        <strong>hideAllPanels = boolean                     &lt;&lt;&lt; NEW, account-wide</strong>
+        trackedRules                                existing profile data
+          [&lt;rule key&gt;].display                      existing sparse overrides
+        PanelSettings                               existing profile data
+          Tracker
+            showEmptyTrackedItems                   existing
+            trackerMaxRows                          existing
+            Layout_NoScene = { offsetX, offsetY }   existing
+          Currency
+            <strong>showCurrencyPanel = boolean             &lt;&lt;&lt; NEW, selected profile</strong>
+            showEmptyCurrencies                     existing
+            currencyGridColumns                     existing
+            Layout_NoScene = { offsetX, offsetY }   existing
+            currencyPreferences
+              [&lt;currencyType&gt;]
+                showCompact, order                  existing
+                locations[&lt;location&gt;].hidden        existing
+                notify                              existing, retained
+                <strong>notifyChat = boolean                &lt;&lt;&lt; NEW</strong>
+                <strong>notifyHud = boolean                 &lt;&lt;&lt; NEW</strong>
+            capacityPreferences
+              ["bag" or "bank"]
+                showCompact, order, notify          existing, retained
+                <strong>notifyChat = boolean                &lt;&lt;&lt; NEW</strong>
+                <strong>notifyHud = boolean                 &lt;&lt;&lt; NEW</strong>
+          ["capacity:bag"]
+            showBar                                 existing
+            Layout_NoScene = { offsetX, offsetY }   existing
+          ["capacity:bank"]
+            showBar                                 existing
+            Layout_NoScene = { offsetX, offsetY }   existing
+      [&lt;character&gt;]
+        version = 16                                existing
+        useCharacterItemList = boolean              existing
+        trackedRules                                existing profile data
+        PanelSettings                               same profile shape as above
+</pre>
 
-## Data, compatibility, and failure contracts
+`hideAllPanels` belongs only to `$AccountWide` and defaults to false.
+`showCurrencyPanel` defaults to true and belongs to whichever profile is
+selected by `useCharacterItemList`; currency and capacity preferences,
+tracked rules, panel settings and normal layouts also follow that profile.
+Other characters may have their own profile data even when not selected.
 
-- Validate external saved fields once at load/import: booleans for settings,
-  known placement-state shape and finite coordinates. Report malformed input;
-  preserve unrelated data and stop before partial migration.
-- Internal panel records/functions are required contracts, not fallback tables.
-  Pending size readiness must be an explicit lifecycle condition, not a broad
-  catch, arbitrary timer, or silently assumed dimensions.
-- Currency master visibility does not disable notifications, resource bars or
-  integration matching. Audit event-demand predicates separately from visibility.
-- Preserve scene placement, snapping and input-mode behavior except the explicitly
-  agreed master/preview policy.
-- No new addon dependency, manifest file, transfer action or runtime DEV flag is
-  currently proposed. Continue Lua 5.1 and existing report storage.
+The first-run seed writes choices into the existing rule, panel, location and
+layout fields above; it does not introduce a separate defaults record.
+For example, the new installation's normal offsets are Tracker `(257, 67)`,
+Currency `(261, 0)`, bank `(244, 1050)` and bag `(0, 1054)`. Existing
+installations keep their positions and effective choices. Editor grouping,
+selection and undo snapshots are visit state, not new SavedVariables.
+The Show changes use the existing visibility/location representation as
+described in Task 5; no replacement field is agreed here.
+
+### Migration and preservation
+
+Existing profiles use their existing effective defaults and data. A genuinely
+fresh installation is identified before any ZOS constructor by absence of the
+addon saved-variable global, not by an empty profile, missing field, saved
+coordinates or `itemListInitialized`. An existing table, including an empty or
+malformed one, is never classified as fresh. Carry the fresh-install decision
+only through this initialization; do not persist a misleading marker. Check
+that ESO's actual initial load semantics support this test during UAT.
+
+Stage and validate all account and character profiles before mutation as the
+current boundary does. Default missing new switches to their legacy-equivalent
+states, validate their ownership and type, preserve unknown unrelated values,
+and keep all existing positions and effective rule/notification choices.
+For each existing currency and capacity preference, initialize both destination
+flags from its effective legacy `notify` boolean when the new flags are absent;
+an existing true enables both and a false or absent value enables neither.
+Preserve already-set destination values and unrelated fields. Validate legacy
+`notify` as boolean or absent, and require the new destination flags to be
+either both absent or both boolean; reject partial or malformed pairs with
+profile/resource context before committing any migration. When retaining
+`notify`, synchronize it with the destination union on new edits so an older
+same-schema DEV reader does not interpret an enabled resource as disabled.
+Initialize new profiles through the existing copy/profile paths; they must not
+be mistaken for fresh installations. Keep the saved version at 16: the schema
+bump for this release has already been made.
+
+## Data, compatibility and failure contracts
+
+- Validate new externally editable fields before constructors; malformed values
+  fail with context and no partial migration. Do not mask internal defects with
+  fallback state or catches. Preserve the existing staged migration invariant.
+- Prove the actual schema-15 reader rejects schema-16 data unchanged. Tim
+  accepts losing the new hide-all preference when returning to an older DEV
+  build. Before using an older same-schema DEV build, follow the project rule:
+  verify safe preservation or rejection, or restore a compatible verified backup.
+  Checking older DEV builds is not a prerequisite for implementing this feature.
+- Keep addon-owned settings and functions as required contracts after validation.
+  External ESO APIs and saved input remain boundary-validated. Add the new
+  editor XML and Lua files to the DEV manifest in compatible load order; no
+  external dependency is proposed.
+- Testing uses synthetic offline profiles and inventory events. In-game
+  migration UAT requires an actual older-schema backup and the release
+  checklist's labelled backup, logout, restore, verification and recovery
+  safeguards. Never mutate live inventory or saved variables in synthetic tests.
 
 ## Implementation tasks
 
-### Task 1: Prepare schema and quieter defaults safely
+### Task 1: Prepare safe profile state and first-run defaults
 
-- Depends on: approved default matrix and data design; no other code task.
-- Spec coverage: AC1, AC3, AC7.
-- Modify `PrepareSavedVariables`, panel validation/default preparation and
-  rule-default preservation in [Tracking/ItemDatabase.lua](../../../../Tracking/ItemDatabase.lua).
-  Update [Core/Constants.lua](../../../../Core/Constants.lua) and schema value
-  in [Core/Init.lua](../../../../Core/Init.lua) only after migration is defined.
-- Contract: the boundary stages all profiles under the new schema, preserves old
-  effective values, and establishes typed options and placement provenance.
-  New-profile initialization consumes the approved defaults; profile copy/import
-  uses the same validation and preserves source choices.
-- Wiring: retain `Initialize -> PrepareSavedVariables -> ZO_SavedVars` order.
-  Check `SetUseCharacterItemList`, `CopyProfile`, `RefreshProfileSettings`, and
-  reset paths for the new fields; no repeated consumer nil-guards.
-- Verify with focused additions to
+- Depends on: approved spec/plan; no code-task prerequisite.
+- Spec coverage: AC2, AC3, AC6, AC7.
+- Files/methods and affected callers: `Initialize` in
+  [Core/Init.lua](../../../../Core/Init.lua);
+  `PrepareSavedVariables`, `ValidatePanelSettings`,
+  `ValidateSavedRuleProfiles`, `UpdateRuleFlag`, `SetUseCharacterItemList`,
+  `CopyProfile` and `RefreshProfileSettings` in
+  [Tracking/ItemDatabase.lua](../../../../Tracking/ItemDatabase.lua);
+  `InitializeProgressBarResources` in
+  [Banking/ProgressBarResources.lua](../../../../Banking/ProgressBarResources.lua);
+  `InitializeCurrencyPanelPreferences` and `InitCurrencyPanel` in
+  [Tracking/CurrencyPanel.lua](../../../../Tracking/CurrencyPanel.lua).
+- Changes and contracts: identify fresh installation before
+  `PrepareSavedVariables`; validate and migrate new fields and ownership in its
+  all-profile staging, including retained backups and profiles not selected.
+  After constructors and prepared profile state, but before bar and
+  panel initialization, seed the exact spec matrix and normal positions into
+  the initial account profile. Use explicit sparse overrides, checking their
+  resolved values with `ResolveItemDisplay`; do not change shared built-in
+  defaults. Set tracker row limit/empty flag, gold and Tel Var locations,
+  zero-balance policy, bag/bank bar settings and all four specified coordinates.
+  Seed currency preferences after currency discovery but before
+  `InitializeCurrencyPanelPreferences` can apply its existing first-init
+  policy; do not suppress required resource initialization.
+- Caller order and data flow: `Initialize` captures fresh status, validates
+  saved input, constructs account/character profiles, prepares rules and
+  resources, applies the one-time seed at the correct points before each
+  dependent renderer or notification baseline, then initializes panels,
+  settings, layout and event registry. Profile switch/copy uses existing paths
+  and retains copied settings rather than reseeding.
+- Preservation/error handling: no existing installation receives the seed.
+  Validate all input before mutation and retain unrelated data. Coordinate
+  seeding with Task 2's selected notification representation; don't call
+  runtime UI/event setters before their dependencies exist.
+- Verification: focused additions to
   [SavedVariablesTests.lua](../../../Tests/SavedVariablesTests.lua) and existing
-  rule/default tests, including old inherited choices and unchanged coordinates.
+  currency/tracker/layout tests cover exact effective matrix and positions,
+  existing sparse profiles, empty/malformed input, profile switch/copy,
+  all-profile failure atomicity, notification destination migration for currency
+  and capacity, retained backups, and actual older released-reader behavior.
 
-### Task 2: Place genuinely new panels using measured dimensions
+### Task 2: Preserve notification destinations independently of display
 
-- Depends on: Task 1 placement provenance; spec Q5 and plan Q4 resolved.
-- Spec coverage: AC2, AC3.
-- Modify `RegisterPanel`, `CompleteInitialization` and `OnProfileChanged` in
-  [Tracking/PanelLayout.lua](../../../../Tracking/PanelLayout.lua).
-  Proposed new local `PlaceInitialPanels` receives the active profile, ordered
-  eligible controls, measured rectangles and viewport; calculates the agreed
-  layout and saves only newly eligible positions through `SavePanelLayout`.
-- Trace dimension finalization in `InitItemTrackerPanel`, `RefreshItemTrackerPanel`,
-  `InitCurrencyPanel`, `RefreshCurrencyPanel` and resource-bar creation.
-  Wire placement after sizes are ready and before initial final visibility.
-  Hook late enablement only through the agreed explicit placement state.
-- Reuse geometry helpers where their contracts fit; do not run scene obstacle
-  displacement as an unexamined first-run substitute.
-- No reflow of saved panels on routine refreshes or viewport changes. Placement
-  completion must not leave a partial saved arrangement on validation failure.
-- Verify variable heights, disabled/late-enabled controls, saved/default-equal
-  coordinates and overflow policy in
-  [PanelLayoutTests.lua](../../../Tests/PanelLayoutTests.lua).
+- Depends on: Task 1 boundary validation/first-run initialization.
+- Spec coverage: AC1, AC2, AC3, AC6, AC8.
+- Files/methods and affected callers:
+  `IsCurrencyNotificationEnabled`, `SetCurrencyNotificationEnabled`,
+  `ShowCurrencyNotification`, `ShowCurrencyTransfer`,
+  `FlushCurrencyNotification`, `SeedCurrencyNotificationBaselines`,
+  `IsCapacityNotificationEnabled`, `SetCapacityNotificationEnabled`,
+  `NotifyCapacityChange`, `NotifyLiveCapacityChanges`,
+  `QueueCapacityChange`, `FlushCapacityNotification`,
+  `ShowCapacityChange` and `ShowCapacityTransfer` in
+  [Tracking/CurrencyPanel.lua](../../../../Tracking/CurrencyPanel.lua);
+  `UserWarning` in [Core/Utils.lua](../../../../Core/Utils.lua);
+  `ValidatePanelSettings` in
+  [Tracking/ItemDatabase.lua](../../../../Tracking/ItemDatabase.lua).
+- Changes and method contracts: expose currency and capacity destination
+  getters/setters with validated booleans. Initialize both flags from the old
+  effective notify value at the boundary, and seed gold chat-only on a fresh
+  installation. Derive demand from the destination union; turning both off
+  stops that resource's notification demand without affecting display.
+  Route currency gain/spend and transfer messages, plus capacity changes and
+  combined transfers, using `UserWarning`'s restricted-destination behavior.
+  For a combined capacity transfer, route once per destination in the union
+  of the affected bag/bank resources; do not emit duplicates when both select
+  the same destination. Preserve batching, load suppression and baselines.
+- Caller order and data flow: initialization seeds before baseline setup;
+  currency updates call `NotifyCurrencyChange`, which queues and flushes through
+  the two emission paths. `NotifyLiveCapacityChanges` reads both resources;
+  adapt its queueing/flush so a combined transfer can be recognized and routed
+  correctly even when only one resource has a destination enabled. Task 5's
+  editor callbacks write the selected profile and update demand/baselines.
+  Panel visibility is not an input to destination selection.
+- Preservation/error handling: no dropped enabled notification consumer when
+  the panel is disabled. Preserve old users' destinations and detect malformed
+  external fields at the boundary.
+- Verification: existing notification tests cover currency and capacity gains,
+  spends and transfers, batching, both/chat-only/HUD-only/none, differing
+  bag/bank destinations, one-resource-only enablement, no duplicate deliveries,
+  profile switches and legacy notifications.
 
-### Task 3: Add startup collapse without changing saved expansion
+### Task 3: Add the currency-panel master switch and demand gating
 
-- Depends on: Task 1 typed setting; approved startup/profile boundaries.
-- Spec coverage: AC4.
-- Proposed `InitializeTrackerStartupExpansion` in
-  [Tracking/ItemTrackerPanel.lua](../../../../Tracking/ItemTrackerPanel.lua) prepares
-  a per-profile session override before first tracker rendering.
-  Modify `ChooseLayout` to consume it as an initial preference and retain manual
-  changes through normal refreshes.
-- Modify `PopulateBaseRow` click wiring so manual expansion clears that group's
-  startup override and retains existing `SetRuleFlag` semantics. Cover the
-  diagnostic layout path that also calls `ChooseLayout`.
-- `InitItemTrackerPanel` starts the session state. Wire `RefreshProfileSettings`
-  only according to the agreed Q2 profile-switch policy; scene entry must not
-  reinitialize it. Reload creates a new session.
-- Add the setting in [Core/Settings.lua](../../../../Core/Settings.lua).
-  Verify startup/manual/refresh/disabled cases and saved-flag preservation in
-  [TrackerPanelTests.lua](../../../Tests/TrackerPanelTests.lua).
+- Depends on: Task 1 validated profile field; Task 2 notification contract.
+- Spec coverage: AC1, AC3, AC5, AC6.
+- Files/methods and affected callers: `GetCurrencyPanelSettingsControls`,
+  `RefreshCurrencyPanel`, `IsCurrencyResourceVisible`,
+  `IsCapacityResourceVisible`, `HasVisibleCurrencyResources`,
+  `HasCurrencyResourcesToTrack`, `HasVisibleCapacityResources` and
+  `HasVisibleCappedCurrencyResources` in
+  [Tracking/CurrencyPanel.lua](../../../../Tracking/CurrencyPanel.lua);
+  event conditions/handlers and `UpdateEventRegistry` in
+  [Core/Events.lua](../../../../Core/Events.lua); `NormalVisible` and
+  `UpdateVisibility` in [Tracking/PanelLayout.lua](../../../../Tracking/PanelLayout.lua).
+- Changes and method contracts: create a shared currency master setter that
+  validates a boolean, writes only the selected profile, refreshes the panel
+  and layout, and reconciles event demand. Add the LAM checkbox in the currency
+  submenu. Gate panel-specific eligibility and refresh demand, including
+  capacity and capped-currency paths, without changing selected rows,
+  notification demand, independent bars, or unrelated consumers.
+- Caller order and data flow: the LAM callback invokes the setter; profile
+  switches invoke `RefreshProfileSettings`; each event condition and delayed
+  `stillNeeded` predicate consults current consumers. Re-enable rebuilds panel
+  entries before updating registrations. Central layout and its gamepad
+  settings-preview exception must not resurrect a disabled panel.
+- Preservation/error handling: retain currencies, positions and notification
+  settings through disable/enable and profile switches; shared listeners remain
+  while any other consumer needs them. Fail on invalid internal setter inputs.
+- Verification: extend
+  [TrackerPanelTests.lua](../../../Tests/TrackerPanelTests.lua) event/listener
+  transitions and existing currency/layout tests for panel-only demand, shared
+  consumers, queued refresh cancellation, profile switches and preview paths.
 
-### Task 4: Add currency master visibility and a restore route
+### Task 4: Add persistent account-wide hide-all control
 
-- Depends on: Task 1 typed setting; approved controls/preview policy.
-- Spec coverage: AC5.
-- Proposed `SetCurrencyPanelShown(enabled)` in
-  [Tracking/CurrencyPanel.lua](../../../../Tracking/CurrencyPanel.lua) writes only
-  the active profile's master boolean and refreshes panel/layout/event demand.
-  Add its LAM checkbox in `GetCurrencyPanelSettingsControls`.
-- Modify `RefreshCurrencyPanel`, `PanelLayout.NormalVisible` and the explicit
-  settings-preview exception in `UpdateVisibility` to follow one agreed rule,
-  so a later ticker cannot undo the master choice.
-- Retain notification predicates and baselines independently. Check event demand
-  in [Core/Events.lua](../../../../Core/Events.lua) rather than assuming that hidden
-  visual resources should stop notifications.
-- Wire the agreed quick restore control to the same setter; keybind/XML changes
-  are PENDING Q3, not assumed requirements. Audit reset/copy/profile-switch behavior.
-- Test hiding/restoring with empty and nonempty selections, scene/preview states,
-  retained notifications, unchanged bars and profile isolation in existing
-  currency and panel-layout tests.
+- Depends on: Task 1 validated account field and Task 3 master visibility.
+- Spec coverage: AC4, AC5, AC6.
+- Files/methods and affected callers: `UpdateVisibility`,
+  `CompleteInitialization`, `UpdateContext` and `OnProfileChanged` in
+  [Tracking/PanelLayout.lua](../../../../Tracking/PanelLayout.lua);
+  `CreateSettingsPanel` in [Core/Settings.lua](../../../../Core/Settings.lua);
+  `Initialize` and a proposed toggle endpoint in
+  [Core/Init.lua](../../../../Core/Init.lua);
+  [Bindings.xml](../../../../Bindings.xml); the panel refresh functions in
+  [Tracking/CurrencyPanel.lua](../../../../Tracking/CurrencyPanel.lua),
+  [Tracking/ItemTrackerPanel.lua](../../../../Tracking/ItemTrackerPanel.lua),
+  and [Banking/ResourceProgressBars.lua](../../../../Banking/ResourceProgressBars.lua).
+- Changes and method contracts: one validated account-wide boolean is the
+  source of truth. A shared setter writes it and requests layout visibility;
+  the settings checkbox and keybind endpoint call the same setter. Register
+  the keybind display name during initialization. In `UpdateVisibility`, apply
+  the hide-all result after normal eligibility, scene/cutscene and gamepad
+  preview exceptions, for registered tracker, currency and standalone bars.
+  Do not alter scene-only panels or the individual settings and positions.
+- Caller order and data flow: initialized account data precedes layout;
+  settings and hotkey remain usable while hidden. Panel refreshes finish by
+  applying central visibility; profile/context changes and reload reuse the
+  same account-wide flag. Restore recomputes each panel's own eligibility.
+- Preservation/error handling: no context menu action; no overwriting
+  per-panel state. Do not let a direct refresh or preview expose a panel after
+  suppression. Preserve unrelated notification and listener behavior.
+- Verification: existing panel-layout/tracker tests cover both controls, reload,
+  profile switches, mixed enabled states, preview/gamepad/scene contexts,
+  refreshes while hidden, and preserved positions/settings.
 
-### Task 5: Add named diagnostic shortcuts and document delivered behavior
+### Task 5: Add the currency and capacity editor tab
 
-- Depends on: agreed button list; no dependency on Tasks 1-4 for button wiring.
-- Spec coverage: AC6.
-- Extend `CreateSettingsPanel`'s Debugging submenu in
-  [Core/Settings.lua](../../../../Core/Settings.lua); "Run Diagnostic Tests" calls
-  [Core/Init.lua](../../../../Core/Init.lua) `Debug` directly.
-  Additional approved buttons invoke their named existing endpoints, not parsed
-  arbitrary script text.
-- Keep group-creation actions separate and their existing dialogs/readiness checks
-  intact. Explain printed/persisted output and safe conditions for running tests.
-  Add only meaningful callback-routing and mutation-confirmation regressions.
-- After implementation, update the authoritative
+- Depends on: Tasks 1-3 for prepared profile data, destination setters and
+  currency panel state. It does not depend on Task 4's global hide control.
+- Spec coverage: AC1, AC3, AC5, AC8.
+- Files/methods and affected callers: add proposed
+  `Tracking/EditPanelCurrenciesTab.xml` and
+  `Tracking/EditPanelCurrenciesTab.lua`; register both in
+  [InventoryCompanion_DEV.txt](../../../../InventoryCompanion_DEV.txt), with
+  XML before Lua and the manager loaded before tab Lua. Modify
+  `RefreshEditorChrome`, `OpenEditorTab`, `GetTab`,
+  `ToggleTrackedItemsEditor`, `IsEditorWindowOpen` and
+  `EndEditorVisit` in
+  [Tracking/EditPanelTabManager.lua](../../../../Tracking/EditPanelTabManager.lua);
+  the navigation headers in all three existing `Tracking/EditPanel*Tab.xml`
+  files; `CaptureEditorState`, `RestoreEditorState` and
+  `RefreshProfileSettings` in
+  [Tracking/ItemDatabase.lua](../../../../Tracking/ItemDatabase.lua);
+  `CreatePanelNavigation`, `CreateSettingsPanel` and LAM callbacks in
+  [Core/Settings.lua](../../../../Core/Settings.lua);
+  `GetCurrencyPanelSettingsControls`, `GetResourceEntries`,
+  `GetResourceSettingsRows`, `SaveSettingsRowOrder`,
+  `SetCurrencyLocationVisibility`, `SetSettingsRowVisibility` and
+  `ResetCurrencyPanelPreferences` in
+  [Tracking/CurrencyPanel.lua](../../../../Tracking/CurrencyPanel.lua).
+- Data/model contracts: expose or extract the smallest reusable resource
+  enumeration, effective Show/Notify and ordering operations from CurrencyPanel;
+  keep currency IDs and capacity keys as stable identities. Convert the old
+  `showCompact`/location combinations to the new effective Show semantics
+  without silently making hidden currencies visible or losing their stored
+  locations. A previously included row with no selected location becomes Show
+  None in the editor. An account-stored currency uses a direct on/off Show
+  action rather than a location popover. Currency rows show only valid
+  character/bank options; capacity rows have their appropriate yes/no Show
+  action. Currency/capacity Notify controls use Task 2's destination getters
+  and setters. None and zero balance are distinct: zero may suppress a HUD cell
+  but must not alter configured Show or editor grouping.
+- Visit-state contracts: proposed `RefreshCurrenciesEditor` builds rows from
+  the selected profile and the visit's stable group/order snapshot. At opening,
+  group currency and capacity resources with effective Show None below the
+  divider. Show changes update saved state
+  and the actual panel immediately but do not reorder the row during the
+  current visit. A newly disabled row dims, loses ordering arrows and offers
+  `[-]` only while still in the shown group; a newly enabled row in Not shown
+  offers `[+]`. These actions move the row to its matching group without
+  changing Show or Notify. Close/reopen recomputes groups. Explicit movement
+  and selected-block operations affect shown resources only; preserve the
+  relative order of selected resources and prevent crossing the divider.
+- Undo contract: extend `CaptureEditorState("currencies")` and
+  `RestoreEditorState("currencies", snapshot)` to snapshot and restore only
+  currency-tab-owned visibility, location, ordering and notification settings
+  for the selected profile. Validate a candidate before committing; keep
+  unrelated profile settings, panel positions and standalone bars unchanged.
+  `RefreshEditorChrome` owns the opening snapshot, enables Undo only when
+  changed, and invalidates it on profile/visit changes. Undo refreshes editor,
+  panel, notification baselines and event registry without invoking unrelated
+  AutoCategory mutation/recovery paths.
+- Caller order and UI wiring: register a currency scene and window with the
+  same geometry synchronization, camera/scene lifecycle and layout updates as
+  existing editors. Add the tab and `OpenCurrenciesPanel` endpoint to the
+  manager; add a Currencies button beside Tracking in each editor header and
+  the settings navigation strip under Manage. Shorten button labels to the
+  spec's mockups, retain availability gating for AutoCategory, and keep Main
+  Settings and close actions working. `ToggleTrackedItemsEditor` remembers
+  the new tab. LAM keeps only currency master, show-empty and grid columns;
+  remove the old resource list and Reset Panel action. Update the gold demo's
+  stale settings-navigation guidance.
+- State and preservation: resource model and preferences remain selected-profile
+  state; only transient list grouping, selection and opening snapshot belong to
+  the editor visit. Profile switches invalidate stale rows, selections and
+  snapshots before refreshing. Settings changes, undo, account-wide currencies,
+  newly discovered currencies, hidden entries and capacity resources all pass
+  through the same validated model and existing event/panel refresh lifecycle.
+  Retain existing panel position, standalone bars, unrelated preferences and
+  AutoCategory order.
+- Verification: focused editor and XML tests in
+  [ItemEditorTests.lua](../../../Tests/ItemEditorTests.lua),
+  [AutoCategoryEditorTests.lua](../../../Tests/AutoCategoryEditorTests.lua),
+  [CurrencyGridColumnsTests.lua](../../../Tests/CurrencyGridColumnsTests.lua)
+  and [Run-RuleTests.py](../../../Tests/Run-RuleTests.py), plus appropriately
+  scoped currency-editor cases, cover all navigation, opening/closing and
+  profile transitions; exact Show/Notify choices; old hidden/no-location
+  combinations; both directions of deferred regrouping and `[-]`/`[+]`;
+  zero-balance stability; row and block movement; undo, absence of Reset Panel,
+  notifications while hidden, and no UI overlap in approved in-game checks.
+
+### Task 6: Document and verify delivered behavior
+
+- Depends on: Tasks 1-5 and actual implementation/review results.
+- Spec coverage: AC1-AC8.
+- Files/methods and affected callers: update
   [UserManual.bbcode](<../../../Publishing/Source Documents/UserManual.bbcode>)
   and [Changelog.bbcode](<../../../Publishing/Source Documents/Changelog.bbcode>)
-  from actual delivered behavior. Preserve the unrelated optional-integrations
-  header addition. Do not change frozen 1.9.0 files.
-
-### Task 6: Add tracker toolbar shortcuts (provisional C1)
-
-- Depends on: approved Q6 behavior and completed location/action trace. Depends on
-  Task 1 only if the agreed all-bank behavior introduces saved data.
-- Spec coverage: AC8.
-- Extend tracker controls in
-  [Tracking/ItemTrackerPanel.xml](../../../../Tracking/ItemTrackerPanel.xml) and
-  [Tracking/ItemTrackerPanel.lua](../../../../Tracking/ItemTrackerPanel.lua).
-  Inspect existing title/row sizing before choosing button anchors.
-- Proposed shared `SetTrackerShowEmpty(enabled)` updates the existing profile
-  setting and calls `RefreshItemTrackerPanel`; wire both `OnTrackerMouseUp`'s
-  menu callback and the new toolbar action to it. Do not duplicate preferences.
-- Define the all-bank handler and its data flow only after spec Q6 is resolved;
-  retain existing rule flags unless the author explicitly selects a persisted
-  mode that changes them.
-- Refresh toolbar state during tracker initialization/render and
-  `RefreshProfileSettings`. Verify no overlap with title, rows or drag controls,
-  and correct selected states after settings/menu/profile changes.
-- Add focused tracker callback/state tests and approved in-game toolbar checks.
-
-### Task 7: Add shared HUD show/hide and independent restoration (provisional D5)
-
-- Depends on: approved Q7 behavior and completed visibility-writer trace.
-  Depends on Task 4's currency predicate for consistent combined visibility.
-- Spec coverage: AC9.
-- Proposed `PanelLayout.SetPanelsSuppressed(suppressed)` in
-  [Tracking/PanelLayout.lua](../../../../Tracking/PanelLayout.lua) owns the
-  agreed session override and refreshes central visibility without changing
-  individual settings, coordinates or notification demand.
-- Compose the override with individual eligibility in `UpdateVisibility`.
-  Trace direct hidden-state writes in currency, tracker and resource-bar refreshes
-  so later renders cannot bypass it. Preview, reload and profile-switch behavior
-  follow the agreed Q7 policy, not an assumed reset rule.
-- Wire a shared action into panel context menus and the independently reachable
-  restore endpoint. Exact bindings/settings/XML additions are PENDING Q7;
-  menus on hidden panels alone are not a restore solution.
-- Verify hide/restore with mixed enabled/disabled panels, currency master off,
-  scene changes and active notifications. Reuse existing panel-layout tests;
-  add in-game checks of the restore route with every panel hidden.
+  from actual delivered behavior; preserve unrelated pending edits and use the
+  current-version changelog convention.
+- Changes and contracts: describe the currency tab, Show/Notify destinations,
+  deferred regrouping and Undo, both visibility controls, selected-profile
+  versus account-wide ownership, first-run choices and notification behavior.
+  Do not change release versions or publish as part of feature work.
+- Caller wiring/state/error handling: N/A; documentation reflects actual
+  tested behavior, not a promise that pending tests succeeded.
+- Verification: review text against implemented settings and results; UAT is
+  separately approved and recorded below.
 
 ## Verification and acceptance mapping
 
 | Spec criterion | Task | Test / command | Required evidence | Actual result |
 |---|---|---|---|---|
-| AC1, AC3, AC7 | 1 | `python Project\Tests\Run-RuleTests.py --test-filter "<agreed migration/default regex>"` | New defaults exact; all old effective values/positions retained; previous-reader rejection unchanged. | PENDING |
-| AC2, AC3 | 2 | Existing panel-layout tests plus approved in-game fresh-profile/late-enable cases | Measured non-overlap/gap/viewport assertions, no saved-panel movement. | PENDING |
-| AC4 | 3 | Tracker regressions; in-game startup/manual/profile/reload checks | Once-only collapse and preserved saved preferences. | PENDING |
-| AC5 | 4 | Currency/layout regressions and in-game restore/scene/notification checks | Master respected without losing resources or alerts. | PENDING |
-| AC6 | 5 | Stubbed settings callbacks; approved Debugging button execution | Correct routine/output; no unconfirmed mutation. | PENDING |
-| AC8 | 6 | Tracker callback/state tests and in-game toolbar checks | Shared empty-item state, agreed all-bank semantics and unclipped controls. | PENDING |
-| AC9 | 7 | Combined visibility tests and in-game independent restoration | Exact overlay coverage; individual choices/alerts preserved. | PENDING |
-| AC1-AC9 | All | Offline Lua 5.1 runner, relevant full regression suite and approved UAT | Syntax/regression results and actual observed UX. | PENDING |
+| AC1 | 2, 3 | Focused currency/event tests; approved in-game toggle and notification checks | Profile ownership, selections, notification delivery and shared listener transitions. | PENDING |
+| AC2 | 1, 2 | Focused fresh-install and notification tests; approved in-game first run | Exact group, gold/Tel Var, zero-balance, row-limit and destination matrix. | PENDING |
+| AC3 | 1-3 | Existing-profile, sparse-default and profile-switch tests; approved in-game checks | Existing effective settings and positions unchanged; no reseed on profile switch. | PENDING |
+| AC4 | 4 | Binding/settings callback tests; approved in-game interaction | Either control toggles and restores the same account-wide state. | PENDING |
+| AC5 | 3, 4 | Layout tests and approved in-game scene/preview checks | All specified panels remain hidden in every specified context; restored individual settings and positions persist. | PENDING |
+| AC6 | 1-5 | Saved-variable and actual older released-reader tests; actual older-backup migration UAT | Atomic validation, unrelated-data preservation, downgrade safety and recorded recovery safeguards. | PENDING |
+| AC7 | 1 | Fresh/existing layout tests; approved in-game first run | Exact four initial positions; existing coordinates unchanged. | PENDING |
+| AC8 | 1, 2, 5 | Focused currency/capacity editor and notification tests; approved in-game tab checks | Navigation, per-resource destinations and migration, combined transfers, stable regrouping, manual +/- movement and undo. | PENDING |
 
-Use isolated test runtimes only; synthetic tests never write live SavedVariables
-or move inventory. New fixtures must contain synthetic data. Before in-game schema
-testing, label/verify DEV and RELEASE backups, select only one addon installation,
-and follow the release process's logged-out restore/recovery safeguards.
-UAT must use an actual older-schema backup; offline migration tests alone are not
-sufficient. Rendering, UI scale, clipboard support and real event delivery require
-in-game evidence, not claims from stubs.
+Run focused cases with `python Project\Tests\Run-RuleTests.py --test-filter
+"<matching test regex>"`, then the applicable full offline Lua 5.1 suite with
+`python Project\Tests\Run-RuleTests.py`. Offline stubs cannot establish actual
+UI rendering, gamepad/scene behavior or ESO event delivery; those require
+separately approved in-game checks. No test has yet run for this plan.
 
 ## Independent plan review
 
 Reviewer: PENDING
 Reviewed plan/spec revision and source identity: PENDING
-Review follows spec approval and resolution of blocking plan questions.
-
-| Finding | Evidence | Tim's decision (if needed) | Resolution / re-review |
-|---|---|---|---|
-| Not yet reviewed | No review performed | PENDING | PENDING |
+Findings, decisions, corrections and focused re-review: PENDING
 
 ## Approvals
 
-- Explicit spec approval and revision: PENDING
-- Explicit plan approval and revision: PENDING
-- Explicit GO to code: PENDING
+- Explicit spec approval: Tim approved on 2026-12-02; spec records the approved revision.
+- Explicit plan approval: Tim confirmed approval on 2026-12-02; approved
+  working-tree SHA-256 before recording approval:
+  `27C6179CDFF98A9711AE76366FA1D71C274B702DA8A64A2DBDF69F75712D9B0A`.
+- Explicit GO to code: Tim gave GO on 2026-12-02, conditional on completing
+  the independent review.
 
 ## Implementation record and deviations
 
-2026-11-28: Drafted specification and provisional plan for the approved four-item
-discussion scope. No runtime changes, migration, implementation tests or review
-performed for this feature.
-2026-11-28: Added C1 and D5 provisionally at the author's request, with open
-questions and conditional tasks. Neither addition authorizes coding.
+PENDING; review findings must be resolved before feature implementation.
 
 ## Independent code review and verification
 
 - Reviewer and reviewed diff/source identity: PENDING
-- Findings, corrections, decisions where needed, and re-review: PENDING
-- Actual test results and retained evidence: PENDING
-- Unavailable checks and remaining limitations: PENDING
+- Findings, corrections, decisions and re-review: PENDING
+- Actual test results, retained evidence and limitations: PENDING
 
 ## Acceptance and handoff
 
-- Approved in-game test scope: PENDING
-- Actual Tim-reported results: PENDING
+- Approved in-game test scope and actual results: PENDING
 - Explicit feature acceptance: PENDING
-- Current spec, user docs, TODO, completed-work index, and archive links updated: PENDING
+- Spec, user docs, TODO, completed-work index and archive links updated: PENDING
 - Commit/merge authorization and outcome: PENDING
 - Release: separate process; not authorized by feature acceptance.

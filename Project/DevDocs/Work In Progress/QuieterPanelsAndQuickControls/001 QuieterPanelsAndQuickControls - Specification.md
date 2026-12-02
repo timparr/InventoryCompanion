@@ -1,269 +1,386 @@
 # Quieter Panels and Quick Controls: feature spec
 
-Status: DRAFT - not approved
-TODO items: [C1, D5, F8, F15, F17 and F18](../../../Tasks/TODO.md)
+Status: APPROVED - implementation not authorized
+TODO items: [F3, F15, F18 and D5](../../../Tasks/TODO.md)
 Owner: @Tim-P
-Updated: 2026-11-28
-Implementation plan: [002 QuieterPanelsAndQuickControls - Implementation Plan.md](<002 QuieterPanelsAndQuickControls - Implementation Plan.md>)
+Updated: 2026-12-02
+Implementation plan: [002 QuieterPanelsAndQuickControls - Implementation Plan.md](<002 QuieterPanelsAndQuickControls - Implementation Plan.md>) (approved by Tim; independent review findings pending)
 
 ## Overview / proposed changelog text
 
-Draft wording; these changes have not shipped and the defaults remain proposals.
+Draft wording; these changes have not shipped.
 
-- **A calmer first run.** New profiles start with less item-tracker clutter and
-  fewer routine pickup notifications. Initial HUD panels are spaced apart
-  instead of starting on top of each other. Existing settings and positions stay
-  unchanged.
-- **Start with collapsed groups.** An optional Item Tracker setting starts
-  categories collapsed on login or UI reload. Expand them normally while playing.
-- **Show or hide the Currency Summary Panel.** A master control hides the panel
-  without clearing selected resources, changing notifications, or hiding
-  standalone progress bars.
-- **Run diagnostics without typing commands.** The Debugging settings provide
-  named shortcuts to existing diagnostic routines. Actions that create test
-  groups remain separate and require their existing confirmations.
-- **Tracker toolbar shortcuts.** Put common tracker controls within easy reach,
-  including show/hide-empty and a proposed all-bank mode.
-- **Hide all HUD panels together.** A shared control temporarily hides the addon
-  overlays without losing individual panel choices, with a restore control
-  available even while all panels are hidden.
+- **Show or hide the Currency Summary Panel.** Use a settings toggle instead
+  of removing each currency to hide the panel.
+- **Manage currencies in their own tab.** Configure currency display and
+  notification destinations in the addon's editor rather than a crowded
+  settings panel.
+- **A more inviting first run.** Initial settings demonstrate useful tracker,
+  notification and capacity features without overwhelming new users.
+- **Hide all panels together.** Toggle the addon's panels from settings or a
+  hotkey, without changing individual choices.
+
+## Current discussion list
+
+The list is in approximate order of implementation ease; the order may change
+as details are settled.
+
+| TODO | Name | What it is | How it works |
+|---|---|---|---|
+| F3 | Currency management tab | Give currencies and capacity resources their own editor tab. | Move resource management out of the crowded settings list into a separate tab alongside the existing editor tabs; support chat and HUD notification choices for both. |
+| F15 | Currency panel toggle | Turn the currency panel display on or off. | Add a settings toggle for the whole panel, instead of requiring users to remove every currency to turn it off. Enabled notifications continue independently. |
+| F18 | First-run defaults | Show enough to demonstrate useful features without overwhelming new users. | Show bank and bag progress bars; show Motifs and Crafting Recipes in the item panel. Enable HUD and chat notifications for Rare Mats and Harvested Materials, plus chat-only notifications for gold. Show character and bank gold and character Tel Var; hide zero-balance currencies. Hide empty tracker items, default to five visible item rows and improve initial panel positions. Gold currently notifies both chat and HUD; chat-only needs a change. |
+| D5 | Global panel visibility | Hide or show panels normally visible outside scenes. | One account-wide **Hide All Panels** toggle in top-level settings, also toggled by a hotkey. Either control can restore hidden panels; individual panel settings stay unchanged. |
+
+Group summaries and the Debug Panel are separate:
+[group-summary spec](<../GroupSummaries/001 GroupSummaries - Specification.md>)
+and [Debug Panel spec](<../DebugPanel/001 DebugPanel - Specification.md>).
+C1 and F8 are not part of this feature set.
 
 Follow the [feature development process](../../../Processes/FeatureDevelopment.md).
-The author approved the original four-item bundle for document drafting, then
-added C1 and D5 provisionally on 28 November. Either may be removed during spec
-discussion. This does not approve unresolved behavior or authorize coding.
-
-## Open questions
-
-| ID | Question | Blocking phase and why |
-|---|---|---|
-| Q1 | Which built-in groups should notify/show by default, should empty tracker items be hidden, and should new groups start collapsed? | Spec: "less noisy" needs an exact default matrix, including chat versus HUD alerts. |
-| Q2 | Should collapse-on-login be enabled for new profiles, and should switching profiles also apply it? | Spec: distinguish startup behavior from restoring a profile during play. |
-| Q3 | Where should the currency toggle be reachable while the panel is hidden: LAM only, a keybind, or a tracker context-menu action too? Should the settings preview ignore it? | Spec: a hidden panel cannot expose its own restore control. |
-| Q4 | Which diagnostic shortcuts are wanted beyond the existing Debug Key suite, and is a copy action needed as well as printed/persisted output? | Spec: agree a small fixed list rather than a general script runner. |
-| Q5 | Is an 8-pixel gap acceptable for the initial layout, and what should happen on screens too small to fit the initial panels? | Spec/plan: non-overlap must have a defined viewport boundary and overflow behavior. |
-| Q6 | Which toolbar buttons are wanted, and what exactly does "all-bank" show or change? | Spec: distinguish a temporary display mode from saved per-item/group location choices. |
-| Q7 | Which overlays does global hide cover, how is it restored while all panels are hidden, and does it persist across reload/profile switches or override settings preview? | Spec: agree global hiding lifetime, restoration and interaction with individual visibility controls. |
 
 ## Scope and non-goals
 
-- F18: quieter defaults for genuinely new profiles and better initial positions
-  for the tracker, currency panel and enabled standalone resource bars.
-- F8: optional startup collapse behavior, without removing normal expand/collapse.
-- F15: a currency panel master visibility control.
-- F17: a small fixed set of diagnostic shortcuts using existing routines.
-- C1: tracker toolbar shortcuts, provisionally included for spec discussion.
-- D5: global HUD panel show/hide, provisionally included for spec discussion.
-- No changes to rule matching, banking/transfers, AutoCategory ordering, or
-  notification timing/aggregation. Diagnostic warnings must not be muted by
-  quieter pickup defaults.
-- No combat suppression, gamepad redesign, interactive
-  placement wizard, general script execution, or broad editor redesign.
-- Recovery/investigation of the missing DEV settings is separate. Better defaults
-  must not be presented as a fix for that data-loss incident.
+- **F3:** a dedicated currency management tab in the existing editor, including
+  independent chat and HUD notification choices for currencies and capacity.
+- **F15:** one settings toggle for the Currency Summary Panel.
+- **F18:** first-run defaults for genuinely new installations, demonstrating
+  selected groups, notifications and bag/bank progress bars, plus improved
+  initial panel positions.
+- **D5:** one Hide All Panels toggle, controlled from top-level settings and
+  a hotkey; no panel right-click action.
+- Do not add tracker toolbar shortcuts, startup collapse, a Debug Panel or group
+  summaries as part of this feature set.
+- Do not change group matching, banking transfers or AutoCategory ordering.
+  Diagnostic warnings must not be muted by first-run notification choices.
 
 ## User experience and behavior
 
-### Quieter defaults and first placement
+### F3: Currency management tab
 
-Proposed starting point for discussion: turn routine built-in pickup notifications
-off, hide empty tracker entries, and start newly created groups collapsed.
-No change to custom item notification choices or diagnostic alerts is proposed.
-The exact built-in show/notify matrix is pending Q1.
+Add a separate currency tab alongside the existing item, group and AutoCategory
+editor tabs, with navigation from the other editor panels. Currency management
+should no longer be squeezed into the settings panel. Retain the existing
+currency and capacity management capabilities except for the agreed Show None
+change and removal of Reset Panel. The settings panel
+retains only the currency panel's show
+toggle, show-empty toggle and grid-columns slider, plus a Currencies
+button in the navigation strip next to Tracking. The strip has a
+**Manage** subheading; its buttons omit "Manage" from their labels.
 
-Initial placement uses the actual initial visible panel sizes. Proposed order:
-tracker, currency panel, then resource bars in their existing order, with an
-8-pixel gap. The arrangement must keep visible rectangles inside the viewport
-when they fit; the small-screen policy remains Q5. Disabled panels must receive
-usable initial positions when first enabled without relocating existing panels.
-This is initialization, not continuous auto-arrangement when panels grow.
+For each currency or capacity resource, users can choose notifications to chat,
+HUD, both or neither. These choices are independent of whether the resource is
+shown in the currency panel. For existing settings, initialize both destination
+choices from the existing effective Notify value: enabled means both, disabled
+means neither. This preserves current behavior. Genuinely new installations
+instead receive the first-run choices in F18.
 
-Never treat coordinates equal to an old default as evidence that a user has not
-chosen them. Existing normal and per-character scene positions are retained.
-No new global "reset everything" action is included.
+For a combined bag/bank capacity transfer notification, deliver the message to
+each destination enabled for either affected resource. If both resources enable
+the same destination, deliver one combined message there, not a duplicate.
 
-### Collapse on login
+Do not treat currencies as tracked items: showing a currency controls the
+Currency Summary Panel, not the Item Tracker. The new tab uses the selected
+settings profile, consistent with the existing currency settings.
+For a currency stored account-wide rather than split between character and
+bank, clicking Show toggles it directly between lit and dark; it does not open
+character/bank location options.
 
-Add "Start Categories Collapsed" to Item Tracker settings. Existing profiles
-default to off. When enabled, the initial tracker display starts with all groups
-collapsed; manual expansion remains available for the rest of the session.
-Routine scans, pickup refreshes and scene changes must not repeatedly collapse
-groups. Do not overwrite saved expansion preferences merely to apply the startup
-display. Reload/login re-applies the option. New-profile default and profile-switch
-behavior remain Q2.
+Remove the existing Reset Panel action. Provide **Undo changes** like the other
+editor tabs, restoring the currency tab's changes to their state when the tab
+was opened.
 
-### Currency panel master visibility
+#### Currency tab mockup
 
-Add "Show Currency Summary Panel", initially on for existing profiles. Off hides
-the entire currency panel while preserving resources, order, columns and position.
-Notifications and standalone bars remain independent. Turning it back on restores
-the normal selected-resource display; an empty selection stays empty rather than
-receiving invented resources. Existing scene visibility rules still apply.
-Control placement and the existing settings-preview exception remain Q3.
+The tab combines the item editor's Show and Notify options with AutoCategory's
+movement controls. When the tab opens, currencies and capacity resources with
+Show set to None are grouped at the bottom under Not shown. Show None is the
+only reason a resource belongs in that group; its balance, notification
+choices and panel visibility do not place it there.
 
-### Debugging shortcuts
+Changing Show takes effect immediately in the currency panel, but the editor row
+stays in place for the current visit. A row set to None dims immediately, has
+no ordering arrows and can still notify. If it is still in the shown group,
+replace its arrows with a **[-]** button that moves it to Not shown immediately.
+If a row in Not shown is turned back on, offer a **[+]** button to move it to
+the shown group immediately. These buttons move the row without changing its
+Show or Notify choices. Otherwise regroup the rows the next time the tab opens;
+group headings can therefore temporarily differ from current Show choices while
+editing. Values below are examples.
 
-Recommended minimum: "Run Diagnostic Tests" invokes the existing Debug Key suite
-(`verbose copy autocategory`). Any additional buttons must name their purpose
-and use an existing bounded diagnostic entry point; Q4 remains open.
-Print/persist results through the established test-report mechanism. Explain that
-reload/logout writes reports to disk. Do not promise a clipboard action unless
-an approved supported implementation is established.
+```text
+Manage Currencies
+[Main Settings] [Tracking] [Currencies*] [Groups] [AutoCategory]  [X]
+--------------------------------------------------------------------
+                                                     [Undo changes]
 
-Keep test-group creation buttons distinct from read-only diagnostics and retain
-their existing confirmations and dependency readiness conditions. No automatic
-test execution on login, inventory transfers, or diagnostic-log clearing.
+Resource                 Show                 Notify
+Gold                     [Character + Bank]   [Chat]       [^] [v]
+Tel Var                  [Character]          [None]       [^] [v]
+Backpack Space           [Yes]                [Both]       [^] [v]
+Bank Space               [Yes]                [None]       [^] [v]
 
-### Tracker toolbar shortcuts (provisional C1)
+--- Not shown ------------------------------------------------------
+Alliance Points          [None]               [Chat]
+Writ Vouchers            [None]               [None]
 
-Expose the agreed controls on the tracker without requiring its context menu.
-Show/hide-empty must use the same setting and behavior as the existing menu.
-Toolbar state must reflect changes from other controls and profile switches.
-Do not introduce a second zero-filter preference.
+[Select block] [Clear] [Up 1] [Up 5] [Top] [Down 1] [Down 5] [Bottom]
+```
 
-All-bank is included for discussion, but its meaning and persistence are Q6.
-Do not assume that it should rewrite each item's or group's bank flag. Retain
-existing matching, totals and location selections unless explicitly agreed.
+Clicking Show or Notify opens options like the item editor. Movement applies
+to shown resources; notifications are independent of display. Tooltips for
+the temporary **[-]** and **[+]** buttons identify the destination group.
 
-### Global HUD visibility (provisional D5)
+### F15: Currency Summary Panel toggle
 
-Offer the shared show/hide action from panel context menus, with an independent
-restore route while all overlays are hidden. Proposed behavior is a session-only
-visibility override for the tracker, currency panel and standalone resource bars.
-Restoring reveals only panels eligible under their individual settings and
-existing scene rules; it must not enable previously disabled panels.
+Provide a toggle in the settings panel to turn the whole currency panel feature
+off or on. Users should not have to remove their selected currencies to hide it.
+Preserve the selections so they are available when the feature is turned back
+on. Like the item tracker toggle, it follows the selected settings profile:
+account-wide unless Use Character Settings is enabled.
 
-Notifications, inventory scanning and saved positions remain unchanged. The
-global action must coexist with F15's currency master control, not rewrite it.
-Covered overlays, lifetime, restore access and preview policy remain Q7.
+Turning it off stops panel display and panel-specific listener demand, but
+notifications remain active when enabled. Remove registrations only when they
+have no remaining consumers: notifications, standalone progress bars and other
+enabled features may still need shared listeners. Turning the panel back on
+restores its selected settings and listener demand without changing those
+independent features. Assess listener ownership and cleanup against the
+[ESOUI release-review criteria](../../../Processes/Templates/ReleaseReview.md).
+
+### Settings UI mockup
+
+Proposed placement of both toggles (`[x]` means on):
+
+```text
++------------------------------------------------------------------------+
+| Inventory Companion                                                    |
+|                                                                        |
+| Account-wide Settings                                                  |
+|   [ ] Hide All Panels                                                  |
+|   Item Transfer Delay (ms)  [------|-----]                             |
+|   [x] Enable Partial Guild Bank Withdrawals                            |
+|   [x] Auto-Merge Chest Stacks                                          |
+|                                                                        |
+|   [ ] Use Character Settings                                           |
+|   Copy From  [Select profile          v] [Copy]                        |
+|                                                                        |
+| Panels                                                                 |
+|   Manage                                                               |
+|   [Tracking] [Currencies] [Groups] [AutoCategory]                      |
+|                                                                        |
+|   > Item Tracker Panel                                                 |
+|   v Currency Summary Panel                                             |
+|     [x] Show Currency Summary Panel                                    |
+|     [x] Show Empty Currencies                                          |
+|     Grid Columns  [---|-----]                                          |
+|   > Standalone Progress Bars                                           |
+|                                                                        |
+| Integrations                                                           |
+|   > AutoCategory                                                       |
+|   > FCO ItemSaver                                                      |
+|   > TTC (planned)                                                      |
+|                                                                        |
+|   > Debugging                                                          |
++------------------------------------------------------------------------+
+```
+
+Tim specified the currency controls that remain in settings and the navigation
+button's placement; the currency tab mockup is above.
+
+### Existing editor panel headers
+
+The existing editor panels gain the Currencies button. `*` marks the active,
+disabled button; the AutoCategory button remains conditional on its existing
+availability rules.
+
+```text
+Manage Tracking
+[Main Settings] [Tracking*] [Currencies] [Groups] [AutoCategory]  [X]
+--------------------------------------------------------------------
+
+Manage Groups
+[Main Settings] [Tracking] [Currencies] [Groups*] [AutoCategory]  [X]
+--------------------------------------------------------------------
+
+Manage AutoCategory
+[Main Settings] [Tracking] [Currencies] [Groups] [AutoCategory*]  [X]
+--------------------------------------------------------------------
+```
+
+### F18: First-run defaults
+
+The aim is to show enough useful behavior for a new user to discover what the
+addon can do without overloading them. Tim's proposed first-run choices are:
+
+- Show bag and bank progress bars.
+- Show Motifs and Crafting Recipes in the item tracker, without notifications.
+- Enable both HUD and chat notifications for Rare Mats and Harvested Materials,
+  without showing them in the item tracker.
+- Enable chat-only notifications for gold.
+- Show gold for the character and bank in the currency panel. Hide a currency
+  row when all its selected locations have a zero balance.
+- Show Tel Var for the character only.
+- Default the maximum visible item rows to five.
+- Hide empty tracker items.
+- Do not show or notify for the other ordinary built-in groups by default.
+
+Gold's current notification mechanism sends to both chat and HUD, so chat-only
+requires a change. Improve initial panel positions so they do not start on top
+of each other. Tim's current
+in-game arrangement is a candidate for the initial positions. The account-wide
+DEV SavedVariables file, last written on 2026-12-01 at 23:16 local time,
+contains these normal-scene offsets:
+
+| Panel | X | Y |
+|---|---:|---:|
+| Item Tracker | 257 | 67 |
+| Currency Summary | 261 | 0 |
+| Bank progress bar | 244 | 1050 |
+| Bag progress bar | 0 | 1054 |
+
+These are top-left offsets from the UI root. Tim accepted the last saved
+positions as a reasonable starting layout without measuring them against the
+current in-memory layout. No separate small-screen behavior is required.
+
+These are **first-run** choices, not a reset or a change to existing users'
+settings. Creating or switching profiles in an existing installation must not
+be treated as a fresh installation merely to apply these defaults.
+
+### D5: Global panel visibility
+
+Add a **Hide All Panels** toggle in the top-level settings UI. The hotkey
+toggles the same setting. Both remain available to restore panels when they
+are all hidden; no right-click menu action is added.
+
+Coverage is the Item Tracker, Currency Summary Panel and standalone progress
+bars. While the toggle is on, those panels remain hidden in all contexts,
+including scenes and settings previews. Panels shown only inside a scene are
+not covered.
+
+Hiding and restoring must not overwrite individual panel settings or positions:
+restoration respects each panel's own enabled state. The toggle is stored
+account-wide and persists across reloads, character changes and profile switches.
+Individual panel settings remain profile-specific.
 
 ## Preservation and compatibility
 
-Settings belong to the currently selected account-wide or character profile
-unless a decision explicitly changes ownership. Existing show/notify choices,
-effective inherited built-in defaults, saved group expansion preferences, resource
-selections and every panel position must survive migration and reload.
-
-Changing built-in defaults can affect sparse saved overrides even without changing
-their stored fields. Preserve old effective choices explicitly before adopting
-new defaults. Distinguish recognized existing profiles from genuinely new ones
-at the validated loading boundary.
-
-The plan must assess all new fields, schema migration and older-build rejection.
-Do not test changed data on normal DEV/release settings until downgrade safety is
-verified. No new dependency or DEV-only behavior is proposed; Lua 5.1 remains required.
+- Preserve existing users' effective display and notification choices, selected
+  currencies, panel positions and profile data. First-run changes must not
+  silently apply to existing installations.
+- Preserve the currency selection when F15 is off and individual panel choices
+  when D5 hides panels.
+- Assess how a genuinely new installation is identified without treating
+  malformed or existing saved data as new. Do not silently reset saved data.
+- Assess any new saved fields, profile ownership, schema migration and
+  downgrade protection in the implementation plan. If the schema changes,
+  follow the actual older-schema backup migration UAT safeguards.
 
 ## Acceptance criteria
 
+These criteria describe the approved behavior; implementation and acceptance
+remain pending.
+
 | ID | Required observable result | Verification and environment |
 |---|---|---|
-| AC1 | A genuinely new profile gets exactly the agreed show/notify/empty/expansion defaults; existing profiles retain their old effective values. | Offline migration/default matrix tests; approved in-game fresh-profile check. |
-| AC2 | Initial visible panel rectangles do not intersect and have the agreed gap, within the viewport when they fit. Enabling a previously disabled panel does not move saved panels. | Offline geometry cases with variable sizes; in-game fresh setup and late enablement at agreed viewport/UI scales. |
-| AC3 | Existing normal and scene positions are unchanged after migration, login, profile switch and reload. | Offline all-profile comparison plus backed-up in-game migration. |
-| AC4 | Startup collapse applies once at the agreed startup/profile boundaries, permits manual expansion, survives normal refreshes, and leaves saved expansion preferences unchanged. | Focused tracker tests and in-game login/reload/expand/pickup/profile-switch checks. |
-| AC5 | Currency master off hides the panel; on restores eligible selected cells. Resources, ordering, position, notifications and bars are unchanged; restoration works while hidden. | Offline visibility/profile tests and in-game toggle/scene/preview checks under Q3's agreed policy. |
-| AC6 | Each agreed diagnostic button calls the correct existing routine, reports real results and performs no unconfirmed mutation. | Stubbed callback tests; safe in-game diagnostic execution and persisted report inspection. |
-| AC7 | All profiles migrate non-destructively; malformed fields are reported; older supported readers reject new-schema data without changing it. | Offline schema/downgrade tests and approved migration from an actual older-schema backup. |
-| AC8 | Toolbar actions follow the agreed all-bank semantics and reuse the existing empty-item setting; selected states stay synchronized after menu/settings/profile changes. | Offline action/state tests and in-game toolbar/row-layout checks after Q6 is resolved. |
-| AC9 | Global hide suppresses exactly the agreed overlays; the independent restore route works with all panels hidden and restores only individually eligible panels. Notifications, panel choices and positions are unchanged. | Offline combined global/individual visibility tests and in-game scene/reload/profile/preview checks under Q7's agreed policy. |
+| AC1 | F15 follows the selected settings profile and hides and restores the currency panel without losing selections; enabled notifications continue, disabled panel work does not retain listeners, and other consumers keep shared listeners. | Offline profile, settings, notification and listener-transition tests; in-game disable/restore. |
+| AC2 | A genuinely new installation receives the agreed F18 display and notification choices, including gold for the character and bank, character-only Tel Var, hidden zero-balance currencies, the selected groups, both destinations for the two material groups, chat-only gold notifications, hidden empty items and a five-row maximum. Other ordinary built-in groups do not show or notify by default. | Offline first-run/default tests and approved in-game first-run verification. |
+| AC3 | Existing installations retain their effective settings and positions; a profile switch does not apply first-run defaults. | Offline existing-profile and profile-switch tests; approved in-game checks. |
+| AC4 | The D5 setting and hotkey control the same global toggle; either can restore hidden panels. | Offline callback/visibility tests and in-game checks. |
+| AC5 | Global hide keeps the tracker, currency panel and standalone progress bars hidden in all contexts; restoring preserves individual panel choices and positions. The account-wide toggle persists across reloads, character changes and profile switches. | Offline visibility and profile tests, including scene and preview contexts, and in-game checks. |
+| AC6 | Saved-data changes, if any, preserve unrelated data and meet the project's schema and downgrade-safety requirements. | Offline migration/downgrade tests and actual older-backup migration UAT if required. |
+| AC7 | On first run, panels use the recorded initial positions; existing users' saved positions are unchanged. | Offline layout tests and approved in-game first-run verification. |
+| AC8 | The currency management tab is reachable from the editor, retains existing currency and capacity management capabilities except for the agreed Show None change and removal of Reset Panel, and lets each currency and capacity resource notify chat, HUD, both or neither independently of display. Existing enabled notifications continue to reach both destinations; disabled notifications remain off. A combined capacity transfer message reaches the union of the affected resources' enabled destinations, without duplicate messages per destination. Undo changes restores the tab's opening state. On opening the tab, currencies and capacity resources are grouped under Not shown only when configured Show None. Changing Show updates display immediately without moving the editor row during the visit; Show None dims the row and removes its ordering arrows without disabling notifications. A temporary [-] or [+] moves an out-of-group row to its matching group without changing preferences; reopening also regroups it. Balance, notification and panel visibility do not determine the group. | Offline editor, profile and notification tests; approved in-game navigation and destination checks. |
 
 ## Options and product decisions
 
-| ID | Options and trade-offs | Recommendation | Agreed decision and evidence |
-|---|---|---|---|
-| D1 | Quiet new defaults versus changing existing users' choices. | New profiles only; preserve existing effective values. | Preservation included in the author-approved drafting basis; exact defaults PENDING Q1. |
-| D2 | Startup-only collapse versus permanently rewriting expansion flags. | Runtime startup display override; preserve stored preferences. | PENDING Q2. |
-| D3 | LAM-only currency control versus additional quick access. | LAM checkbox plus one quick restore route if requested. | PENDING Q3. |
-| D4 | Named diagnostic buttons versus a script runner. | A small named list, starting with the Debug Key suite. | PENDING Q4. |
-| D5 | Static offsets versus first placement based on measured dimensions. | Measured initial placement, not continuous rearrangement. | PENDING Q5. |
-| D6 | Toolbar shortcuts to existing actions versus new stored filter modes. | Reuse existing empty-item state; define all-bank before choosing its representation. | Provisionally included by author; behavior PENDING Q6. |
-| D7 | Global saved visibility changes versus a temporary override. | Session-only override plus an independent restore control; preserve individual choices. | Provisionally included by author; behavior PENDING Q7. |
+| ID | Decision or open choice | Status |
+|---|---|---|
+| D1 | F15 uses a settings toggle for the currency panel instead of removing its currencies. | Tim specified the toggle, clarified that enabled notifications continue while it is off, and chose the same selected-profile ownership as the item tracker toggle on 2026-12-02. |
+| D2 | F18 demonstrates selected bars, groups and notifications and improves panel positions on first run only. | Tim confirmed hiding empty items and improved initial positions on 2026-12-02, accepted the last saved account-wide DEV positions as a starting layout without measuring them, and said no separate small-screen behavior is needed. |
+| D3 | D5 uses one toggle exposed in top-level settings and through a hotkey. | Tim specified the tracker, currency panel and standalone progress bars as the coverage and confirmed they stay hidden in all contexts. On 2026-12-02, he chose account-wide storage and removed the proposed right-click action. |
+| D4 | Group summaries and the Debug Panel are separate features. | Tim requested separate specs on 2026-12-01. |
+| D5 | F18 currency-panel contents. | Tim chose character and bank gold, character-only Tel Var, and hiding zero balances on 2026-12-02. |
+| D6 | Put currencies in the item list, or give currency management its own editor tab. | Tim requested the separate tab, specified its navigation button next to Tracking under a Manage subheading, and retained only the show, show-empty and grid-columns controls in the currency settings section on 2026-12-02. He subsequently agreed the tab mockup and its row behavior. |
+| D7 | Currency and capacity notification destinations. | Tim chose independent chat and HUD options for both, initialized from the existing effective Notify setting to preserve behavior on 2026-12-02. |
+| D8 | Regroup currency rows immediately when Show changes, or keep rows stable during editing. | Tim chose to keep rows in place during the current visit and regroup on the next tab opening on 2026-12-02. Temporary [-]/[+] buttons also let users move out-of-group rows immediately. |
+| D9 | Keep Reset Panel or use the existing editor undo pattern. | Tim chose to remove Reset Panel and add Undo changes on 2026-12-02. |
+| D10 | Combined capacity-transfer notification destinations. | Tim chose to honor both affected resources' destination choices on 2026-12-02. |
 
 ## Feasibility notes
 
-The current tracker/currency offsets and resource offsets share a left edge;
-normal-context placement does not resolve collisions. Existing scene displacement
-logic offers geometry prior art but is not itself an approved first-run policy.
-The currency panel has no master visibility setting. Tracker clicks currently save
-`isExpanded`, so startup collapse needs a separate runtime concern. The Debug Key
-already calls the requested test suite. See the plan for inspected source locations.
+The tracker already exposes a maximum-visible-rows setting and built-in group
+display/notification preferences. Currency notifications currently send to
+both chat and HUD. The currency panel currently hides when it has no visible
+entries; a dedicated master setting is a separate behavior.
 
-## Near-miss candidates
+Existing profiles may inherit built-in defaults rather than store explicit
+values. First-run changes must therefore avoid altering their effective choices;
+the approach needs investigation, not an assumed migration.
 
-Selection is based on size, coherence and risk, not age. On 28 November the author
-requested consideration of all small TODO changes. C1 and D5 were subsequently
-included provisionally; the remaining entries are a triage shortlist, not
-implementation scope. Size
-estimates are provisional until the selected paths are investigated.
-
-### Other plausible small additions
-
-| TODO | Assessment | Fit with this bundle |
-|---|---|---|
-| F2, Summed character/bank currency balances | Potentially a bounded display option. Must handle account-wide currencies without double counting and define location availability. | Useful small currency enhancement, but less directly related to quieter panels. |
-| F5, Currency location badges | Potentially a small visual change; readability at compact sizes needs in-game assessment. | Suitable optional polish; no new matching or transfer behavior. |
-| F9, Editor font size | Potentially small if a single existing text style can be adjusted safely; input layout and clipping still need inspection. | Accessibility polish, but the TODO records no confirmed remaining font problem. |
-| F12, Per-character tracker placement | Narrow visible change, but migration/ownership across account and character profiles needs careful definition. | Adjacent to F18; not assumed trivial just because only one panel is involved. |
-
-C1 and D5 are now provisional scope, not near-misses. Consider F5 as optional
-visual polish in a later scope discussion. Keep F2, F9 and F12 available rather
-than excluding them because they are older; they remain unselected.
-
-### Potentially small after investigation, not ready to bundle
-
-- **D6, Consolidated Gained Messages:** closest fit for quieter notifications, but
-  it changes buffering, message timing and burst behavior for existing users.
-  Keep it separate rather than expanding a defaults-focused change.
-- **F10, Craft-Bag Stow Tracker Refresh:** potentially a small fix, but needs a
-  reproduction and root-cause investigation first.
-- **F6, Pickup highlighting:** small-looking visual change with refresh/recycled-row
-  lifecycle concerns; define duration and burst behavior before estimating.
-- **F7, Open on pickup:** changes expansion and manual-choice behavior across
-  multiple matching groups; more than a default switch.
-- **F11, Search debounce:** technically bounded, but no responsiveness problem
-  has been reported. Do not add a delay without evidence of benefit.
-- **E1, Shared utility migration; E3, Matching-helper review:** require checking
-  existing helpers and demonstrated duplication/performance benefit; not
-  user-facing quick fixes by themselves.
-- **B4, Initial AutoCategory setup choice:** narrow UX issue but account/profile
-  setup and saved-schema preservation make it a separate migration feature.
-
-### Not small, stale, or explicitly shelved
-
-- **B3, transfer audit; C3, per-interaction behavior; D1, restocking; D2, TTC;
-  D3, sharing/storage; D7, chest indicators; D8, wardrobe; D9, virtual groups;
-  D11, summary group totals; E2, naming overhaul; E4, modular settings; F3,
-  resource editor; F13, combat controls; F14, gamepad review:** broader scope,
-  dependencies, or substantial behavioral/testing decisions.
-- **F16:** ongoing root-cause monitoring, not an unspecified quick fix.
-- **F4 and G's D10:** shelved broader layout work; do not revive implicitly.
-- **B5 and F1:** completion-status cleanup candidates. Craft-bag partial actions
-  are present in the current context menus and currency grid columns already
-  have a settings control; reconcile their stale TODO wording with acceptance
-  records rather than implementing them again.
-- **Unnumbered in-addon help:** a content/UI feature unless deliberately narrowed
-  to a small agreed set of help text.
-
-Nonselected items remain in the master TODO. This assessment does not alter
-their acceptance status or authorize implementation.
+The linked implementation plan has been revised for the dedicated tab; its
+independent review findings must be resolved before implementation.
 
 ## Independent spec review
 
-Reviewer: PENDING
-Reviewed document revision/source identity: PENDING
-Review waits for blocking product questions to be resolved.
+Reviewer: Independent spec-review agent.
+Initially reviewed working-tree spec SHA-256:
+`E9A4FE73A4A632E2A8DB7C91E9237603B7FCCE19E159C001F25A5DD8CD0E28F3`.
+Code baseline: `main` at `911d553c`.
 
-| Finding | Evidence | Tim's decision (if needed) | Resolution / re-review |
-|---|---|---|---|
-| Not yet reviewed | No review performed | PENDING | PENDING |
+- **Resolved:** Tim chose selected-profile ownership for F15, matching the
+  item tracker toggle.
+- **Resolved:** The reviewer asked about the independent display and
+  notification flags for the four selected F18 groups. Tim confirmed the
+  existing wording was clear: Motifs and Crafting Recipes show without
+  notifications; Rare Mats and Harvested Materials notify without showing.
+- No confirmed defects or optional suggestions were reported in the initial review.
+
+Focused independent re-review of the revised F15 and F18 decisions reviewed
+spec SHA-256
+`A2E41B70CA8C25A0B25298E8539B47EAA4796873EE665504C6E75B903943119F`.
+The reviewer found the decisions consistent, but noted that the review record
+still referred only to the initial revision and said the resolved decisions
+were pending. This record was corrected; the hashes identify the reviewed
+revisions before recording their results.
+
+Independent re-review of the expanded spec reviewed SHA-256
+`93B6328844DAEE1F9EB5E0BF5A741D6AACDC9618DBA4879FA0CBB018587B8B65`
+against `main` at `911d553c`. The reviewer found:
+
+- **Resolved:** Tim chose Show None as the criterion for Not shown, with rows
+  staying in place during the current visit and regrouping on the next opening.
+  The former shown-with-no-locations state no longer appears as shown.
+- **Resolved:** Tim chose to remove Reset Panel and use Undo changes like the
+  other editor tabs.
+- The reviewer noted that the tab layout was open at review time; Tim
+  subsequently agreed the mockup and row behavior. F15, F18, D5 and the legacy
+  notification mapping were otherwise consistent.
+
+Further source inspection identified that combined bag/bank capacity transfer
+messages need a destination rule when the two resources differ. Tim chose to
+honor both affected resources' choices. Re-review the affected changes.
+
+Focused independent re-review of those revisions reviewed SHA-256
+`32EA120C7520E78F7C36FDEF2CB55C5ED23DFEC083B7EC0CE9349A86E494A2BB`
+against `main` at `911d553c`. The reviewer found the currency grouping,
+account-wide Show toggle, undo and notification decisions consistent, but
+identified an unspecified capacity-row grouping decision. Tim confirmed capacity
+rows behave the same as currency rows.
+
+Focused re-review of that correction reviewed SHA-256
+`BB0DEBE52AC998BCFFF2DB32646B467CD6AEEDE6FFE3B48A634CF43E27188393`.
+The independent reviewer found no material inconsistency in the correction.
 
 ## Approvals and acceptance
 
-- Product discussion agreement: initial four-item drafting scope agreed
-  2026-11-28; C1 and D5 added provisionally for spec discussion the same day.
-  Detailed behavior PENDING; either addition may be removed during discussion.
-- Explicit spec approval: PENDING
+- Document drafting was authorized for an earlier bundle on 2026-11-28.
+  The current four-feature scope and decisions above were discussed on
+  2026-12-01 and 2026-12-02; the latest correction passed focused independent review.
+- Explicit spec approval: Tim approved on 2026-12-02; approved working-tree
+  SHA-256 before recording approval:
+  `1302799D77432B49ACEDB99EA7718C129F633C0048916A8C50489F5993BD2C32`.
 - Feature acceptance: PENDING
 - Actual acceptance evidence and disclosed limitations: PENDING
 
-Spec approval does not authorize coding.
+Spec approval alone does not authorize coding. Tim has also approved the plan
+and given a separate GO to code conditional on completing its independent review.

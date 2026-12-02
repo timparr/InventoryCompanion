@@ -56,11 +56,16 @@ schema-version bump is needed, with evidence from the current and previous
 supported readers. Mark the assessment PENDING until investigated; if no
 change or migration is needed, say so and explain why.>
 
-<Show a concise before-and-after structure, or the relevant proposed fields
-and ownership when no equivalent structure exists. Identify added, changed,
-removed, or retained data without including real user data. Mark unsettled
-representation choices as provisional. Explain migration, preservation, and
-downgrade protection, or link to their detailed contracts below.>
+<When SavedVariables change, include a dedicated proposed file-shape section:
+show the hierarchy from the global through account/character profiles to the
+affected fields, including relevant existing surrounding data. Label new,
+changed, removed, and retained fields; identify ownership, types, defaults,
+sparse/optional values, and placeholders. Distinguish example values from
+first-run defaults and mark provisional names or representations. Include a
+before shape when useful to explain migration, and state what remains transient
+instead of being saved. Never include real user data. If SavedVariables do not
+change, say so instead of inventing a shape. Explain migration, preservation,
+and downgrade protection, or link to their detailed contracts below.>
 
 ## Data, compatibility, and failure contracts
 
