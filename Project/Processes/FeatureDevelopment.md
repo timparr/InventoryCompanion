@@ -50,6 +50,17 @@ in `DevDocs\Archive\Plans`. When reorganizing it, preserve its approvals and
 history and update inbound links.
 Follow the normal archive and acceptance rules below.
 
+For post-implementation corrections, use one
+[wash-up](Templates/PostImplementationWashUp.md) per feature. Keep unfinished
+feature work first and unfinished process and acceptance steps in a separate
+grid immediately below. Remove entries as they are completed; retain process
+evidence at the bottom and each fix's report, plan and evidence in the issue
+list rather than updating the spec and plan for each wash-up correction. The
+full body of work is reviewed before release. If follow-up work is large enough
+to need the full plan/review/code/review process, make it a separate TODO with
+its own spec and plan. If unsure whether it is large enough, ask Tim before
+deciding.
+
 ## 2. Specify and discuss the product
 
 1. Describe the problem, users' observable behavior, UX, defaults, boundaries,

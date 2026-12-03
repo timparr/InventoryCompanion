@@ -51,6 +51,10 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease)
         or releaseReader == 14 and Schema14DevDatabaseSource
         or releaseReader == 11 and Schema11ReleaseDatabaseSource
         or releaseReader and Schema10ReleaseDatabaseSource or SavedVariablesDatabaseSource))()
+    if not releaseReader then
+        calls.applyFirstRunDefaults = addon.ApplyFirstRunDefaults
+        addon.ApplyFirstRunDefaults = function() end
+    end
     assert(loadstring(releaseReader == "transfers" and TransferReleaseIntegrationSource
         or releaseReader == 16 and Schema16DevIntegrationSource
         or releaseReader == 15 and Schema15DevIntegrationSource
@@ -427,6 +431,31 @@ function GetSavedVariablesTests()
                     local before = addon.CopySavedValue(saved)
                     AssertStopped(addon, calls, "itemFilters")
                     assert(addon.SavedValuesEqual(saved, before), "Invalid filters must not partially migrate data")
+                end
+            end,
+        },
+        {
+            name = "Actual schema 15 reader rejects currency destination data without mutation",
+            run = function()
+                for _, location in ipairs({ "$AccountWide", "inactive", "otherAccount" }) do
+                    local newer = { version = 16, hideAllPanels = true, unrelated = { keep = true },
+                        PanelSettings = { Currency = { showCurrencyPanel = false,
+                            currencyPreferences = { [1] = { notify = true, notifyChat = true, notifyHud = false } },
+                            capacityPreferences = { bag = { notify = true, notifyChat = false, notifyHud = true } },
+                        } } }
+                    local saved = { Default = { account = {
+                        ["$AccountWide"] = { version = 15, trackedRules = {} },
+                    } } }
+                    if location == "otherAccount" then
+                        saved.Default.other = { inactive = newer }
+                    else
+                        saved.Default.account[location] = newer
+                    end
+                    local addon, calls = LoadAddon(saved, 15, true)
+                    local before = addon.CopySavedValue(saved)
+                    AssertStopped(addon, calls, "supports version 15")
+                    assert(addon.SavedValuesEqual(saved, before),
+                        "Schema-15 reader must not mutate newer currency destination data")
                 end
             end,
         },
@@ -1857,6 +1886,108 @@ function GetSavedVariablesTests()
                     and calls.warnings[1]:find("synchronization stopped", 1, true)
                     and calls.warnings[1]:find("IC Settings > Integrations > AutoCategory > Settings", 1, true))
                 assert(addon.GetRuntimeRules().builtin)
+            end,
+        },
+        {
+            name = "Currency editor undo restores owned fields and preserves unrelated profile data",
+            run = function()
+                local saved = { Default = { account = { ["$AccountWide"] = {
+                    version = 16, PanelSettings = { Currency = {
+                        currencyPreferences = { [1] = { notify = true, locations = { [1] = { hidden = true } } } },
+                        capacityPreferences = {},
+                    } },
+                } } } }
+                local addon, calls = LoadAddon(saved)
+                calls.initialize()
+                addon.SeedCurrencyNotificationBaselines = function() end
+                addon.RefreshCurrencyPanel = function() end
+                local snapshot = addon.CaptureEditorState("currencies")
+                local settings = addon.accountWide.PanelSettings.Currency
+                settings.currencyPreferences[1].notifyChat = false
+                settings.currencyPreferences[1].locations[1].hidden = nil
+                settings.currencyPreferences[1].unrelated = "preserve"
+                settings.currencyPreferences[2] = { notifyChat = true, notifyHud = false, notify = true }
+                settings.currencyGridColumns = 2
+                assert(addon.RestoreEditorState("currencies", snapshot))
+                assert(settings.currencyPreferences[1].notifyChat and settings.currencyPreferences[1].notifyHud)
+                assert(settings.currencyPreferences[1].locations[1].hidden)
+                assert(settings.currencyPreferences[1].unrelated == "preserve")
+                assert(settings.currencyPreferences[2] == nil and settings.currencyGridColumns == 2)
+                assert(addon.SavedValuesEqual(snapshot, addon.CaptureEditorState("currencies")))
+            end,
+        },
+        {
+            name = "Currency destination migration preserves every profile and rejects malformed pairs atomically",
+            run = function()
+                local account = {
+                    version = 16,
+                    PanelSettings = { Currency = {
+                        currencyPreferences = { [1] = { notify = true, extra = "keep" } },
+                        capacityPreferences = { bag = { notify = false } },
+                    } },
+                }
+                local character = {
+                    version = 16, itemListInitialized = true, useCharacterItemList = true,
+                    PanelSettings = { Currency = {
+                        currencyPreferences = { [2] = { notify = true, notifyChat = true, notifyHud = false } },
+                    } },
+                }
+                local saved = { Default = { account = { ["$AccountWide"] = account, character = character } } }
+                local addon = LoadAddon(saved)
+                addon.PrepareSavedVariables()
+                local currency = account.PanelSettings.Currency.currencyPreferences[1]
+                local bag = account.PanelSettings.Currency.capacityPreferences.bag
+                local other = character.PanelSettings.Currency.currencyPreferences[2]
+                assert(currency.notifyChat and currency.notifyHud and currency.extra == "keep")
+                assert(bag.notifyChat == false and bag.notifyHud == false)
+                assert(other.notifyChat and other.notifyHud == false)
+                assert(account.hideAllPanels == false)
+
+                character.PanelSettings.Currency.currencyPreferences[2].notifyHud = nil
+                local before = addon.CopySavedValue(saved)
+                local ok = pcall(addon.PrepareSavedVariables)
+                assert(not ok and addon.SavedValuesEqual(saved, before),
+                    "Malformed destinations must not partly migrate other profiles")
+            end,
+        },
+        {
+            name = "First-run defaults seed only a genuinely new installation",
+            run = function()
+                local previousMoney, previousTelVar, previousBank = CURT_MONEY, CURT_TELVAR_STONES, CURRENCY_LOCATION_BANK
+                CURT_MONEY, CURT_TELVAR_STONES, CURRENCY_LOCATION_BANK = 1, 2, 3
+                local ok, err = pcall(function()
+                    local addon, calls = LoadAddon(nil)
+                    for _, key in ipairs({ "motifs", "crafting_recipes", "rare_mats", "harvested_materials" }) do
+                        addon.preLoadedRulesets[key] = addon.CopySavedValue(addon.preLoadedRulesets.builtin)
+                    end
+                    addon.GetCurrencyList = function() return { 1, 2, 4 } end
+                    addon.ApplyFirstRunDefaults = calls.applyFirstRunDefaults
+                    calls.initialize()
+                    local rules = addon.GetRuntimeRules()
+                    assert(rules.motifs.display.show and not rules.motifs.display.notify)
+                    assert(rules.crafting_recipes.display.show and not rules.crafting_recipes.display.notify)
+                    assert(not rules.rare_mats.display.show and rules.rare_mats.display.notifyChat
+                        and rules.rare_mats.display.notifyHud)
+                    assert(not rules.harvested_materials.display.show and rules.harvested_materials.display.notify)
+                    assert(not rules.builtin.display.show and not rules.builtin.display.notify)
+                    local panels = addon.accountWide.PanelSettings
+                    assert(panels.Tracker.trackerMaxRows == 5 and not panels.Tracker.showEmptyTrackedItems)
+                    assert(panels.Tracker.Layout_NoScene.offsetX == 257 and panels.Tracker.Layout_NoScene.offsetY == 67)
+                    assert(panels.Currency.Layout_NoScene.offsetX == 261 and panels.Currency.Layout_NoScene.offsetY == 0)
+                    assert(panels["capacity:bag"].Layout_NoScene.offsetY == 1054)
+                    assert(panels["capacity:bank"].Layout_NoScene.offsetX == 244)
+                    local prefs = panels.Currency.currencyPreferences
+                    assert(prefs[1].notifyChat and not prefs[1].notifyHud)
+                    assert(prefs[2].locations[3].hidden and prefs[4].showCompact == false)
+
+                    local existing, existingCalls = LoadAddon({})
+                    local seeded = false
+                    existing.ApplyFirstRunDefaults = function() seeded = true end
+                    existingCalls.initialize()
+                    assert(not seeded and existing.state.isLoaded)
+                end)
+                CURT_MONEY, CURT_TELVAR_STONES, CURRENCY_LOCATION_BANK = previousMoney, previousTelVar, previousBank
+                assert(ok, err)
             end,
         },
         {

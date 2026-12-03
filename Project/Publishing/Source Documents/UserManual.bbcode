@@ -6,28 +6,28 @@ Inventory Companion is an Elder Scrolls Online addon for inventory transfers, it
 
 [LIST=1]
 [*]In ESO, open [B]Settings > Add-Ons > Inventory Companion[/B] to change addon options.
-[*]Open [B]Manage Tracking[/B] under [B]Panels[/B] in the addon settings, the tracker panel's right-click menu, its edit icon, or the key assigned to [B]Show/Hide Tracking Settings[/B] under [B]Settings > Controls > Keybindings > Inventory Companion[/B].
+[*]Open [B]Tracking[/B] under [B]Manage[/B] in the addon settings, or open [B]Manage Tracking[/B] from the tracker panel's right-click menu, its edit icon, or the key assigned to [B]Show/Hide Tracking Settings[/B] under [B]Settings > Controls > Keybindings > Inventory Companion[/B].
 [*]Assign [B]Show/Hide Item Tracking Panel[/B] in the same keybindings section to toggle the tracker HUD. This changes the same saved visibility setting as [B]Show Tracked Items Panel[/B]; the panel can still appear temporarily while editing or interacting with items.
-[*]Use [B]Manage Tracking[/B] and [B]Manage Groups[/B] to switch views. Show and Notify column headings identify the clickable tracking summaries. Right-click the tracker HUD for quick display options.
+[*]Use [B]Tracking[/B], [B]Currencies[/B], [B]Groups[/B] and [B]AutoCategory[/B] to switch editor views. Grouping, Show In and Notify column headings identify the clickable tracking summaries. Right-click the tracker HUD for quick display options.
 [/LIST]
 
 [SIZE="4"][B]Show currency and inventory resources[/B][/SIZE]
 
 [LIST=1]
-[*]In the addon settings, open [B]Currency Summary Panel[/B].
-[*]For a currency, use its [B]Character[/B] and [B]Bank[/B] controls to choose which balances appear. Account-wide currencies do not have those location controls.
-[*]Use the row's show/hide button to include or exclude the resource from the panel. Hidden rows appear under [B]Not shown in panel[/B]. Use the up/down arrows to change the order of shown rows.
-[*][B]Show Empty Currencies[/B] keeps currencies with a zero balance in the panel. Turn it off to show only currencies with a positive balance in at least one selected location.
-[*][B]Grid Columns[/B] changes the number of columns immediately without changing resource order. The default is three; the maximum reflects resources available at logon/reload, regardless of filtering. Reset Panel restores three columns and the existing resource defaults without moving panels.
+[*]Open the [B]Currencies[/B] editor from [B]Manage Tracking[/B] or the addon settings. Click a split currency's [B]Show[/B] to choose its character and bank balances; click an account-wide currency or space row's [B]Show[/B] to toggle it directly.
+[*]Rows with Show None are grouped under [B]Not shown[/B] when the editor opens. A changed row stays in its current group during that visit; use its [B]-[/B] or [B]+[/B] to move it between groups without changing its preferences. Reopening regroups the rows.
+[*]Select shown rows and use their arrows or the movement toolbar to reorder them. Hold Shift to select multiple rows. [B]Select block[/B] expands selected runs of currencies or capacity rows, and [B]Clear[/B] clears the selection.
+[*]In [B]Currency Summary Panel[/B] settings, [B]Show Empty Currencies[/B] keeps currencies with a zero balance in the panel. Turn it off to show only currencies with a positive balance in at least one selected location.
+[*]In [B]Currency Summary Panel[/B] settings, [B]Show Currency Summary Panel[/B] controls the selected profile's panel without changing its resources or notifications. [B]Grid Columns[/B] changes its columns without changing resource order; the maximum reflects resources available at logon/reload.
 [*]Drag the currency panel to move it. Right-click it to toggle whether zero-balance currencies are shown.
 [/LIST]
 
-[URL=../Resources/currency-panel-settings.svg]Schematic of Currency Summary Panel settings, including location, Notify, visibility, and ordering controls[/URL]
-
 The Currency Summary Panel and [B]Standalone Progress Bars[/B] are independent. The progress-bar settings let you show or hide a separate bar for backpack space, bank space, or a supported capped currency. Drag a bar to reposition it. Its advanced settings control warning and danger thresholds and the normal bar color; shared alert colors control warning and danger colors.
 
+[B]First installation:[/B] Backpack and bank progress bars start visible. The tracker shows Motifs and Crafting Recipes without alerts; Rare Mats and Harvested Materials alert in chat and on the HUD without showing in the tracker. Gold alerts in chat only. Character and bank gold and character Tel Var are selected; zero-balance currencies and empty tracked items are hidden, and the tracker shows up to five rows. Existing profiles are not reset to these choices.
+
 [B]Panel positions while using other screens[/B]
-The tracker, currency panel and resource bars that normally show remain visible while using keyboard inventory, banks, the furniture vault, merchants, fences, IC editors and the main settings menu. Normal placeholder text also remains visible. Disabled panels stay hidden.
+The tracker, currency panel and resource bars that normally show remain visible while using keyboard inventory, banks, the furniture vault, merchants, fences, IC editors and the main settings menu. Normal placeholder text also remains visible. Disabled panels stay hidden. The account-wide [B]Hide All Panels[/B] setting or its assignable keybind hides these panels and previews without changing individual visibility settings or positions; toggle it again to restore them.
 
 Panels already clear of the screen stay in place. Actual overlap with ZOS UI can trigger correction, but touching its edge does not. Displaced panels stack beside the active window, preferring its right edge, then its left. When finding new positions, IC leaves at least 5 pixels between its panels where space permits. In very tight spaces, panels may overlap with staggered corners so you can drag them apart. Other addons' windows are not considered.
 
@@ -40,20 +40,20 @@ Drag a panel while one of these screens is open to save a position for that scre
 There are two different kinds of Notify settings:
 
 [LIST]
-[*][B]Item or group Notify:[/B] In the tracked-items editor, click [B]Notify[/B] to open [B]Notify Chat[/B] and [B]Notify HUD[/B] checkboxes for backpack/craft-bag gains. Select either destination, both, or neither. The detail beneath Notify reads Chat, HUD, Both, or None; None uses the normal inactive coloring. An item can notify without being displayed, even when the tracker panel is hidden. Individually tracked items and matching groups combine their destination requests into one notification per gain. Use the [B]Notify[/B] filter to find entries with either destination enabled.
-[*][B]Currency or capacity Notify:[/B] In [B]Currency Summary Panel[/B] settings, check [B]Notify[/B] on a currency or on [B]Backpack space[/B] / [B]Bank space[/B] to receive an alert when that resource changes. Currency notifications work even if the currency row is hidden. These settings are separate from item and group notifications.
+[*][B]Item or group Notify:[/B] In the tracked-items editor, click [B]Notify[/B] and choose HUD, Chat, Both, or None for backpack/craft-bag gains. The menu closes after selection. The detail beneath Notify shows the current choice; None uses the normal inactive coloring. An item can notify without being displayed, even when the tracker panel is hidden. Individually tracked items and matching groups combine their destination requests into one notification per gain. Use the [B]Notify[/B] filter to find entries with either destination enabled.
+[*][B]Currency or capacity Notify:[/B] In the [B]Currencies[/B] editor, click [B]Notify[/B] to select Chat, HUD, both, or neither for each currency or space row. Notifications work even if the row or currency panel is hidden. A combined backpack/bank transfer goes once to each destination selected by either affected row. These settings are separate from item and group notifications.
 [/LIST]
 
 The item editor's [B]Show[/B], [B]Notify[/B], [B]Inactive[/B], and [B]Untracked[/B] filters control which entries are listed for editing; they do not themselves enable or disable alerts. Click the label or checkbox to toggle a filter. [B]Untracked[/B] adds currently carried or banked items to the editor so they can be added to your tracked list.
 
-Currency and capacity alerts combine rapid changes into a single update and suppress startup/login changes. To disable one type of alert, clear Notify for its row.
+Currency and capacity alerts combine rapid changes into a single update and suppress startup/login changes. To disable one type of alert, select None under Notify for its row.
 
 [SIZE="4"][B]Track an individual item[/B][/SIZE]
 
 [LIST=1]
 [*]Open the tracked-items editor.
-[*]To add an item currently in your inventory, right-click its item slot and choose [B]Add to Tracked Items[/B]. Alternatively, enable [B]Untracked[/B], open Show or Notify on an item row, and change a checkbox to add it to the current list. Opening a box alone does not track an item.
-[*]Click [B]Show[/B] to choose [B]Show backpack[/B] and [B]Show bank[/B] independently. Backpack includes craft-bag holdings with ESO Plus. Neither hides the item without disabling its notifications.
+[*]To add an item currently in your inventory, right-click its item slot and choose [B]Add to Tracked Items[/B]. Alternatively, enable [B]Untracked[/B], open Show In or Notify on an item row, and select a different option to add it to the current list. Opening a menu or choosing its current value alone does not track an item.
+[*]Click [B]Show In[/B] to choose Backpack, Bank, Both, or None. The menu closes after selection. Backpack includes craft-bag holdings with ESO Plus. None hides the item without disabling its notifications.
 [*]The detail beneath Show reads Backpack, Bank, Both, or None. On the tracker, a bag icon identifies carried stock and a bank icon identifies bank-only holdings. Both shows separate bank and backpack counts, bank first, without a slash or combined total. Changes apply immediately. Click away or the same control to close a box; changing filters, scrolling, or leaving the editor also closes it.
 [*]Click the remove button on an item row to remove that item from the tracking list.
 [/LIST]
@@ -71,11 +71,11 @@ A category that is too large on its own, an oversized flat list, or too many cat
 [SIZE="4"][B]Create and edit a custom group[/B][/SIZE]
 
 [LIST=1]
-[*]Open [B]Manage Tracking[/B] and select [B]Manage Groups[/B].
+[*]Open [B]Manage Tracking[/B] and select [B]Groups[/B].
 [*]Select [B]+ New Group[/B]. A new group is created and its name field opens; enter a name and press Enter or move focus away to save it.
 [*]Select [B]+ Add Pattern[/B] to add a matching rule. Enter an item-name pattern, then move focus away from the field to save it. A green deposit (IN) icon before each row identifies an Include rule; a red withdraw (OUT) icon identifies an Exclude rule. Hover over the icon for an explanation. Use the small swap button after the pattern to change its kind; hover over the button to see what it will do. Changing a rule's kind moves it to the Include section or the Exclusions section below. A group includes an item when it matches at least one Include pattern and no Exclude patterns. For example, include [B]*treasure map*[/B] and add [B]*cyrodiil*[/B] as an Exclude to keep Cyrodiil treasure maps out of that group. Exclusions narrow only this group; the item may still match other groups or be tracked individually. Matching ignores letter case, and [B]*[/B] matches any part of an item name.
 [*]Select [B]+ Add Filter[/B] to add an item-property rule, such as a crafting creator, daily-writ craft, junk, stolen, treasure, alliance or tradeability check. Select a character when required; an unfinished row is not saved. A saved character name that is no longer on the roster remains visible as unavailable. Use the same swap button to make a filter an Include or Exclude. An item joins the group if any Include pattern, filter or FCO marker matches, unless any Exclude matches.
-[*]Return to [B]Manage Tracking[/B]. Click the group's summary under [B]Show[/B] to choose [B]Display items together[/B], [B]Show backpack[/B], and [B]Show bank[/B]. Grouping adds ", grouped" to the detail while the group is shown. The summary under [B]Notify[/B] independently selects Chat and HUD gain alerts. Changing a group does not overwrite individually tracked item settings.
+[*]Return to [B]Manage Tracking[/B]. Click the group's [B]Grouping[/B] value to toggle Grouped or Not grouped. Under [B]Show In[/B], choose Backpack, Bank, Both, or None. The summary under [B]Notify[/B] independently selects Chat and HUD gain alerts. Changing a group does not overwrite individually tracked item settings.
 [*]In [B]Manage Groups[/B], use the group action buttons to hide/unhide or delete a custom group. Resetting a predefined group restores its name and pattern list to the current addon defaults and removes its added filters and markers. All display settings, including hidden state, are retained. The [B]Miscellaneous[/B] group is a special catch-all and does not have editable rules.
 [/LIST]
 
@@ -95,9 +95,9 @@ Open [B]Manage AutoCategory[/B] to choose Backpack, Bank, Guild Bank, House Bank
 
 Moving an assignment does not rename its AutoCategory category. AutoCategory's native hidden state and other assignment settings are preserved. An AutoCategory error displays a warning and stops synchronization, while other Inventory Companion features remain available. Correct the reported problem, then use [B]Retry synchronization[/B] in the recovery panel. Retry and confirmed assignment repair invalidate cached item classifications so categories are checked again; hidden inventories update when next shown. Existing integration choices and saved category order are retained.
 
-In the AutoCategory panel, click [B]Hide[/B] or [B]Show[/B] to change a row's inclusion in both order lists for the selected context only. For example, hide Rare Mats in Bank while keeping it shown in Craft Bag. IC groups and native categories share this behavior without deleting source groups, assignments or their options. Hidden rows remain below the excluded divider, with no movement controls. Showing a row inserts below the occupant of its remembered display position (or appends); its restored display number also supplies the matching-priority insertion reference.
+In the AutoCategory panel, click [B]Exclude[/B] or [B]Include[/B] to change a row's inclusion in both order lists for the selected context only. For example, exclude Rare Mats in Bank while keeping it included in Craft Bag. IC groups and native categories share this behavior without deleting source groups, assignments or their options. Excluded rows remain below the excluded divider, with no movement controls. Including a row inserts below the occupant of its remembered display position (or appends); its restored display number also supplies the matching-priority insertion reference.
 
-[B]Other[/B] catches items after all included categories but before every excluded IC group or native category. Its special row is movable in Display only, including with multi-selection; it has no Hide/Show button and cannot be deleted or edited as a group. Moving it never changes matching precedence. Its position is saved independently in each context and it is absent from Priority. Cross-context copying includes its Display placement. Other does not replace a native AutoCategory category named Other. New IC groups start included in all seven areas, immediately above Other's current Display position and at the bottom of included Priority.
+[B]Other[/B] catches items after all included categories but before every excluded IC group or native category. Its special row is movable in Display only, including with multi-selection; it has no Include/Exclude button and cannot be deleted or edited as a group. Moving it never changes matching precedence. Its position is saved independently in each context and it is absent from Priority. Cross-context copying includes its Display placement. Other does not replace a native AutoCategory category named Other. New IC groups start included in all seven areas, immediately above Other's current Display position and at the bottom of included Priority.
 
 Click an included row to start a new selection containing just that row; hold Shift and click to add or remove rows from the current selection. Selected rows have a blue background. Clicking the only selected row keeps it selected. These selections are separate from inclusion labels. Excluded rows cannot be selected for movement.
 
@@ -111,7 +111,7 @@ Order changes apply to AutoCategory immediately.
 
 AutoCategory failures are recorded automatically when diagnostic logging is enabled. When recovery is needed, [B]Log error[/B] records the failure, traceback and available diagnostic context even when background logging is off. It does not retry synchronization or change your settings. Feedback beside the recovery controls and in chat confirms recording or reports an unavailable diagnostic log. Run [B]/reloadui[/B] or log out to write the recorded error to the installation's SavedVariables file.
 
-[B]Undo changes[/B] appears on Items, Groups and AutoCategory only while changes differ from that panel's opening state. It restores that visit's baseline; manually reversing edits also hides the button. Closing the panel, changing panels or opening Main Settings discards its in-memory baseline. Reopening starts a new visit. AutoCategory undo restores only the current context and order mode, plus the context's inclusion choices shared by both modes; it does not rewind the opposite order or other contexts. If a required native category has disappeared, undo reports the problem without a partial restore.
+[B]Undo changes[/B] appears on Tracking, Currencies, Groups and AutoCategory only while changes differ from that panel's opening state. It restores that visit's baseline; manually reversing edits also hides the button. Closing the panel, changing panels or opening Main Settings discards its in-memory baseline. Reopening starts a new visit. Currency undo restores currency and capacity editor choices, not unrelated settings. AutoCategory undo restores only the current context and order mode, plus the context's inclusion choices shared by both modes; it does not rewind the opposite order or other contexts. If a required native category has disappeared, undo reports the problem without a partial restore.
 
 The recovery panel retains attempted recovery and a last-resort [B]Reset integration[/B]. Reset warns that the previous arrangement and native exclusions will be replaced, then asks for the starting arrangement. Cancelling either dialog preserves the current configuration. Confirming rebuilds the arrangement and clears native exclusions and remembered positions, while preserving groups, items, per-area IC inclusion choices and inactive profiles.
 

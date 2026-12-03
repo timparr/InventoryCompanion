@@ -3362,8 +3362,8 @@ function this.GetTrackerPanelTests()
         local navigationRow = Control("settingsNavigation", GuiRoot, 600, 32)
         navigation.createFunc(navigationRow)
         WINDOW_MANAGER = previousWindowManager
-        assert(created == 3)
-        for index, name in ipairs({ "Manage Tracking", "Manage Groups", "Manage AutoCategory" }) do
+        assert(created == 4)
+        for index, name in ipairs({ "Tracking", "Currencies", "Groups", "AutoCategory" }) do
             local panelButton = navigationRow.panelButtons[index]
             assert(panelButton.text == name and panelButton.y == 0)
             assert(panelButton.x == (index - 1) * (panelButton.width + 8))
@@ -3373,10 +3373,10 @@ function this.GetTrackerPanelTests()
         local previousAutoCategory = AutoCategory
         AutoCategory = nil
         navigation.refreshFunc(navigationRow)
-        assert(not navigationRow.panelButtons[3].enabled)
+        assert(not navigationRow.panelButtons[4].enabled)
         AutoCategory = {}
         navigation.refreshFunc(navigationRow)
-        assert(navigationRow.panelButtons[3].enabled)
+        assert(navigationRow.panelButtons[4].enabled)
         AutoCategory = previousAutoCategory
         assert(editorButton and editorButton.width == "half" and editorButton.hidden == nil,
             "The compact Settings button must remain visible for both editing and recovery")

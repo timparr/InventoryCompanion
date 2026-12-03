@@ -52,7 +52,7 @@ for name, offset in (("Result", "-34"), ("ResultDetails", "-12")):
 editor_xml = ET.parse(root / "Tracking" / "EditPanelItemsTab.xml")
 editor_row = editor_xml.find(".//Control[@name='InventoryCompanion_TrackedItemRow_Template']/Controls")
 item_label = editor_row.find("Label[@name='$(parent)ItemLabel']")
-assert item_label.find("Dimensions").get("x") == "432", "Tracking names must retain the full width without an AutoCategory column"
+assert item_label.find("Dimensions").get("x") == "400", "Tracking names must fit beside the grouping column"
 assert len(item_label.findall("Anchor")) == 1, "Item names must not depend on a forward sibling anchor"
 assert editor_row.find("*[@name='$(parent)AutoCategory']") is None
 assert editor_row.find("*[@name='$(parent)CategorySpace']") is None
@@ -73,10 +73,11 @@ assert removal_space.get("inherits") == remove_button.get("inherits") == "ZO_Clo
 assert removal_space.get("hidden") == "true" and removal_space.get("mouseEnabled") == "false"
 for attribute in ("point", "relativeTo", "relativePoint", "offsetX", "offsetY"):
     assert removal_space.find("Anchor").get(attribute, "0") == remove_button.find("Anchor").get(attribute, "0")
-for column, target in (("Show", "Notify"), ("Notify", "BtnRemove")):
+for column, target in (("Grouping", "Show"), ("Show", "Notify"), ("Notify", "BtnRemove")):
     button = editor_row.find(f"Button[@name='$(parent){column}']")
     heading = header_controls.find(f"Label[@name='$(parent){column}']")
-    assert heading.get("text") == column and heading.get("horizontalAlignment") == "CENTER"
+    assert heading.get("text") == ("Show In" if column == "Show" else column)
+    assert heading.get("horizontalAlignment") == "CENTER"
     assert heading.find("Dimensions").get("x") == button.find("Dimensions").get("x")
     assert button.find("Controls/Label[@name='$(parent)Title']") is None
     detail = button.find("Controls/Label[@name='$(parent)Detail']")
@@ -92,15 +93,48 @@ for column, target in (("Show", "Notify"), ("Notify", "BtnRemove")):
         assert heading.find("Anchor").get(attribute) == button.find("Anchor").get(attribute), \
             f"{column} heading must align with its row summaries"
 options_popup = editor_xml.find(".//TopLevelControl[@name='InventoryCompanion_ItemRowOptions']/Controls")
-assert len(options_popup.findall("Control")) == 3, "Only Show/Notify checkbox options remain"
-for index in range(1, 4):
-    option = options_popup.find(f"Control[@name='$(parent)Option{index}']")
-    assert option is not None and option.get("inherits") == "InventoryCompanion_ItemOption_Template", \
-        f"Tracking options need checkbox option {index}"
+for index in range(1, 5):
+    option = options_popup.find(f"Button[@name='$(parent)Option{index}']")
+    assert option is not None and option.get("inherits") == "ZO_DefaultTextButton", \
+        f"Tracking options need single-choice button {index}"
+currency_xml = ET.parse(root / "Tracking" / "EditPanelCurrenciesTab.xml")
+currency_options = currency_xml.find(".//TopLevelControl[@name='InventoryCompanion_CurrencyRowOptions']/Controls")
+for index in range(1, 5):
+    option = currency_options.find(f"Button[@name='$(parent)Option{index}']")
+    assert option is not None and option.get("inherits") == "ZO_DefaultTextButton", \
+        f"Currency options need single-choice button {index}"
+currency_row = currency_xml.find(".//Control[@name='InventoryCompanion_CurrencyEditorRow_Template']/Controls")
+currency_window = currency_xml.find(".//TopLevelControl[@name='InventoryCompanion_CurrenciesWindow']/Controls")
+currency_headers = currency_window.find("Control[@name='$(parent)Headers']/Controls")
+assert currency_headers.find("Label[@name='$(parent)Resource']") is None
+currency_instructions = currency_window.find("Label[@name='$(parent)Instructions']")
+assert "Shift-click" in currency_instructions.get("text")
+assert currency_instructions.find("Anchor").get("relativeTo") == "$(parent)MovementBar"
+assert currency_window.find("Control[@name='$(parent)List']/Anchor[@point='BOTTOMRIGHT']").get("relativeTo") == "$(parent)Instructions"
+for column in ("Show", "Notify"):
+    button = currency_row.find(f"Button[@name='$(parent){column}']")
+    detail = button.find("Controls/Label[@name='$(parent)Detail']")
+    heading = currency_headers.find(f"Label[@name='$(parent){column}']")
+    assert button.get("inherits") is None, f"Currency {column} must not use raised default-button styling"
+    assert button.get("mouseEnabled") == "true", f"Currency {column} values must remain clickable"
+    assert heading.get("text") == column and heading.get("horizontalAlignment") == "CENTER"
+    assert heading.get("verticalAlignment") == "CENTER"
+    assert heading.find("Dimensions").get("x") == button.find("Dimensions").get("x")
+    assert detail.get("font") == "ZoFontGame" and detail.get("verticalAlignment") == "CENTER"
+    assert detail.get("wrapMode") == "ELLIPSE" and detail.find("Dimensions").get("y") == "30"
+    for attribute in ("point", "offsetX"):
+        assert heading.find("Anchor").get(attribute) == button.find("Anchor").get(attribute), \
+            f"Currency {column} heading must align with its text-style row values"
 autocategory_xml = ET.parse(root / "Tracking" / "EditPanelAutoCategoryTab.xml")
 autocategory_row = autocategory_xml.find(".//Control[@name='InventoryCompanion_AutoCategoryRow_Template']/Controls")
 for child in ("BG", "Orders", "Name", "MoveUp", "MoveDown", "Participation"):
     assert autocategory_row.find(f"*[@name='$(parent){child}']") is not None, f"AutoCategory row needs {child}"
+for name in ("MoveUp", "MoveDown"):
+    currency_button = currency_row.find(f"Button[@name='$(parent){name}']")
+    autocategory_button = autocategory_row.find(f"Button[@name='$(parent){name}']")
+    assert currency_button.get("inherits") == autocategory_button.get("inherits") == "InventoryCompanion_EditorActionButton"
+    assert currency_button.get("text") == autocategory_button.get("text")
+    assert currency_button.find("Dimensions").attrib == autocategory_button.find("Dimensions").attrib
 assert autocategory_row.find("*[@name='$(parent)Selection']") is None, "Selection checkboxes are obsolete"
 name_label = autocategory_row.find("Label[@name='$(parent)Name']")
 orders_label = autocategory_row.find("Label[@name='$(parent)Orders']")
@@ -177,12 +211,16 @@ for xml_name, window_name in (
     ("EditPanelItemsTab.xml", "InventoryCompanion_TrackedItemsWindow"),
     ("EditPanelGroupsTab.xml", "InventoryCompanion_GroupsWindow"),
     ("EditPanelAutoCategoryTab.xml", "InventoryCompanion_AutoCategoryWindow"),
+    ("EditPanelCurrenciesTab.xml", "InventoryCompanion_CurrenciesWindow"),
 ):
-    window = ET.parse(root / "Tracking" / xml_name).find(f".//TopLevelControl[@name='{window_name}']/Controls")
-    assert window.find("Button[@name='$(parent)BtnEditItems']").get("text") == "Manage Tracking"
+    document = ET.parse(root / "Tracking" / xml_name)
+    window = document.find(f".//TopLevelControl[@name='{window_name}']/Controls")
+    assert not document.findall(".//Button[@inherits='ZO_DefaultButton']"), f"{xml_name} has an unstyled action button"
+    assert window.find("Button[@name='$(parent)BtnEditItems']").get("text") == "Tracking"
     previous_right = 0
-    for name in ("BtnOtherSettings", "BtnEditItems", "BtnEditGroups", "BtnAutoCategory"):
+    for name in ("BtnOtherSettings", "BtnEditItems", "BtnCurrencies", "BtnEditGroups", "BtnAutoCategory"):
         button = window.find(f"Button[@name='$(parent){name}']")
+        assert button.get("inherits") == "InventoryCompanion_EditorActionButton"
         left = int(button.find("Anchor").get("offsetX"))
         assert left >= previous_right + 5, f"{window_name} navigation must not overlap"
         previous_right = left + int(button.find("Dimensions").get("x"))
@@ -557,6 +595,8 @@ scan_performance_lua.globals().ScanPerformanceSource = (root / "Core\\ScanPerfor
 scan_performance_lua.execute((root / "Project\\Tests\\ScanPerformanceTests.lua").read_text(encoding="utf-8-sig"))
 currency_grid_lua = LuaRuntime(unpack_returned_tuples=True)
 currency_grid_lua.globals().CurrencyGridSource = (root / "Tracking\\CurrencyPanel.lua").read_text(encoding="utf-8-sig")
+currency_grid_lua.globals().CurrencyEditorSource = (root / "Tracking\\EditPanelCurrenciesTab.lua").read_text(encoding="utf-8-sig")
+currency_grid_lua.globals().CurrencyEditorDatabaseSource = (root / "Tracking\\ItemDatabase.lua").read_text(encoding="utf-8-sig")
 currency_grid_lua.execute((root / "Project\\Tests\\CurrencyGridColumnsTests.lua").read_text(encoding="utf-8-sig"))
 tests = []
 acceptance_lua = LuaRuntime(unpack_returned_tuples=True)

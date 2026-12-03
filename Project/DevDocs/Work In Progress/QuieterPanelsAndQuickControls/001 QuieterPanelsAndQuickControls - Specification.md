@@ -1,10 +1,10 @@
 # Quieter Panels and Quick Controls: feature spec
 
-Status: APPROVED - implementation not authorized
+Status: Editor button revision approved; implementation plan and feature acceptance pending
 TODO items: [F3, F15, F18 and D5](../../../Tasks/TODO.md)
 Owner: @Tim-P
 Updated: 2026-12-02
-Implementation plan: [002 QuieterPanelsAndQuickControls - Implementation Plan.md](<002 QuieterPanelsAndQuickControls - Implementation Plan.md>) (approved by Tim; independent review findings pending)
+Implementation plan: [002 QuieterPanelsAndQuickControls - Implementation Plan.md](<002 QuieterPanelsAndQuickControls - Implementation Plan.md>) (approved by Tim; independent review complete)
 
 ## Overview / proposed changelog text
 
@@ -93,10 +93,14 @@ was opened.
 #### Currency tab mockup
 
 The tab combines the item editor's Show and Notify options with AutoCategory's
-movement controls. When the tab opens, currencies and capacity resources with
-Show set to None are grouped at the bottom under Not shown. Show None is the
-only reason a resource belongs in that group; its balance, notification
-choices and panel visibility do not place it there.
+movement controls. Recreate the Items Tracker's look and feel for the Show and
+Notify values: use its text-style row cells and separate column labels, not
+raised default buttons. These cells remain clickable and open the same option
+popovers. Per-row and bulk ordering controls use the flat editor button style
+described below. When the tab opens, currencies and capacity resources with Show set
+to None are grouped at the bottom under Not shown. Show None is the only reason
+a resource belongs in that group; its balance, notification choices and panel
+visibility do not place it there.
 
 Changing Show takes effect immediately in the currency panel, but the editor row
 stays in place for the current visit. A row set to None dims immediately, has
@@ -114,22 +118,45 @@ Manage Currencies
 --------------------------------------------------------------------
                                                      [Undo changes]
 
-Resource                 Show                 Notify
-Gold                     [Character + Bank]   [Chat]       [^] [v]
-Tel Var                  [Character]          [None]       [^] [v]
-Backpack Space           [Yes]                [Both]       [^] [v]
-Bank Space               [Yes]                [None]       [^] [v]
+                         Show                 Notify
+Gold                     Character + Bank     Chat         [^] [v]
+Tel Var                  Character            None         [^] [v]
+Backpack Space           Yes                  Both         [^] [v]
+Bank Space               Yes                  None         [^] [v]
 
 --- Not shown ------------------------------------------------------
-Alliance Points          [None]               [Chat]
-Writ Vouchers            [None]               [None]
+Alliance Points          None                 Chat
+Writ Vouchers            None                 None
 
+Click a shown resource to select it. Shift-click toggles additional selections.
 [Select block] [Clear] [Up 1] [Up 5] [Top] [Down 1] [Down 5] [Bottom]
 ```
 
 Clicking Show or Notify opens options like the item editor. Movement applies
 to shown resources; notifications are independent of display. Tooltips for
 the temporary **[-]** and **[+]** buttons identify the destination group.
+
+#### Editor button appearance revision
+
+Remove the Resource column heading from the currency editor, retaining its
+Show and Notify headings. Add visible guidance that clicking selects a shown
+resource and Shift-click toggles additional selections; keep the existing
+selection and ordering behavior. The guidance must not overlap the list or
+movement toolbar.
+
+Use the bank item-transfer tile's flat background and hover/pressed feedback
+as the visual reference for ordinary action buttons in all four editor tabs,
+including the top navigation, Main Settings, Undo, and per-row and bulk
+ordering buttons. The current tab looks distinct from both enabled actions and
+other disabled actions; enabled actions remain identifiable and clickable.
+Preserve actions,
+availability, tooltips and layout usability. Checkboxes, close icons, and
+the clickable Show/Notify values retain their existing styles, as do other
+specialized icon and selector controls.
+
+This revision supersedes D11 only for ordering button appearance. In-game
+inspection is required to assess the actual rendering, interaction states and
+readability.
 
 ### F15: Currency Summary Panel toggle
 
@@ -289,7 +316,8 @@ remain pending.
 | AC5 | Global hide keeps the tracker, currency panel and standalone progress bars hidden in all contexts; restoring preserves individual panel choices and positions. The account-wide toggle persists across reloads, character changes and profile switches. | Offline visibility and profile tests, including scene and preview contexts, and in-game checks. |
 | AC6 | Saved-data changes, if any, preserve unrelated data and meet the project's schema and downgrade-safety requirements. | Offline migration/downgrade tests and actual older-backup migration UAT if required. |
 | AC7 | On first run, panels use the recorded initial positions; existing users' saved positions are unchanged. | Offline layout tests and approved in-game first-run verification. |
-| AC8 | The currency management tab is reachable from the editor, retains existing currency and capacity management capabilities except for the agreed Show None change and removal of Reset Panel, and lets each currency and capacity resource notify chat, HUD, both or neither independently of display. Existing enabled notifications continue to reach both destinations; disabled notifications remain off. A combined capacity transfer message reaches the union of the affected resources' enabled destinations, without duplicate messages per destination. Undo changes restores the tab's opening state. On opening the tab, currencies and capacity resources are grouped under Not shown only when configured Show None. Changing Show updates display immediately without moving the editor row during the visit; Show None dims the row and removes its ordering arrows without disabling notifications. A temporary [-] or [+] moves an out-of-group row to its matching group without changing preferences; reopening also regroups it. Balance, notification and panel visibility do not determine the group. | Offline editor, profile and notification tests; approved in-game navigation and destination checks. |
+| AC8 | The currency management tab is reachable from the editor, retains existing currency and capacity management capabilities except for the agreed Show None change and removal of Reset Panel, and lets each currency and capacity resource notify chat, HUD, both or neither independently of display. Existing enabled notifications continue to reach both destinations; disabled notifications remain off. A combined capacity transfer message reaches the union of the affected resources' enabled destinations, without duplicate messages per destination. Undo changes restores the tab's opening state. On opening the tab, currencies and capacity resources are grouped under Not shown only when configured Show None. Changing Show updates display immediately without moving the editor row during the visit; Show None dims the row and removes its ordering arrows without disabling notifications. A temporary [-] or [+] moves an out-of-group row to its matching group without changing preferences; reopening also regroups it. Balance, notification and panel visibility do not determine the group. Show/Notify use the Items Tracker's text-style cells and column labels; the Resource heading is absent and Shift-click selection guidance is visible. | Offline editor, profile and notification tests; approved in-game navigation, destination and appearance checks. |
+| AC9 | Ordinary action and navigation buttons across all four editor tabs use the flat bank-transfer-inspired style, including row and bulk ordering buttons. Hover and pressed feedback are visible; the current tab is distinguishable from enabled buttons and other disabled actions. Button actions and tooltips still work. Currency selection guidance does not overlap the list or movement toolbar. Checkboxes, close icons, Show/Notify cells and other specialized icon and selector controls retain their existing appearance and behavior. | Focused offline UI structure/behavior checks and approved in-game checks across all four tabs. |
 
 ## Options and product decisions
 
@@ -305,6 +333,8 @@ remain pending.
 | D8 | Regroup currency rows immediately when Show changes, or keep rows stable during editing. | Tim chose to keep rows in place during the current visit and regroup on the next tab opening on 2026-12-02. Temporary [-]/[+] buttons also let users move out-of-group rows immediately. |
 | D9 | Keep Reset Panel or use the existing editor undo pattern. | Tim chose to remove Reset Panel and add Undo changes on 2026-12-02. |
 | D10 | Combined capacity-transfer notification destinations. | Tim chose to honor both affected resources' destination choices on 2026-12-02. |
+| D11 | Currency editor Show/Notify and ordering-control appearance. | Tim clarified on 2026-12-02 that the general design should reuse the Items Tracker look and feel for Show/Notify and AutoCategory's look and feel for ordering; the currency controls should not use raised default-button styling for Show/Notify. |
+| D12 | Revise the currency heading and selection guidance, and use flat action buttons across the editor tabs. | Tim requested the bank-transfer appearance on 2026-12-02 and agreed that ordinary actions and tab buttons are in scope while specialized controls retain their appearance. The selected tab must be distinct from disabled actions. This supersedes D11's ordering-button appearance only. The revised spec passed focused independent review and Tim approved it on 2026-12-02. |
 
 ## Feasibility notes
 
@@ -318,7 +348,7 @@ values. First-run changes must therefore avoid altering their effective choices;
 the approach needs investigation, not an assumed migration.
 
 The linked implementation plan has been revised for the dedicated tab; its
-independent review findings must be resolved before implementation.
+independent review findings have been resolved.
 
 ## Independent spec review
 
@@ -371,6 +401,15 @@ Focused re-review of that correction reviewed SHA-256
 `BB0DEBE52AC998BCFFF2DB32646B467CD6AEEDE6FFE3B48A634CF43E27188393`.
 The independent reviewer found no material inconsistency in the correction.
 
+Focused review of the D11 Show/Notify and ordering appearance decision reviewed
+the spec revision containing the D11/mockup/AC8 updates, SHA-256
+`7F9560F521FFC4314389B1167ECC76B6C16DAE2D7A5F2DD3E0000BAEC8C6D6FA`,
+before this review result and the final authorization status were recorded,
+alongside the corresponding T7 plan change. Reviewer: independent
+`currency-style-review` explore agent, 2026-12-02. It compared the revised
+mockup and acceptance criterion with the Items Tracker, AutoCategory and
+currency editor sources and found no actionable defects or ambiguities.
+
 ## Approvals and acceptance
 
 - Document drafting was authorized for an earlier bundle on 2026-11-28.
@@ -379,6 +418,9 @@ The independent reviewer found no material inconsistency in the correction.
 - Explicit spec approval: Tim approved on 2026-12-02; approved working-tree
   SHA-256 before recording approval:
   `1302799D77432B49ACEDB99EA7718C129F633C0048916A8C50489F5993BD2C32`.
+- D11 decision and focused implementation authorization: Tim clarified the
+  shared look-and-feel rule and asked to record and fix it on 2026-12-02; the
+  revised spec received focused independent review before implementation.
 - Feature acceptance: PENDING
 - Actual acceptance evidence and disclosed limitations: PENDING
 

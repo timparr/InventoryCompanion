@@ -253,7 +253,7 @@ F3, F15, F18 and D5 form the current **Quieter Panels and Quick Controls** discu
 list: [specification](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
 and [implementation plan](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/002 QuieterPanelsAndQuickControls - Implementation Plan.md>).
 Tim approved the spec and plan and gave GO to code after the independent plan
-review; review findings must be resolved before implementation.
+review; review findings have been resolved.
 C1 and F8 were in the earlier draft but are omitted from the current discussion
 list; F17 has moved to its own draft spec.
 

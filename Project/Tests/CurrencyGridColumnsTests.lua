@@ -14,16 +14,24 @@ local function Control(name)
     local control = { name = name, x = 70, y = 90, handlers = {} }
     function control:SetDimensions(w, h) self.width, self.height = w, h end
     function control:SetWidth(w) self.width = w end
+    function control:SetHeight(h) self.height = h end
     function control:SetText(text) self.text = text end
     function control:GetTextWidth() return #self.text * 7 end
     function control:SetHandler(key, handler) self.handlers[key] = handler end
     function control:SetAnchor(_, _, _, x, y) self.x, self.y = x, y end
     function control:ClearAnchors() end
     function control:SetHidden(value) self.hidden = value end
+    function control:IsHidden() return self.hidden == true end
+    function control:SetEnabled(value) self.enabled = value end
+    function control:SetAlpha(value) self.alpha = value end
+    function control:GetTop() return self.y end
+    function control:GetHeight() return self.height or 0 end
+    function control:GetParent() return self.parent end
     function control:SetTexture() end
     function control:SetMouseEnabled() end
     function control:SetDrawLayer() end
     function control:SetDrawLevel() end
+    function control:SetDrawTier() end
     function control:SetFont() end
     function control:SetColor() end
     function control:SetVerticalAlignment() end
@@ -35,9 +43,286 @@ end
 function GetCurrencyGridColumnsTests()
     return {
         {
+            name = "Currency editor keeps visit groups stable while Show and Notify change",
+            run = function()
+                local names = {
+                    "GetControl", "CreateControlFromVirtual", "WINDOW_MANAGER", "SCENE_MANAGER", "ZO_Scene",
+                    "ZO_FadeSceneFragment", "ZO_PreHookHandler", "EVENT_MANAGER", "GuiRoot", "InventoryCompanion_CurrenciesWindow",
+                    "InventoryCompanion_CurrencyRowOptions", "CURRENCY_LOCATION_ACCOUNT", "MOUSE_BUTTON_INDEX_LEFT",
+                    "TOPLEFT", "TOPRIGHT", "BOTTOMRIGHT", "RIGHT", "DT_HIGH", "CT_LABEL", "EVENT_GLOBAL_MOUSE_DOWN",
+                    "IsShiftKeyDown", "SetGameCameraUIMode",
+                }
+                local previous = {}
+                for _, name in ipairs(names) do previous[name] = _G[name] end
+                local ok, err = pcall(function()
+                    local addon = Load()
+                    addon.Name = "CurrencyEditorTest"
+                    assert(loadstring(CurrencyEditorDatabaseSource))()
+                    addon.GetMovedSequence = InventoryCompanion.GetMovedSequence
+                    local profile, displayed, controls = {}, {}, {}
+                    local model = {
+                        { key = "currency:1", kind = "currency", currencyType = 1, name = "Gold",
+                            show = "both", hasCharacter = true, hasBank = true, entries = { { location = 1 } } },
+                        { key = "capacity:bag", kind = "capacity", resourceKey = "bag", name = "Bag",
+                            show = "yes", entries = { {} } },
+                        { key = "currency:2", kind = "currency", currencyType = 2, name = "Account",
+                            show = "none", entries = { { location = 3 } } },
+                    }
+                    local destinations = { [1] = { false, false }, [2] = { false, false }, bag = { false, false } }
+                    addon.GetSettingsProfile = function() return profile end
+                    addon.GetCurrencyEditorRows = function() return model end
+                    addon.SetCurrencyEditorShow = function(row, value) row.show = value end
+                    addon.GetCurrencyNotificationDestinations = function(id) return unpack(destinations[id]) end
+                    addon.GetCapacityNotificationDestinations = function(id) return unpack(destinations[id]) end
+                    addon.SetCurrencyNotificationDestinations = function(id, chat, hud) destinations[id] = { chat, hud } end
+                    addon.SetCapacityNotificationDestinations = function(id, chat, hud) destinations[id] = { chat, hud } end
+                    addon.UpdateEventRegistry = function() end
+                    addon.SaveCurrencyEditorOrder = function() end
+                    addon.RefreshEditorChrome = function() end
+                    addon.ConfigureFlatEditorButton = function() end
+                    addon.UpdateEditorLayout = function() end
+                    addon.EndEditorVisit = function() end
+                    local function Child(parent, name)
+                        parent.children = parent.children or {}
+                        if not parent.children[name] then parent.children[name] = Control(name) end
+                        return parent.children[name]
+                    end
+                    GetControl = Child
+                    InventoryCompanion_CurrenciesWindow = Control("window")
+                    InventoryCompanion_CurrencyRowOptions = Control("popup")
+                    GuiRoot = Control("root")
+                    GuiRoot.height = 1000
+                    Child(InventoryCompanion_CurrenciesWindow, "List").scroll = {}
+                    WINDOW_MANAGER = { CreateControl = function() return Control("heading") end }
+                    CreateControlFromVirtual = function(_, _, _, index)
+                        local row = Control("row" .. index)
+                        displayed[index] = row
+                        return row
+                    end
+                    EVENT_MANAGER = { RegisterForEvent = function() end, UnregisterForEvent = function() end }
+                    ZO_PreHookHandler = function() end
+                    ZO_Scene = { New = function() return { AddFragment = function() end } end }
+                    ZO_FadeSceneFragment = { New = function() return {} end }
+                    SCENE_MANAGER = {}
+                    SetGameCameraUIMode = function() end
+                    local shiftHeld = false
+                    IsShiftKeyDown = function() return shiftHeld end
+                    CURRENCY_LOCATION_ACCOUNT, MOUSE_BUTTON_INDEX_LEFT = 3, 1
+                    TOPLEFT, TOPRIGHT, BOTTOMRIGHT, RIGHT, DT_HIGH, CT_LABEL, EVENT_GLOBAL_MOUSE_DOWN = 1, 2, 3, 4, 5, 6, 7
+                    assert(loadstring(CurrencyEditorSource))()
+                    addon.RefreshCurrenciesEditor()
+                    assert(displayed[1].currencyKey == "currency:1" and displayed[3].currencyKey == "currency:2")
+                    displayed[1].handlers.OnMouseUp(nil, MOUSE_BUTTON_INDEX_LEFT)
+                    shiftHeld = true
+                    displayed[2].handlers.OnMouseUp(nil, MOUSE_BUTTON_INDEX_LEFT)
+                    assert(Child(displayed[1], "BG").alpha == 0.8 and Child(displayed[2], "BG").alpha == 0.8)
+                    displayed[1].handlers.OnMouseUp(nil, MOUSE_BUTTON_INDEX_LEFT)
+                    assert(Child(displayed[1], "BG").alpha == 0 and Child(displayed[2], "BG").alpha == 0.8)
+                    shiftHeld = false
+                    local popup = InventoryCompanion_CurrencyRowOptions
+                    assert(Child(Child(displayed[1], "Show"), "Detail").text == "Both")
+                    local function Choose(rowIndex, kind, index, label)
+                        Child(displayed[rowIndex], kind).handlers.OnClicked()
+                        local option = Child(popup, "Option" .. index)
+                        assert(not option.hidden and option.text == label)
+                        option.handlers.OnClicked()
+                        assert(popup.hidden)
+                    end
+                    for index, choice in ipairs({
+                        { "Character", "character" }, { "Bank", "bank" }, { "Both", "both" }, { "None", "none" },
+                    }) do
+                        Choose(1, "Show", index, choice[1])
+                        assert(model[1].show == choice[2])
+                    end
+                    assert(model[1].show == "none" and displayed[1].currencyKey == "currency:1")
+                    model[1].hasBank = false
+                    Child(displayed[1], "Show").handlers.OnClicked()
+                    assert(Child(popup, "Option1").text == "Character" and Child(popup, "Option2").text == "None")
+                    assert(Child(popup, "Option3").hidden and Child(popup, "Option4").hidden)
+                    Child(popup, "Option1").handlers.OnClicked()
+                    assert(model[1].show == "character" and popup.hidden)
+                    model[1].hasCharacter, model[1].hasBank = false, true
+                    Child(displayed[1], "Show").handlers.OnClicked()
+                    assert(Child(popup, "Option1").text == "Bank" and Child(popup, "Option2").text == "None")
+                    assert(Child(popup, "Option3").hidden and Child(popup, "Option4").hidden)
+                    Child(popup, "Option1").handlers.OnClicked()
+                    assert(model[1].show == "bank" and popup.hidden)
+                    model[1].hasCharacter = true
+                    model[1].hasBank = true
+                    Choose(1, "Show", 4, "None")
+                    assert(not Child(displayed[1], "MoveGroup").hidden)
+                    Child(displayed[1], "MoveGroup").handlers.OnClicked()
+                    assert(displayed[3].currencyKey == "currency:1")
+                    Child(displayed[2], "Show").handlers.OnClicked()
+                    assert(model[3].show == "account" and displayed[2].currencyKey == "currency:2")
+                    Child(displayed[2], "MoveGroup").handlers.OnClicked()
+                    assert(displayed[2].currencyKey == "currency:2")
+                    for index, choice in ipairs({
+                        { "HUD", false, true }, { "Chat", true, false },
+                        { "Both", true, true }, { "None", false, false },
+                    }) do
+                        Choose(2, "Notify", index, choice[1])
+                        assert(destinations[2][1] == choice[2] and destinations[2][2] == choice[3])
+                    end
+                    assert(displayed[2].currencyKey == "currency:2")
+                    Child(displayed[2], "Notify").handlers.OnClicked()
+                    local staleChoice = Child(popup, "Option1").handlers.OnClicked
+                    profile = {}
+                    addon.RefreshCurrenciesEditor()
+                    assert(popup.hidden)
+                    assert(not pcall(staleChoice))
+                end)
+                for _, name in ipairs(names) do _G[name] = previous[name] end
+                assert(ok, err)
+            end,
+        },
+        {
+            name = "Currency editor Show maps legacy locations without losing hidden selections",
+            run = function()
+                local addon, settings = Load()
+                local oldCharacter, oldBank, oldAccount = CURRENCY_LOCATION_CHARACTER, CURRENCY_LOCATION_BANK, CURRENCY_LOCATION_ACCOUNT
+                local oldBackpack, oldBankBag, oldSubscriber = BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK
+                local oldUsed, oldSize, oldUsable = GetNumBagUsedSlots, GetBagSize, GetBagUseableSize
+                CURRENCY_LOCATION_CHARACTER, CURRENCY_LOCATION_BANK, CURRENCY_LOCATION_ACCOUNT = 1, 2, 3
+                BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK = 1, 2, 3
+                GetNumBagUsedSlots = function() return 0 end
+                GetBagSize = function() return 100 end
+                GetBagUseableSize = function() return 0 end
+                local ok, err = pcall(function()
+                    addon.GetCurrencyList = function() return { 10, 20 } end
+                    addon.GetInfo = function(id)
+                        return { isAccountWide = id == 20, canBeStoredInBank = id == 10 }
+                    end
+                    addon.GetInfoAtLocation = function(id)
+                        return { name = tostring(id), locationName = "location", amount = 0, keyboardTexture = "" }
+                    end
+                    addon.RefreshCurrencyPanel = function() end
+                    addon.UpdateEventRegistry = function() end
+                    settings.currencyPreferences[10] = { showCompact = false, notifyChat = true, notifyHud = false,
+                        locations = { [1] = { hidden = true }, [2] = {} } }
+                    settings.currencyPreferences[20] = { notifyChat = false, notifyHud = false }
+                    local function ByKey()
+                        local result = {}
+                        for _, row in ipairs(addon.GetCurrencyEditorRows()) do result[row.key] = row end
+                        return result
+                    end
+                    local rows = ByKey()
+                    assert(rows["currency:10"].show == "none" and rows["currency:20"].show == "account")
+                    addon.SetCurrencyEditorShow(rows["currency:10"], "none")
+                    assert(settings.currencyPreferences[10].locations[1].hidden
+                        and settings.currencyPreferences[10].locations[2].hidden == nil)
+                    addon.SetCurrencyEditorShow(rows["currency:10"], "character")
+                    rows = ByKey()
+                    assert(rows["currency:10"].show == "character")
+                    assert(settings.currencyPreferences[10].locations[2].hidden)
+                    addon.SetCurrencyEditorShow(rows["currency:10"], "both")
+                    rows = ByKey()
+                    assert(rows["currency:10"].show == "both")
+                    addon.SetCurrencyEditorShow(rows["currency:20"], "none")
+                    assert(ByKey()["currency:20"].show == "none")
+                    settings.currencyPreferences[20].order = 42
+                    settings.capacityPreferences.bank = { showCompact = false, order = 43 }
+                    addon.SaveCurrencyEditorOrder({ ByKey()["currency:10"] })
+                    assert(settings.currencyPreferences[20].order == 42)
+                    assert(settings.capacityPreferences.bank.order == 43)
+                    addon.SetCurrencyPanelEnabled(false)
+                    assert(not addon.IsCurrencyResourceVisible(10, 1)
+                        and addon.IsCurrencyNotificationEnabled(10))
+                end)
+                CURRENCY_LOCATION_CHARACTER, CURRENCY_LOCATION_BANK, CURRENCY_LOCATION_ACCOUNT = oldCharacter, oldBank, oldAccount
+                BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK = oldBackpack, oldBankBag, oldSubscriber
+                GetNumBagUsedSlots, GetBagSize, GetBagUseableSize = oldUsed, oldSize, oldUsable
+                assert(ok, err)
+            end,
+        },
+        {
+            name = "Currency notification destinations send only the selected outputs",
+            run = function()
+                local addon, settings = Load()
+                local oldLater, oldRemove = zo_callLater, zo_removeCallLater
+                local oldLocation, oldStored, oldCapped = CURRENCY_LOCATION_ACCOUNT, GetCurrencyPlayerStoredLocation, IsCurrencyCapped
+                local oldName, oldIcon = GetCurrencyName, GetCurrencyKeyboardIcon
+                zo_callLater = function() return 1 end
+                zo_removeCallLater = function() end
+                CURRENCY_LOCATION_ACCOUNT = 3
+                GetCurrencyPlayerStoredLocation = function() return 3 end
+                IsCurrencyCapped = function() return false end
+                GetCurrencyName = function() return "Test" end
+                GetCurrencyKeyboardIcon = function() return "" end
+                local messages = {}
+                addon.Utils.UserWarning = function(chat, hud, restricted)
+                    assert(restricted)
+                    messages[#messages + 1] = { chat = chat, hud = hud }
+                end
+                addon.SeedCurrencyNotificationBaselines = function() end
+                local ok, err = pcall(function()
+                    addon.SetCurrencyNotificationDestinations(10, true, false)
+                    assert(settings.currencyPreferences[10].notify)
+                    addon.SetCurrencyNotificationBaseline(10, 3, 100)
+                    assert(addon.NotifyCurrencyChange(10, 3, 110, nil, 100000))
+                    assert(addon.FlushCurrencyNotifications())
+                    assert(#messages == 1 and messages[1].chat and messages[1].hud == nil)
+                    addon.SetCurrencyNotificationDestinations(10, false, true)
+                    assert(addon.NotifyCurrencyChange(10, 3, 120, nil, 100000))
+                    assert(addon.FlushCurrencyNotifications())
+                    assert(#messages == 2 and messages[2].chat == nil and messages[2].hud)
+                    addon.SetCurrencyNotificationDestinations(10, false, false)
+                    assert(not addon.IsCurrencyNotificationEnabled(10))
+                    assert(not addon.NotifyCurrencyChange(10, 3, 130, nil, 100000))
+                    assert(#messages == 2)
+                end)
+                zo_callLater, zo_removeCallLater = oldLater, oldRemove
+                CURRENCY_LOCATION_ACCOUNT, GetCurrencyPlayerStoredLocation, IsCurrencyCapped = oldLocation, oldStored, oldCapped
+                GetCurrencyName, GetCurrencyKeyboardIcon = oldName, oldIcon
+                assert(ok, err)
+            end,
+        },
+        {
+            name = "Capacity destinations route transfers to the union and respect standalone changes",
+            run = function()
+                local addon, settings = Load()
+                settings.capacityPreferences.bag = { notifyChat = true, notifyHud = false }
+                settings.capacityPreferences.bank = { notifyChat = false, notifyHud = true }
+                local messages = {}
+                local oldLater, oldRemove, oldFloor = zo_callLater, zo_removeCallLater, zo_floor
+                zo_callLater = function() return 1 end
+                zo_removeCallLater = function() end
+                zo_floor = math.floor
+                addon.IsItemTransferNotificationSuppressed = function() return false end
+                addon.GetProgressBarColorForPercent = function() return nil end
+                addon.Utils.UserWarning = function(chat, hud, restricted)
+                    assert(restricted)
+                    messages[#messages + 1] = { chat = chat, hud = hud }
+                end
+                local ok, err = pcall(function()
+                    addon.SetCapacityNotificationBaseline("bag", 50)
+                    addon.SetCapacityNotificationBaseline("bank", 40)
+                    assert(addon.NotifyCapacityChange("bag", 51, 100, 100000, true, 1))
+                    assert(addon.NotifyCapacityChange("bank", 39, 100, 100000, true, -1))
+                    assert(addon.FlushCurrencyNotifications())
+                    assert(#messages == 1 and messages[1].chat and messages[1].hud)
+
+                    settings.capacityPreferences.bag.notifyChat = false
+                    assert(addon.NotifyCapacityChange("bag", 52, 100, 100000, true, 1))
+                    assert(addon.NotifyCapacityChange("bank", 38, 100, 100000, true, -1))
+                    assert(addon.FlushCurrencyNotifications())
+                    assert(#messages == 2 and messages[2].chat == nil and messages[2].hud)
+
+                    assert(addon.NotifyCapacityChange("bank", 37, 100, 100000, false))
+                    assert(addon.FlushCurrencyNotifications())
+                    assert(#messages == 3 and messages[3].chat == nil
+                        and messages[3].hud:find("Bank Space", 1, true))
+                end)
+                zo_callLater, zo_removeCallLater, zo_floor = oldLater, oldRemove, oldFloor
+                assert(ok, err)
+            end,
+        },
+        {
             name = "Capacity transfer quieting cancels delayed output and preserves notification baselines",
             run = function()
-                local addon = Load()
+                local addon, settings = Load()
+                settings.capacityPreferences.bag = { notifyChat = true, notifyHud = true }
+                settings.capacityPreferences.bank = { notifyChat = true, notifyHud = true }
                 local quiet, messages, timers, nextTimer, removed = false, {}, {}, 0, {}
                 local oldLater, oldRemove, oldFloor = zo_callLater, zo_removeCallLater, zo_floor
                 zo_floor = math.floor
@@ -48,7 +333,6 @@ function GetCurrencyGridColumnsTests()
                 end
                 zo_removeCallLater = function(id) removed[id] = true; timers[id] = nil end
                 addon.IsItemTransferNotificationSuppressed = function() return quiet end
-                addon.IsCapacityNotificationEnabled = function() return true end
                 addon.GetProgressBarColorForPercent = function() return nil end
                 addon.Utils.UserWarning = function(chat, hud)
                     assert(chat == hud)
@@ -106,7 +390,10 @@ function GetCurrencyGridColumnsTests()
                 addon.RefreshCurrencyPanel = function() refreshes = refreshes + 1 end
                 addon.defaultsAccount = { PanelSettings = { Currency = { showEmptyCurrencies = true } } }
                 local controls = addon.GetCurrencyPanelSettingsControls()
-                local slider = controls[2]
+                local slider
+                for _, control in ipairs(controls) do
+                    if control.name == "Grid Columns" then slider = control end
+                end
                 assert(slider.type == "slider" and slider.name == "Grid Columns")
                 assert(slider.min == 1 and slider.max == 3 and slider.step == 1 and slider.default == 3)
                 slider.setFunc(1)

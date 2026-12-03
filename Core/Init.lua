@@ -65,6 +65,7 @@ function this.ValidateDiagnosticLoggingSetting()
 end
 
 local function Initialize()
+    local firstRun = _G[this.SettingsName] == nil
     this.DiagnosticLog.Initialize()
     this.FCOItemSaver.RegisterBuiltInGroups()
     this.PrepareSavedVariables()
@@ -75,6 +76,7 @@ local function Initialize()
 	ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Toggle_EditPanel", "Show/Hide Tracking Settings")
     ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Debug_Key", "Debug Key")
     ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Toggle_ItemTracker", "Show/Hide Item Tracking Panel")
+    ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Toggle_AllPanels", "Show/Hide All Panels")
 	
     -- Load Saved Variables
     this.accountWide = ZO_SavedVars:NewAccountWide(this.SettingsName, this.SettingsVersion, nil, this.defaultsAccount)
@@ -92,6 +94,7 @@ local function Initialize()
     -- Initialize modules
     this.InitContextMenus()
     this.InitializeCurrencyHelper()
+    if firstRun then this.ApplyFirstRunDefaults() end
     this.InitializeProgressBarResources()
     this.InitializeCurrencyGridColumns()
     this.InitResourceProgressBars()
@@ -121,6 +124,17 @@ EVENT_MANAGER:RegisterForEvent(this.Name, EVENT_ADD_ON_LOADED, OnAddOnLoaded)
 ------------------------------------------------------------------
 function this.ToggleEditPanel()
     this.ToggleTrackedItemsEditor()
+end
+
+function this.SetAllPanelsHidden(hidden)
+    assert(type(hidden) == "boolean", "Global panel visibility must be boolean")
+    this.accountWide.hideAllPanels = hidden
+    this.PanelLayout.UpdateVisibility()
+end
+
+function this.ToggleAllPanels()
+    this.SetAllPanelsHidden(not this.accountWide.hideAllPanels)
+    this.RefreshSettingsPanel()
 end
 
 ------------------------------------------------------------------

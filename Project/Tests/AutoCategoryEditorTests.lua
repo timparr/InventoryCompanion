@@ -60,9 +60,13 @@ function ZO_CheckButton_OnClicked(control)
     control.checked = not control.checked
     control:toggleFunction(control.checked)
 end
-InformationTooltip = { AddLine = function(self, text) self.text = text end }
-function InitializeTooltip() end
-function ClearTooltip() end
+InformationTooltip = {
+    AddLine = function(self, text) self.text = text end,
+    GetAnchor = function(self) return true, nil, self.owner end,
+    GetOwner = function(self) return self.owner end,
+}
+function InitializeTooltip(tooltip, owner) tooltip.owner = owner end
+function ClearTooltip(tooltip) tooltip.owner = nil end
 function PlaySound() end
 function d() end
 local shiftHeld = false
@@ -214,6 +218,29 @@ function this.GetAutoCategoryEditorTests()
 
     return {
         {
+            name = "AutoCategory up and down controls do not show redundant tooltips",
+            run = WithActiveIntegration(function()
+                Setup({ alpha = { autoCategoryEnabled = true } })
+                ClearTooltip(InformationTooltip)
+                local row = RowByText("Alpha")
+                local toolbar = GetControl(window, "MovementBar")
+                for _, button in ipairs({
+                    GetControl(row, "MoveUp"), GetControl(row, "MoveDown"),
+                    GetControl(toolbar, "BtnUp1"), GetControl(toolbar, "BtnUp5"),
+                    GetControl(toolbar, "BtnDown1"), GetControl(toolbar, "BtnDown5"),
+                }) do
+                    button.handlers.OnMouseEnter(button)
+                    assert(InformationTooltip.owner == nil, button.name .. " unexpectedly showed a tooltip")
+                    button.handlers.OnMouseExit(button)
+                end
+                local top = GetControl(toolbar, "BtnTop")
+                top.handlers.OnMouseEnter(top)
+                assert(InformationTooltip.owner == top and InformationTooltip.text == "Move the whole selection.")
+                top.handlers.OnMouseExit(top)
+                assert(InformationTooltip.owner == nil)
+            end),
+        },
+        {
             name = "AutoCategory context-aware explanation and selection guidance fit three measured lines",
             run = WithActiveIntegration(function()
                 Setup({ alpha = { autoCategoryEnabled = true } })
@@ -255,7 +282,7 @@ function this.GetAutoCategoryEditorTests()
                 end
                 local ok, failure = pcall(function()
                     GetControl(options, "BtnDisplayOrder").handlers.OnClicked()
-                    assert(info.text == "Order groups in your backpack. Hidden groups stay empty and do not appear.")
+                    assert(info.text == "Order groups in your backpack. Excluded groups stay empty and do not appear.")
                     assert(info:GetNumLines() + instructions:GetNumLines() == 3)
                     assert(info.height == info:GetTextHeight())
                 end)
@@ -293,10 +320,13 @@ function this.GetAutoCategoryEditorTests()
                 local function State(name, expected)
                     local row = RowByText(name)
                     local toggle = GetControl(row, "Participation")
-                    assert(toggle.text == (expected == "Included" and "Hide" or "Show") and not toggle.hidden)
+                    assert(toggle.text == (expected == "Included" and "Exclude" or "Include") and not toggle.hidden)
                     toggle.handlers.OnMouseEnter(toggle)
-                    assert(InformationTooltip.text:find(expected, 1, true)
-                        and InformationTooltip.text:find("both lists", 1, true))
+                    local tooltipName = row.autoCategoryEntry.kind == "heading" and "AutoCategory: " .. name or name
+                    assert(InformationTooltip.text == (expected == "Included" and "Excluding " or "Including ")
+                        .. tooltipName .. (expected == "Included"
+                            and " means it will no longer appear as a category in your backpack."
+                            or " means it can appear as a category in your backpack."))
                     if expected == "Excluded" then
                         assert(GetControl(row, "Name").color[1] == 1)
                         assert(GetControl(row, "MoveUp").hidden and GetControl(row, "MoveDown").hidden)
@@ -332,6 +362,15 @@ function this.GetAutoCategoryEditorTests()
                 State("Alpha", "Included")
                 assert(not this.accountWide.autoCategoryOrder.contexts.backpack.hidden["ac:Selling"]
                     and this.GetRuntimeRules().alpha.autoCategoryEnabled)
+                local combo = combos[window.name .. "TopActionBarContextMode"]
+                combo.items[2].callback(nil, nil, combo.items[2], true)
+                local toggle = GetControl(RowByText("Selling"), "Participation")
+                toggle.handlers.OnMouseEnter(toggle)
+                assert(InformationTooltip.text == "Excluding AutoCategory: Selling means it will no longer appear as a category in your bank.")
+                toggle.handlers.OnClicked()
+                toggle = GetControl(RowByText("Selling"), "Participation")
+                toggle.handlers.OnMouseEnter(toggle)
+                assert(InformationTooltip.text == "Including AutoCategory: Selling means it can appear as a category in your bank.")
             end),
         },
         {
@@ -562,7 +601,7 @@ function this.GetAutoCategoryEditorTests()
                 assert(sellingLabel.color[1] == 0.65 and sellingLabel.color[2] == 0.68
                     and sellingLabel.color[3] == 1, "Native categories use a non-green tint")
                 assert(not GetControl(RowByText("Gamma"), "Participation").hidden)
-                assert(GetControl(RowByText("Gamma"), "Participation").text == "Show")
+                assert(GetControl(RowByText("Gamma"), "Participation").text == "Include")
                 assert(not GetControl(RowByText("New"), "Participation").hidden)
                 assert(GetControl(RowByText("Alpha"), "MoveDown").hidden == false)
                 assert(GetControl(RowByText("Alpha"), "Orders").text == "",

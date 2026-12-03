@@ -64,11 +64,12 @@ end
 
 local function CreatePanelNavigation(control)
     local entries = {
-        { "Manage Tracking", function() this.OpenEditItemsPanel() end },
-        { "Manage Groups", function() this.OpenEditGroupsPanel() end },
-        { "Manage AutoCategory", function() this.OpenAutoCategoryPanel() end },
+        { "Tracking", function() this.OpenEditItemsPanel() end },
+        { "Currencies", function() this.OpenCurrenciesPanel() end },
+        { "Groups", function() this.OpenEditGroupsPanel() end },
+        { "AutoCategory", function() this.OpenAutoCategoryPanel() end },
     }
-    local width = (control:GetWidth() - 16) / 3
+    local width = (control:GetWidth() - 24) / 4
     control.panelButtons = {}
     for index, entry in ipairs(entries) do
         local button = WINDOW_MANAGER:CreateControlFromVirtual(nil, control, "ZO_DefaultButton")
@@ -78,7 +79,7 @@ local function CreatePanelNavigation(control)
         button:SetHandler("OnClicked", entry[2])
         control.panelButtons[index] = button
     end
-    control.panelButtons[3]:SetEnabled(this.AutoCategoryIntegration.IsPanelAvailable())
+    control.panelButtons[4]:SetEnabled(this.AutoCategoryIntegration.IsPanelAvailable())
 end
 
 local fcoActions = {
@@ -382,8 +383,12 @@ function this.CreateSettingsPanel()
             this.PanelLayout.UpdateContext()
         end
     end)
-    this.RefreshAutoCategoryUI = function()
+    this.RefreshSettingsPanel = function()
         CALLBACK_MANAGER:FireCallbacks("LAM-RefreshPanel", settingsPanel)
+    end
+    this.RefreshAutoCategoryUI = function()
+        this.RefreshSettingsPanel()
+        this.RefreshCurrenciesEditor()
         if this.RefreshAutoCategoryEditor then this.RefreshAutoCategoryEditor() end
         if this.RefreshTrackedItemsEditor then this.RefreshTrackedItemsEditor() end
         if this.RefreshGroupsEditor then this.RefreshGroupsEditor() end
@@ -393,6 +398,14 @@ function this.CreateSettingsPanel()
         {
             type = "header",
             name = "Account-wide Settings",
+        },
+        {
+            type = "checkbox",
+            name = "Hide All Panels",
+            tooltip = "Hide the item tracker, currency summary, and standalone progress bars without changing their individual settings.",
+            getFunc = function() return this.accountWide.hideAllPanels end,
+            setFunc = this.SetAllPanelsHidden,
+            default = false,
         },
         {
             type = "slider",
@@ -426,7 +439,7 @@ function this.CreateSettingsPanel()
         },
         {
             type = "header",
-            name = "Panels",
+            name = "Manage",
         },
         {
             type = "custom",
@@ -435,8 +448,12 @@ function this.CreateSettingsPanel()
             maxHeight = 32,
             createFunc = CreatePanelNavigation,
             refreshFunc = function(control)
-                control.panelButtons[3]:SetEnabled(this.AutoCategoryIntegration.IsPanelAvailable())
+                control.panelButtons[4]:SetEnabled(this.AutoCategoryIntegration.IsPanelAvailable())
             end,
+        },
+        {
+            type = "header",
+            name = "Panels",
         },
         {
             type = "submenu",

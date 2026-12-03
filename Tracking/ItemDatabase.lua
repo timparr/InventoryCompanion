@@ -7,6 +7,41 @@ local runtimeRules, cachedSavedRules, cachedBaseline
 local runtimeRuleDiagnostics = {}
 local CompilePatterns
 
+function this.GetMovedSequence(sequence, selection, movement)
+    assert(movement == "top" or movement == "bottom"
+        or movement == -1 or movement == 1 or movement == -5 or movement == 5
+        or movement == -10 or movement == 10, "Unknown sequence movement")
+    local present = {}
+    for _, key in ipairs(sequence) do present[key] = true end
+    for key, selected in pairs(selection) do
+        assert(selected == true and present[key], "Selection references a missing entry: " .. tostring(key))
+    end
+    local result = {}
+    if movement == "top" or movement == "bottom" then
+        for _, selected in ipairs({ movement == "top", movement ~= "top" }) do
+            for _, key in ipairs(sequence) do
+                if (selection[key] == true) == selected then result[#result + 1] = key end
+            end
+        end
+    else
+        for index, key in ipairs(sequence) do result[index] = key end
+        local first, last, step = 2, #result, 1
+        if movement > 0 then first, last, step = #result - 1, 1, -1 end
+        for _ = 1, math.abs(movement) do
+            for index = first, last, step do
+                local neighbour = index - step
+                if selection[result[index]] and not selection[result[neighbour]] then
+                    result[index], result[neighbour] = result[neighbour], result[index]
+                end
+            end
+        end
+    end
+    for index, key in ipairs(result) do
+        if key ~= sequence[index] then return result, true end
+    end
+    return result, false
+end
+
 local function CountEntries(values)
     if type(values) ~= "table" then return 0 end
     local count = 0
@@ -600,6 +635,44 @@ local function NormalizeRule(savedRules, ruleName)
     PruneRule(savedRules, ruleName)
 end
 
+function this.ApplyFirstRunDefaults()
+    local profile = this.accountWide
+    local rules = profile.trackedRules
+    for key, base in pairs(this.preLoadedRulesets) do
+        if not base.isVirtual and not base.isFCOGroup then
+            local show = key == "motifs" or key == "crafting_recipes"
+            local notify = key == "rare_mats" or key == "harvested_materials"
+            rules[key] = { display = {
+                showBackpack = show, showBank = false, notifyChat = notify, notifyHud = notify,
+            } }
+            NormalizeRule(rules, key)
+        end
+    end
+    this.InvalidateRuleCache()
+
+    local settings = profile.PanelSettings
+    settings.Tracker.showEmptyTrackedItems = false
+    settings.Tracker.trackerMaxRows = 5
+    settings.Tracker.Layout_NoScene = { offsetX = 257, offsetY = 67 }
+    settings.Currency.showEmptyCurrencies = false
+    settings.Currency.Layout_NoScene = { offsetX = 261, offsetY = 0 }
+    settings.Currency.currencyPreferences = {}
+    settings.Currency.capacityPreferences = {}
+    for _, currencyType in ipairs(this.GetCurrencyList()) do
+        local preference = { notifyChat = false, notifyHud = false }
+        if currencyType == CURT_MONEY then
+            preference.notify, preference.notifyChat, preference.notifyHud = true, true, false
+        elseif currencyType == CURT_TELVAR_STONES then
+            preference.locations = { [CURRENCY_LOCATION_BANK] = { hidden = true } }
+        else
+            preference.showCompact = false
+        end
+        settings.Currency.currencyPreferences[currencyType] = preference
+    end
+    settings["capacity:bag"] = { showBar = true, Layout_NoScene = { offsetX = 0, offsetY = 1054 } }
+    settings["capacity:bank"] = { showBar = true, Layout_NoScene = { offsetX = 244, offsetY = 1050 } }
+end
+
 local trackerContextRevision = 0
 
 function this.RunWithIsolatedRuleState(callback)
@@ -796,7 +869,7 @@ local trackerSettingFields = {
     "showTrackedItemsPanel", "showEmptyTrackedItems", "wrapTrackedItemNames",
     "trackerGroupThreshold", "trackerMaxRows", "trackerTitleSize",
 }
-local currencySettingFields = { "showEmptyCurrencies", "currencyGridColumns", "currencyPreferences", "capacityPreferences" }
+local currencySettingFields = { "showCurrencyPanel", "showEmptyCurrencies", "currencyGridColumns", "currencyPreferences", "capacityPreferences" }
 local legacyPanelFields = {
     "showTrackedItemsPanel", "showEmptyTrackedItems", "trackerOffsetX", "trackerOffsetY",
     "wrapTrackedItemNames", "trackerGroupThreshold", "trackerMaxRows", "trackerTitleSize",
@@ -949,6 +1022,18 @@ local function ValidateResourcePreference(preference, context)
     end
 end
 
+local function PrepareNotificationPreference(preference, context)
+    assert(preference.notify == nil or type(preference.notify) == "boolean",
+        context .. ".notify must be boolean")
+    local chat, hud = preference.notifyChat, preference.notifyHud
+    assert((chat == nil and hud == nil) or (type(chat) == "boolean" and type(hud) == "boolean"),
+        context .. " notification destinations must both be absent or boolean")
+    if chat == nil then
+        preference.notifyChat = preference.notify == true
+        preference.notifyHud = preference.notify == true
+    end
+end
+
 local function ValidatePreferenceColor(color, context)
     assert(type(color) == "table", context .. " must be a color table")
     for _, channel in ipairs({ "r", "g", "b", "a" }) do
@@ -1060,9 +1145,12 @@ local function ValidatePanelSettings(settings, context, prepareDefaults)
             end
             local panelContext = context .. "." .. panelKey
             if panelKey == "Currency" then
+                assert(panel.showCurrencyPanel == nil or type(panel.showCurrencyPanel) == "boolean",
+                    panelContext .. ".showCurrencyPanel must be boolean")
                 for key, preference in pairs(panel.currencyPreferences or {}) do
                     local preferenceContext = panelContext .. ".currencyPreferences[" .. tostring(key) .. "]"
                     ValidateResourcePreference(preference, preferenceContext)
+                    PrepareNotificationPreference(preference, preferenceContext)
                     if preference.locations ~= nil then
                         assert(type(preference.locations) == "table", preferenceContext .. ".locations must be a table")
                         CopySavedValue(preference.locations)
@@ -1072,7 +1160,9 @@ local function ValidatePanelSettings(settings, context, prepareDefaults)
                     end
                 end
                 for key, preference in pairs(panel.capacityPreferences or {}) do
-                    ValidateResourcePreference(preference, panelContext .. ".capacityPreferences[" .. tostring(key) .. "]")
+                    local preferenceContext = panelContext .. ".capacityPreferences[" .. tostring(key) .. "]"
+                    ValidateResourcePreference(preference, preferenceContext)
+                    PrepareNotificationPreference(preference, preferenceContext)
                 end
             end
         end
@@ -1144,6 +1234,7 @@ function this.RefreshProfileSettings()
     this.InitializeProgressBarResources()
     this.RefreshResourceProgressBars()
     this.RefreshCurrencyPanel()
+    this.SeedCurrencyNotificationBaselines()
     this.RefreshItemTrackerPanel()
     this.PanelLayout.OnProfileChanged()
     this.UpdateEventRegistry()
@@ -1445,10 +1536,14 @@ function this.PrepareSavedVariables()
                 assert(profile.diagnosticLoggingEnabled == nil
                     or type(profile.diagnosticLoggingEnabled) == "boolean",
                     context .. ".diagnosticLoggingEnabled must be boolean")
+                assert(profile.hideAllPanels == nil or type(profile.hideAllPanels) == "boolean",
+                    context .. ".hideAllPanels must be boolean")
                 assert(profile.fcoIntegrationState == nil or profile.fcoIntegrationState == "off"
                     or profile.fcoIntegrationState == "enabled" or profile.fcoIntegrationState == "suspended",
                     context .. ".fcoIntegrationState must be off, enabled or suspended")
             else
+                assert(profile.hideAllPanels == nil,
+                    context .. ".hideAllPanels is account-wide and cannot appear in a character profile")
                 assert(profile.fcoIntegrationState == nil,
                     context .. ".fcoIntegrationState is account-wide and cannot appear in a character profile")
             end
@@ -1560,6 +1655,7 @@ function this.PrepareSavedVariables()
             if migration.setupComplete then candidate.autoCategorySetupComplete = true end
             candidate.fcoTestGroupsCreated = entry.data.fcoTestGroupsCreated == true
             if entry.name == "$AccountWide" then
+                candidate.hideAllPanels = entry.data.hideAllPanels == true
                 candidate.diagnosticLoggingEnabled = entry.data.diagnosticLoggingEnabled
                 if candidate.diagnosticLoggingEnabled == nil then
                     candidate.diagnosticLoggingEnabled = this.defaultsAccount.diagnosticLoggingEnabled
@@ -1692,7 +1788,7 @@ function this.PrepareSavedVariables()
             for _, key in ipairs(preferenceFields) do migration.profile[key] = migration.candidate[key] end
             for _, key in ipairs({ "trackedItems", "trackedRules", "autoCategoryOrder",
                 "autoCategorySetupComplete", "autoCategoryIntegrationEnabled", "useCharacterItemList",
-                "fcoTestGroupsCreated", "diagnosticLoggingEnabled", "fcoIntegrationState" }) do
+                "fcoTestGroupsCreated", "diagnosticLoggingEnabled", "fcoIntegrationState", "hideAllPanels" }) do
                 migration.profile[key] = migration.candidate[key]
             end
             if migration.removeLegacyPanelFields then
@@ -2268,6 +2364,26 @@ end
 
 function this.CaptureEditorState(panel, contextKey, mode)
     local profile = this.GetSettingsProfile()
+    if panel == "currencies" then
+        local settings = profile.PanelSettings.Currency
+        local snapshot = { currencyPreferences = {}, capacityPreferences = {} }
+        for _, name in ipairs({ "currencyPreferences", "capacityPreferences" }) do
+            for key, preference in pairs(settings[name]) do
+                local saved = {}
+                for _, field in ipairs({ "showCompact", "order", "notify", "notifyChat", "notifyHud" }) do
+                    saved[field] = preference[field]
+                end
+                if name == "currencyPreferences" and preference.locations ~= nil then
+                    saved.locations = {}
+                    for location, value in pairs(preference.locations) do
+                        saved.locations[location] = { hidden = value.hidden, order = value.order }
+                    end
+                end
+                snapshot[name][key] = saved
+            end
+        end
+        return snapshot
+    end
     if panel == "autocategory" then
         local contextOrder = profile.autoCategoryOrder.contexts[contextKey]
         return { order = CopySavedValue(contextOrder[mode]), hidden = CopySavedValue(contextOrder.hidden),
@@ -2290,6 +2406,45 @@ end
 
 function this.RestoreEditorState(panel, snapshot, contextKey, mode)
     local profile = this.GetSettingsProfile()
+    if panel == "currencies" then
+        local candidate = CopySavedValue(profile.PanelSettings)
+        local settings = candidate.Currency
+        for _, name in ipairs({ "currencyPreferences", "capacityPreferences" }) do
+            local preferences, saved = settings[name], snapshot[name]
+            local keys = {}
+            for key in pairs(preferences) do keys[key] = true end
+            for key in pairs(saved) do keys[key] = true end
+            for key in pairs(keys) do
+                local preference = preferences[key] or {}
+                local source = saved[key] or {}
+                for _, field in ipairs({ "showCompact", "order", "notify", "notifyChat", "notifyHud" }) do
+                    preference[field] = source[field]
+                end
+                if name == "currencyPreferences" then
+                    local locations = preference.locations or {}
+                    local sourceLocations = source.locations or {}
+                    local locationKeys = {}
+                    for location in pairs(locations) do locationKeys[location] = true end
+                    for location in pairs(sourceLocations) do locationKeys[location] = true end
+                    for location in pairs(locationKeys) do
+                        local value = locations[location] or {}
+                        local original = sourceLocations[location] or {}
+                        value.hidden, value.order = original.hidden, original.order
+                        locations[location] = next(value) and value or nil
+                    end
+                    preference.locations = next(locations) and locations or nil
+                end
+                preferences[key] = next(preference) and preference or nil
+            end
+        end
+        ValidatePanelSettings(candidate, "Undo candidate.PanelSettings", true)
+        profile.PanelSettings.Currency.currencyPreferences = settings.currencyPreferences
+        profile.PanelSettings.Currency.capacityPreferences = settings.capacityPreferences
+        this.SeedCurrencyNotificationBaselines()
+        this.RefreshCurrencyPanel()
+        this.UpdateEventRegistry()
+        return true
+    end
     local candidate = CopyValues(profile)
     local overrides
     if panel == "autocategory" then

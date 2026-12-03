@@ -1,6 +1,6 @@
 # Quieter Panels and Quick Controls: implementation plan
 
-Status: APPROVED by Tim - independent review findings pending; coding gated on review
+Status: Editor button revision approved and authorized for implementation; feature acceptance pending
 TODO items: [F3, F15, F18 and D5](../../../Tasks/TODO.md)
 Spec: [001 QuieterPanelsAndQuickControls - Specification.md](<001 QuieterPanelsAndQuickControls - Specification.md>) (approved 2026-12-02)
 Owner: @Tim-P
@@ -12,7 +12,7 @@ Focused spec re-review identified a capacity-row grouping question; Tim
 confirmed that capacity rows follow the same behavior as currency rows.
 Independent focused re-review found no material inconsistency in that
 correction. Tim approved the plan and gave a conditional GO to code; independent
-plan review findings must be resolved before implementation. Tests remain pending.
+plan review findings have been resolved. Tests remain pending.
 
 ## Current implementation and prior art
 
@@ -62,11 +62,98 @@ plan review findings must be resolved before implementation. Tests remain pendin
 
 | ID | Alternatives and trade-offs | Recommendation | Agreed choice and evidence |
 |---|---|---|---|
-| T1 | Change shared defaults or seed explicit choices only on a fresh installation. | Keep baseline defaults unchanged; seed explicit first-run values before panels and notifications initialize. | Tim agreed to first-run seeding on 2026-12-02. Overall plan approval remains pending. |
+| T1 | Change shared defaults or seed explicit choices only on a fresh installation. | Keep baseline defaults unchanged; seed explicit first-run values before panels and notifications initialize. | Tim agreed to first-run seeding and approved the plan on 2026-12-02. |
 | T3 | Hide each panel by mutating its saved setting, or apply a central visibility override. | Persist one account-wide flag and compose it last in layout visibility, leaving individual choices intact. | Plan approved by Tim on 2026-12-02; individual panel choices remain intact. |
 | T4 | Add a schema bump or use schema 16 with a compatible representation. | Keep schema 16. | Tim confirmed on 2026-12-02 that this release already has its schema bump and accepts losing the new hide-all setting when using an older DEV build. No additional bump is needed. |
 | T5 | Fixed first-run coordinates or a placement/reflow algorithm. | Seed the specified normal-layout coordinates only; retain existing scene behavior. | Tim chose the specified initial positions and no separate small-screen behavior. |
 | T6 | Build currency controls in LAM or a dedicated editor tab. | Add the specified tab; share resource data and appropriate row/order helpers while keeping currency behavior independent of AutoCategory. | Tim chose the tab and mockups and approved the plan on 2026-12-02. |
+| T7 | Give the new currency controls independent styling, or reuse the existing editor conventions. | Match the Items Tracker's text-style Show/Notify cells and match AutoCategory's per-row and bulk ordering controls. | Tim clarified on 2026-12-02 that these look-and-feel conventions apply across the new currency editor; raised default-button styling is not intended for Show/Notify. |
+| T8 | Continue with raised ordering controls or restyle ordinary editor buttons. | Proposed: a shared flat button style inspired by bank transfer tiles, including navigation and ordering actions, without changing specialized controls or behavior. | Tim requested the revision and agreed the scope on 2026-12-02; implementation approach, review, and approvals remain pending. T8 supersedes T7's ordering appearance only. |
+
+### Editor button revision: implementation proposal
+
+Tim approved the plan and gave GO to code on 2026-12-03, after the focused
+independent plan review and re-review recorded in
+[post-implementation wash-up](<003 QuieterPanelsAndQuickControls - Post-Implementation Wash-up.md>).
+
+- **Dependencies and coverage:** requires the existing implemented editor;
+  covers the revised AC8 and new AC9. No saved-variable fields, migrations,
+  schema changes, transfer actions, or external integrations are changed.
+- **Shared control:** define a virtual flat action button in
+  [Tracking/EditPanelItemsTab.xml](../../../../Tracking/EditPanelItemsTab.xml)
+  before any editor window, inheriting `ZO_DefaultTextButton` and setting the
+  `ZO_DefaultButton` font, preserving native click and disabled-text semantics
+  without inheriting raised textures. This is a technical refinement of the
+  approved proposal: ZOS's `buttontemplates.xml` shows both templates use the
+  same click behavior and font colors, while the text template has no raised
+  textures to suppress. Add background/fill textures like the bank tiles.
+  The manifest already loads this XML before the other editor XMLs. Use the
+  bank tile's dark background, subtle fill, and
+  stronger hover/pressed fills as the reference. Check in-game that the
+  inherited button textures really are suppressed and text is not obscured.
+- **Call sites:** replace ordinary `ZO_DefaultButton` action controls in
+  [Tracking/EditPanelItemsTab.xml](../../../../Tracking/EditPanelItemsTab.xml),
+  [Tracking/EditPanelCurrenciesTab.xml](../../../../Tracking/EditPanelCurrenciesTab.xml),
+  [Tracking/EditPanelGroupsTab.xml](../../../../Tracking/EditPanelGroupsTab.xml),
+  and [Tracking/EditPanelAutoCategoryTab.xml](../../../../Tracking/EditPanelAutoCategoryTab.xml)
+  with the shared template, preserving names, anchors, text, dimensions,
+  hidden state, and click handlers. Include all header/navigation, undo,
+  AutoCategory recovery/mode/ordering, group, and currency ordering/group-move
+  actions. Do not change checkboxes, close/other icons, combo boxes,
+  AutoCategory's specialized participation control, or Show/Notify cells.
+- **Style and handler contract:** add `ConfigureFlatEditorButton` to
+  [Tracking/EditPanelTabManager.lua](../../../../Tracking/EditPanelTabManager.lua).
+  It accepts an action button and optional enter/exit tooltip callbacks,
+  installs the visual mouse handlers once per control, updates the current
+  callbacks on later configuration, and does not replace `OnClicked`. It
+  adjusts fill on hover/left press/release, resets it when exited/hidden, and
+  composes the current tooltip callbacks without stacking handlers. Track which
+  styled control owns the tooltip: on effective hide or reuse/rebinding, clear
+  only a tooltip owned by that control, reset its visual state, and refresh
+  its tooltip from the new callbacks if it remains hovered. Never clear a
+  tooltip owned by another control. Add
+  `SetFlatEditorButtonCurrent` there to mark the active tab separately from
+  ordinary disabled actions, and have `RefreshEditorChrome` set that marker
+  for all four navigation buttons after `SetEnabled`. Use the existing row
+  selection blue as the proposed current-tab treatment and keep disabled
+  action text/background visibly dimmer than enabled controls. Internal
+  button and template children are required; missing children fail immediately.
+- **Execution order:** initialize static action controls when their respective
+  editor windows are refreshed or initialized. Configure currency and
+  AutoCategory row action buttons when their rows are created or refreshed.
+  In `ConfigureMoves`, `ConfigureMovementToolbar`, `ConfigureToolbar` and
+  the recovery branch of `RefreshAutoCategoryEditor` in
+  [Tracking/EditPanelAutoCategoryTab.lua](../../../../Tracking/EditPanelAutoCategoryTab.lua),
+  and `PopulateRow` in
+  [Tracking/EditPanelCurrenciesTab.lua](../../../../Tracking/EditPanelCurrenciesTab.lua),
+  pass existing tooltip callbacks to the shared helper instead of separately
+  overwriting its enter/exit handlers. Keep the existing `OnClicked`,
+  `SetEnabled`, hidden-state and selection/ordering code in place. Configure
+  other actions without tooltip callbacks, including the groups actions in
+  `InitNewGroupButton` and `PopulateSingleGroupPane` and the currency actions
+  in `ConfigureToolbar` in the currency file. Do not silently omit a control.
+- **Currency guidance:** remove `Headers/Resource` in
+  [Tracking/EditPanelCurrenciesTab.xml](../../../../Tracking/EditPanelCurrenciesTab.xml),
+  keeping Show/Notify alignment. Add a visible instruction label above
+  `MovementBar`; anchor the list bottom above it, following the existing
+  AutoCategory footer. Text says clicking a shown resource selects it and
+  Shift-click toggles additional selections. Leave `PopulateRow` selection
+  handling unchanged.
+- **Verification:** update
+  [Project/Tests/Run-RuleTests.py](../../../Tests/Run-RuleTests.py)'s raised
+  arrow assertion and add focused checks for shared-template coverage,
+  unchanged specialized controls, absent Resource heading, instruction and
+  non-overlapping anchor relationships. Add focused Lua tests in the existing
+  editor test harnesses for repeated configuration, tooltip composition,
+  current/disabled states, native click delivery, and unchanged selection
+  behavior, including Shift-click toggling. Check hiding and reusing a hovered
+  button clears or updates only its own tooltip without accumulating handlers.
+  Run the relevant editor filters and the full existing
+  offline suite; keep in-game verification pending until authorized. In ESO,
+  inspect the four tabs, current versus enabled and disabled controls, normal,
+  hover and press feedback, tooltips, navigation and selection, including
+  recovery and row actions. Offline stubs cannot prove ESO rendering or event
+  delivery.
 
 ## SavedVariables changes and migration
 
@@ -189,6 +276,15 @@ bump for this release has already been made.
   accepts losing the new hide-all preference when returning to an older DEV
   build. Before using an older same-schema DEV build, follow the project rule:
   verify safe preservation or rejection, or restore a compatible verified backup.
+  An older reader can also change the legacy `notify` flag without updating the
+  new destinations, or clear both preference tables via Reset Panel. Therefore
+  syncing `notify` alone does not establish a safe round trip: notification
+  destinations and other currency preferences can be lost or become inconsistent.
+  Do not reuse the new data with an older reader without the stated safeguards.
+  When using the backup route, first preserve a verified current-format backup,
+  restore a verified older-compatible backup for the older build, and restore
+  the current-format backup before returning to this build. Changes made while
+  using the older backup are not carried forward by that restoration.
   Checking older DEV builds is not a prerequisite for implementing this feature.
 - Keep addon-owned settings and functions as required contracts after validation.
   External ESO APIs and saved input remain boundary-validated. Add the new
@@ -377,11 +473,16 @@ bump for this release has already been made.
 - Data/model contracts: expose or extract the smallest reusable resource
   enumeration, effective Show/Notify and ordering operations from CurrencyPanel;
   keep currency IDs and capacity keys as stable identities. Convert the old
-  `showCompact`/location combinations to the new effective Show semantics
-  without silently making hidden currencies visible or losing their stored
-  locations. A previously included row with no selected location becomes Show
-  None in the editor. An account-stored currency uses a direct on/off Show
-  action rather than a location popover. Currency rows show only valid
+  `showCompact`/location combinations to the new effective Show semantics:
+  an explicitly hidden row is None regardless of saved locations; otherwise
+  its available, non-hidden character/bank locations are the Show selection,
+  or None if none are selected. Preserve the stored locations when entering
+  None; selecting character and/or bank sets those location flags and enables
+  the row. For account-stored currency, the existing row visibility controls
+  the direct on/off Show action, independently of any saved location flag.
+  For capacity, `showCompact = false` is None and the existing default is Yes.
+  Do not rewrite legacy selections just to display them in the editor.
+  Currency rows show only valid
   character/bank options; capacity rows have their appropriate yes/no Show
   action. Currency/capacity Notify controls use Task 2's destination getters
   and setters. None and zero balance are distinct: zero may suppress a HUD cell
@@ -416,6 +517,12 @@ bump for this release has already been made.
   the new tab. LAM keeps only currency master, show-empty and grid columns;
   remove the old resource list and Reset Panel action. Update the gold demo's
   stale settings-navigation guidance.
+- Row styling: render currency Show/Notify as the Items Tracker's text-style
+  cells with the same value-label color/active-state treatment and separate
+  column headers. Keep the existing click-to-open option popovers. Match
+  AutoCategory's per-row arrows and bulk movement controls for ordering; this
+  is a presentation convention only and must not reuse AutoCategory state or
+  change currency ordering behavior.
 - State and preservation: resource model and preferences remain selected-profile
   state; only transient list grouping, selection and opening snapshot belong to
   the editor visit. Profile switches invalidate stale rows, selections and
@@ -464,19 +571,51 @@ bump for this release has already been made.
 | AC5 | 3, 4 | Layout tests and approved in-game scene/preview checks | All specified panels remain hidden in every specified context; restored individual settings and positions persist. | PENDING |
 | AC6 | 1-5 | Saved-variable and actual older released-reader tests; actual older-backup migration UAT | Atomic validation, unrelated-data preservation, downgrade safety and recorded recovery safeguards. | PENDING |
 | AC7 | 1 | Fresh/existing layout tests; approved in-game first run | Exact four initial positions; existing coordinates unchanged. | PENDING |
-| AC8 | 1, 2, 5 | Focused currency/capacity editor and notification tests; approved in-game tab checks | Navigation, per-resource destinations and migration, combined transfers, stable regrouping, manual +/- movement and undo. | PENDING |
+| AC8 | 1, 2, 5; editor button revision | Focused currency/capacity editor and notification tests; approved in-game tab checks | Navigation, text-style Show/Notify, flat ordering buttons, selection guidance, per-resource destinations and migration, combined transfers, stable regrouping, manual +/- movement and undo. | PENDING |
+| AC9 | Editor button revision | Focused editor structure/behavior checks and approved in-game checks | Flat ordinary action buttons across four tabs; distinct active tab, disabled, hover and pressed states; unchanged actions/tooltips and non-overlapping guidance. | PENDING |
 
 Run focused cases with `python Project\Tests\Run-RuleTests.py --test-filter
 "<matching test regex>"`, then the applicable full offline Lua 5.1 suite with
 `python Project\Tests\Run-RuleTests.py`. Offline stubs cannot establish actual
 UI rendering, gamepad/scene behavior or ESO event delivery; those require
-separately approved in-game checks. No test has yet run for this plan.
+separately approved in-game checks. On 2026-12-02 the full offline suite passed
+489/489, including Lua 5.1 compilation and XML structure checks. Focused
+editor and destination tests passed 4/4. Tim reported in-game passes for the
+master toggle and currency panel toggle on 2026-12-02; other in-game criteria,
+including the revised currency editor appearance, remain pending.
+
+After the editor button revision, the full offline suite passed 490/490.
+The [remaining-work plan](<003 QuieterPanelsAndQuickControls - Post-Implementation Wash-up.md>) records
+the unresolved implementation-review disagreement, further verification,
+in-game checks and acceptance steps. No in-game result is claimed for the
+revised appearance or tooltip behavior.
 
 ## Independent plan review
 
-Reviewer: PENDING
-Reviewed plan/spec revision and source identity: PENDING
-Findings, decisions, corrections and focused re-review: PENDING
+Reviewer: Independent plan-review agent.
+Reviewed working-tree plan SHA-256:
+`27C6179CDFF98A9711AE76366FA1D71C274B702DA8A64A2DBDF69F75712D9B0A`;
+spec SHA-256:
+`FD52C15CA1DA14C96C3B86B53C36E0C9817EB84E780A38527BEAFAC3E4F54BA9`;
+source baseline: `main` at `911d553cc7b9c5a33acab5f7d5f96e7e9cdcee6b`.
+
+- **Downgrade safety:** The reviewer identified potential loss or inconsistency
+  of new destination choices in an older schema-16 DEV reader. On follow-up,
+  the reviewer withdrew the proposed extra schema bump as a defect provided
+  the existing verified-backup safeguard is followed. The plan now explicitly
+  describes the risk and current-format backup/restore sequence.
+- **Currency Show mapping:** The reviewer found the legacy-to-editor mapping
+  underspecified. Task 5 now defines the mapping using existing fields, without
+  inventing an implicit restore-selection action.
+- Focused independent re-review of these clarifications reviewed plan SHA-256
+  `A272FB3D9EC0BCDA4779FDFDA8E1A22B0288882CC39536BE61DA3289476E467D`.
+  The reviewer found both findings addressed and no actionable defects.
+
+Focused review of the D11/T7 UI-style clarification: independent
+`currency-style-review` explore agent, 2026-12-02. It compared the revised
+spec/plan requirements with the Items Tracker, AutoCategory and currency
+editor sources and found no actionable defects or ambiguities. The review
+was limited to those revised UI requirements.
 
 ## Approvals
 
@@ -486,20 +625,58 @@ Findings, decisions, corrections and focused re-review: PENDING
   `27C6179CDFF98A9711AE76366FA1D71C274B702DA8A64A2DBDF69F75712D9B0A`.
 - Explicit GO to code: Tim gave GO on 2026-12-02, conditional on completing
   the independent review.
+- Focused implementation authorization: Tim clarified the shared UI styles
+  and asked to record the decision and fix it on 2026-12-02; the focused
+  spec/plan review was complete before the correction.
 
 ## Implementation record and deviations
 
-PENDING; review findings must be resolved before feature implementation.
+Implementation in progress on `feature/quieter-panels-quick-controls`, based
+on `922ae4d3`. Added the currency editor and notification destinations,
+first-run seeding, both visibility controls, migration and focused offline
+coverage. Updated the manual and current-version changelog. Tim reported that
+the master toggle and currency panel toggle passed in-game; revised editor
+appearance and remaining acceptance checks are pending.
+
+Follow-up on 2026-12-02: Tim clarified that the currency editor should reuse the
+Items Tracker's text-style Show/Notify cells and AutoCategory's ordering
+controls, rather than style the Show/Notify values as raised buttons. Updated
+the spec and plan, removed default-button styling from the Show/Notify cells,
+and aligned their headers and inactive-value color with the Items Tracker.
+Per-row and bulk ordering controls already matched AutoCategory's button style
+and were left behaviorally unchanged. See the
+[post-implementation wash-up](<003 QuieterPanelsAndQuickControls - Post-Implementation Wash-up.md>).
 
 ## Independent code review and verification
 
-- Reviewer and reviewed diff/source identity: PENDING
-- Findings, corrections, decisions and re-review: PENDING
-- Actual test results, retained evidence and limitations: PENDING
+- Reviewer: independent `code-review` agent on 2026-12-02. Runtime changes
+  reviewed against `922ae4d3`: tracked runtime diff Git blob hash
+  `e9a6bca460e0b9521d7b4c99063934f874e11109`; untracked currencies editor Lua
+  SHA-256 `1EFFCB2A43D65B2B5A69FDD03347D21C7AED19C4E5B72F78A6663E0A1CF2D820`
+  and XML SHA-256
+  `62BCFEE42B66A7583F9EA05E678EB001F27B7D1CDC53E207EEE90DFB8EE6A3C7`.
+- Findings: no significant issues reported. The reviewer did not rerun tests
+  or perform in-game checks.
+- Actual test results: full offline suite 489/489; focused currency editor and
+  notification tests 4/4; `git diff --check` passed. After review, a focused
+  test confirmed the actual older schema-15 DEV reader rejects the new
+  currency data without mutation, and the full suite was rerun. Offline results
+  do not establish ESO rendering, real event delivery or migration from a real
+  backup.
+- Focused review of the 2026-12-02 Show/Notify styling correction: independent
+  `code-review` agent found no confirmed actionable issues. The review covered
+  the currency editor XML/Lua against the Items Tracker and AutoCategory, plus
+  the new XML structure assertions.
+- After the styling correction, the focused currency test filter passed 10/10
+  and the full offline suite passed 489/489; Lua 5.1 syntax and XML structure
+  checks passed. `git diff --check` passed.
 
 ## Acceptance and handoff
 
-- Approved in-game test scope and actual results: PENDING
+- In-game checks reported by Tim on 2026-12-02: master toggle PASS; currency
+  panel toggle PASS. These outcomes are recorded as reported; other in-game
+  criteria, including visual inspection of the revised currency editor, remain
+  PENDING.
 - Explicit feature acceptance: PENDING
 - Spec, user docs, TODO, completed-work index and archive links updated: PENDING
 - Commit/merge authorization and outcome: PENDING

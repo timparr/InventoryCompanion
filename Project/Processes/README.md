@@ -34,6 +34,9 @@ acceptance, staging, or publication approvals.
   [implementation-plan template](Templates/ImplementationPlan.md): copy into
   a shared `DevDocs\Work In Progress\<Feature>` folder using the numbered filenames
   in the [feature development process](FeatureDevelopment.md).
+- [Post-implementation wash-up template](Templates/PostImplementationWashUp.md):
+  use one wash-up per feature, with remaining work first and an issue record
+  for each fix.
 - [Legacy feature specifications](../DevDocs/FeatureSpecs) remain in their
   existing locations until their work is reorganized or archived.
   [Legacy implementation plans](../DevDocs/Archive/Plans) are now archived.

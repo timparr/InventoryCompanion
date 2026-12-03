@@ -534,9 +534,13 @@ function layout.UpdateVisibility()
         if gamepad then
             exception = key == "Tracker" and
                 (this.IsEditorWindowOpen() or this.Utils.IsItemInteractionActive())
-            if key == "Currency" and this.state.isCurrencySettingsOpen then visible, exception = true, true end
+            if key == "Currency" and this.state.isCurrencySettingsOpen
+                and this.GetPanelSettings("Currency").showCurrencyPanel ~= false then
+                visible, exception = true, true
+            end
         end
-        panels[key]:SetHidden(not (visible and not otherSettings and (not inCutscene or exception)))
+        panels[key]:SetHidden(this.accountWide.hideAllPanels
+            or not (visible and not otherSettings and (not inCutscene or exception)))
     end
     this.SetVisibilityTickerNeeded(needsTicker)
     this.StartTrackerMarkerPolling()

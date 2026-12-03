@@ -1,6 +1,6 @@
 local function Load()
     InventoryCompanion = {
-        state = {}, Utils = {}, SetVisibilityTickerNeeded = function() end,
+        state = {}, Utils = {}, accountWide = { hideAllPanels = false }, SetVisibilityTickerNeeded = function() end,
         StartTrackerMarkerPolling = function() end,
     }
     IsShiftKeyDown = function() return true end
@@ -88,6 +88,32 @@ end
 
 function GetPanelLayoutTests()
     return {
+        {
+            name = "Global hide overrides preview without changing individual panel settings",
+            run = function()
+                local addon, layout, state = Fixture("gameMenuInGame")
+                ZO_CompassFrame.hidden = false
+                IsInGamepadPreferredMode = function() return true end
+                addon.state.isCurrencySettingsOpen = true
+                state.profile.Currency.showCurrencyPanel = true
+                state.profile["capacity:bag"] = { Layout_NoScene = { offsetX = 0, offsetY = 200 } }
+                addon.GetProgressBarResources = function() return { { key = "capacity:bag" } } end
+                addon.GetProgressBarSettings = function() return { showBar = true } end
+                addon.GetProgressBarResourceValues = function() return {} end
+                local bar = Control(0, 0, 100, 20)
+                layout.RegisterPanel("capacity:bag", bar)
+                layout.CompleteInitialization()
+                assert(not state.tracker.hidden and not state.currency.hidden and not bar.hidden)
+                addon.accountWide.hideAllPanels = true
+                layout.UpdateVisibility()
+                assert(state.tracker.hidden and state.currency.hidden and bar.hidden)
+                assert(state.profile.Tracker.showTrackedItemsPanel and state.profile.Currency.showCurrencyPanel)
+                addon.accountWide.hideAllPanels = false
+                state.profile.Currency.showCurrencyPanel = false
+                layout.UpdateVisibility()
+                assert(not state.tracker.hidden and state.currency.hidden and not bar.hidden)
+            end,
+        },
         {
             name = "Transfer layout shares snapping and Shift drops and restores separate bank chest positions",
             run = function()

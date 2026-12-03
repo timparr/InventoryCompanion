@@ -22,6 +22,7 @@ local function Control(name)
         return #self.text * 7
     end
     function control:SetColor(r, g, b, a) self.color = { r, g, b, a } end
+    function control:SetAlpha(value) self.alpha = value end
     function control:SetDimensions(w, h) self.width, self.height = w, h end
     function control:SetWidth(width) self.width = width end
     function control:GetHeight() return self.height or 52 end
@@ -46,9 +47,13 @@ function ZO_ComboBox_ObjectFromContainer()
     return { SetSortsItems = function() end }
 end
 function ZO_Dialogs_RegisterCustomDialog() end
-InformationTooltip = { AddLine = function() end }
-function InitializeTooltip() end
-function ClearTooltip() end
+InformationTooltip = {
+    AddLine = function() end,
+    GetOwner = function(self) return self.owner end,
+    GetAnchor = function(self) return true, nil, self.anchor end,
+}
+function InitializeTooltip(tooltip, owner) tooltip.owner = owner end
+function ClearTooltip(tooltip) tooltip.owner = nil end
 function SetGameCameraUIMode() end
 function GetUnitName() return "Test character" end
 function GetItemLinkName(link) return link end
@@ -101,9 +106,8 @@ local function Handler(index, name)
     return control.handlers.OnMouseDown or control.handlers.OnClicked
 end
 local function Option(index) return GetControl(InventoryCompanion_ItemRowOptions, "Option" .. index) end
-local function SetOption(index, checked)
-    local check = GetControl(Option(index), "Check")
-    check.toggle(check, checked)
+local function SetOption(index)
+    Option(index).handlers.OnClicked()
 end
 local function Detail(index, kind) return GetControl(GetControl(Row(index), kind), "Detail") end
 local function Reject(callback, message)
@@ -113,6 +117,46 @@ end
 local function Item(show)
     return { link = "A item", icon = "saved-icon",
         display = { show = show, notify = false, bank = false, group = false } }
+end
+
+local function TestFlatButtons()
+    local button, other = Control("flatButton"), Control("otherButton")
+    local clicks, oldTooltips, newTooltips = 0, 0, 0
+    button:SetHandler("OnClicked", function() clicks = clicks + 1 end)
+    this.ConfigureFlatEditorButton(button, function(control)
+        oldTooltips = oldTooltips + 1
+        InitializeTooltip(InformationTooltip, control)
+    end)
+    local enter = button.handlers.OnMouseEnter
+    enter(button)
+    assert(oldTooltips == 1 and InformationTooltip.owner == button)
+    assert(GetControl(button, "FlatFill").alpha == 0.22)
+    button.handlers.OnMouseDown(button, MOUSE_BUTTON_INDEX_LEFT)
+    assert(GetControl(button, "FlatFill").alpha == 0.35)
+    button.handlers.OnMouseUp(button, MOUSE_BUTTON_INDEX_LEFT, true)
+    assert(GetControl(button, "FlatFill").alpha == 0.22)
+    this.ConfigureFlatEditorButton(button, function(control)
+        newTooltips = newTooltips + 1
+        InitializeTooltip(InformationTooltip, control)
+    end)
+    assert(button.handlers.OnMouseEnter == enter and newTooltips == 1)
+    button.handlers.OnClicked()
+    assert(clicks == 1)
+    this.SetFlatEditorButtonCurrent(button, true)
+    assert(GetControl(button, "FlatBG").color[3] == 0.64)
+    this.SetFlatEditorButtonCurrent(button, false)
+    assert(GetControl(button, "FlatBG").color[3] == 0.2)
+    InformationTooltip.owner = other
+    InformationTooltip.anchor = button
+    this.ConfigureFlatEditorButton(button, function() error("Must not replace another tooltip") end)
+    button.handlers.OnEffectivelyHidden(button)
+    assert(InformationTooltip.owner == other and GetControl(button, "FlatFill").alpha == 0.08)
+    InformationTooltip.owner = nil
+    InformationTooltip.anchor = other
+    this.ConfigureFlatEditorButton(button, function(control) InitializeTooltip(InformationTooltip, control) end)
+    button.handlers.OnMouseEnter(button)
+    button.handlers.OnEffectivelyHidden(button)
+    assert(InformationTooltip.owner == nil)
 end
 
 function this.GetItemEditorTests()
@@ -144,6 +188,7 @@ function this.GetItemEditorTests()
         end })
     end
 
+    Add("Editor flat buttons preserve handlers and tooltip ownership", TestFlatButtons)
     Add("Item editor leaves AutoCategory participation to its dedicated editor", function()
         local integration = this.AutoCategoryIntegration
         local previousAvailable, previousPanel = integration.IsAvailable, this.OpenAutoCategoryPanel
@@ -180,9 +225,9 @@ function this.GetItemEditorTests()
             this.accountWide.autoCategoryIntegrationEnabled = true
             this.RefreshTrackedItemsEditor()
             Handler(1, "Show")()
-            SetOption(2, false)
+            SetOption(4)
             Handler(1, "Notify")()
-            SetOption(2, true)
+            SetOption(1)
             assert(ruleWrites == 2 and this.accountWide.trackedRules.default.autoCategoryEnabled == true)
             assert(#scheduled == 2, "Tracking edits must still schedule normal integration refreshes")
             for _, callback in ipairs(scheduled) do callback() end
@@ -256,7 +301,7 @@ function this.GetItemEditorTests()
         this.accountWide.trackedItems[10] = item
         this.RefreshTrackedItemsEditor()
         Handler(1, "Show")()
-        SetOption(1, false)
+        SetOption(4)
         Equal(item.display.showBackpack, false, "Inherited backpack Show should turn off")
         Equal(item.display.notify, false, "Notify must be unchanged")
         Equal(item.icon, "saved-icon", "Icon must be unchanged")
@@ -267,10 +312,11 @@ function this.GetItemEditorTests()
     Add("Item editor group flags save sparse overrides and prune defaults", function()
         this.RefreshTrackedItemsEditor()
         Handler(1, "Show")()
-        SetOption(3, true)
+        SetOption(3)
         Equal(this.accountWide.trackedRules.default.display.showBank, true, "Bank override should persist")
         Equal(this.accountWide.trackedRules.default.display.show, nil, "Unrelated flags stay sparse")
-        SetOption(3, false)
+        Handler(1, "Show")()
+        SetOption(1)
         Equal(this.accountWide.trackedRules.default, nil, "Default should prune override")
         Equal(ruleWrites, 2, "Each click should write once")
         Equal(editorRefreshes, 3, "Each click should refresh editor once")
@@ -283,7 +329,7 @@ function this.GetItemEditorTests()
         this.RefreshTrackedItemsEditor()
         Equal(this.accountWide.trackedItems[10], nil, "Rendering must not promote item")
         Handler(1, "Notify")()
-        SetOption(1, true)
+        SetOption(2)
         local tracked = this.accountWide.trackedItems[10]
         Equal(tracked.display.notifyChat, true, "Chat should promote item")
         Equal(this.ResolveItemDisplay(tracked.display).notifyHud, false, "HUD must remain off")
@@ -293,8 +339,8 @@ function this.GetItemEditorTests()
         Equal(tracked.link, "A item", "Promotion must preserve link")
         Equal(tracked.icon, "new-icon", "Promotion must preserve icon")
         Handler(1, "Show")()
-        Equal(GetControl(Option(1), "Label").text, "Show backpack", "Items have no grouping control")
-        Equal(Option(3).hidden, true, "Items have only two display controls")
+        Equal(Option(1).text, "Backpack", "Items offer backpack")
+        Equal(GetControl(Row(1), "Grouping").hidden, true, "Items have no grouping control")
         Equal(trackerRefreshes, 1, "Promotion should refresh tracker once")
     end)
 
@@ -310,6 +356,17 @@ function this.GetItemEditorTests()
         Equal(trackerRefreshes, 0, "Rejected action must not refresh tracker")
     end)
 
+    Add("Item editor grouping rejects a stale or recycled group row", function()
+        this.RefreshTrackedItemsEditor()
+        local oldGrouping = Handler(1, "Grouping")
+        this.GetSettingsProfile().filterUntracked = true
+        inventory = { { itemId = 10, link = "A item", icon = "icon" } }
+        this.RefreshTrackedItemsEditor()
+        assert(Row(1).entry.isUntracked and GetControl(Row(1), "Grouping").hidden)
+        Reject(oldGrouping, "obsolete row")
+        assert(this.accountWide.trackedItems[10] == nil and ruleWrites == 0)
+    end)
+
     Add("Item editor profile switch rejects old toggles and removal", function()
         local item = Item(true)
         this.accountWide.trackedItems[10] = item
@@ -323,7 +380,7 @@ function this.GetItemEditorTests()
         Equal(this.character.trackedItems[10].display.notify, false, "Character data must not change")
         this.RefreshTrackedItemsEditor()
         Handler(1, "Notify")()
-        SetOption(1, true)
+        SetOption(2)
         Equal(this.character.trackedItems[10].display.notifyChat, true, "Fresh action targets character")
         Equal(item.display.notify, false, "Fresh action must not target account")
     end)
@@ -348,23 +405,23 @@ function this.GetItemEditorTests()
         replacement.display.notify = true
         this.accountWide.trackedItems[10] = replacement
         Handler(1, "Notify")()
-        Equal(GetControl(Option(1), "Check").checked, true, "Opening must use current saved value")
-        SetOption(1, false)
-        Equal(replacement.display.notifyChat, false, "Checkbox must edit current item")
+        SetOption(1)
+        Equal(replacement.display.notifyChat, false, "Choice must edit current item")
+        Equal(this.ResolveItemDisplay(replacement.display).notifyHud, true, "HUD must remain enabled")
         Equal(trackerRefreshes, 1, "Toggle should refresh tracker once")
     end)
-    Add("Item editor popups dismiss without writes and invalidate checkbox callbacks", function()
+    Add("Item editor popups dismiss without writes and invalidate choice callbacks", function()
         this.RefreshTrackedItemsEditor()
         Handler(1, "Notify")()
-        local oldCheck = GetControl(Option(1), "Check")
-        local oldToggle = oldCheck.toggle
-        mouseOver = oldCheck
+        local oldOption = Option(1)
+        local oldChoice = oldOption.handlers.OnClicked
+        mouseOver = oldOption
         events[this.Name .. "_ItemRowOptions"]()
         Equal(InventoryCompanion_ItemRowOptions.hidden, false, "Inside click must not close popup")
         mouseOver = GuiRoot
         events[this.Name .. "_ItemRowOptions"]()
         Equal(InventoryCompanion_ItemRowOptions.hidden, true, "Outside click must close popup")
-        Reject(function() oldToggle(oldCheck, true) end, "obsolete popup")
+        Reject(oldChoice, "obsolete popup")
         Handler(1, "Show")()
         InventoryCompanion_ItemRowOptions.handlers.OnKeyDown(nil, KEY_ESCAPE)
         Equal(InventoryCompanion_ItemRowOptions.hidden, true, "Escape must close popup")
@@ -384,8 +441,9 @@ function this.GetItemEditorTests()
                     this.UpdateRuleFlag("default", "group", grouped)
                     this.RefreshTrackedItemsEditor()
                     local expected = backpack and (bank and "Both" or "Backpack") or (bank and "Bank" or "None")
-                    if (backpack or bank) and grouped then expected = expected .. ", grouped" end
                     Equal(Detail(1, "Show").text, expected, "Show summary must omit the column heading")
+                    Equal(Detail(1, "Grouping").text, grouped and "Grouped" or "Not grouped",
+                        "Grouping column must show its independent state")
                     Equal(Detail(1, "Show").color[1], 1, "Existing warm color must be used")
                     Equal(Detail(1, "Show").color[4], (backpack or bank) and 1 or 0.5, "Inactive opacity must be retained")
                 end
@@ -402,20 +460,67 @@ function this.GetItemEditorTests()
         end
     end)
 
-    Add("Item editor checkbox labels apply once and retarget popup after refresh", function()
+    Add("Item editor choices apply once and close the popup", function()
         this.RefreshTrackedItemsEditor()
         Handler(1, "Notify")()
-        GetControl(Option(1), "Label").handlers.OnMouseDown(nil, MOUSE_BUTTON_INDEX_LEFT)
+        SetOption(2)
         Equal(ruleWrites, 1, "Label click must write once")
         Equal(editorRefreshes, 2, "Label click must refresh editor once")
         Equal(trackerRefreshes, 1, "Label click must refresh tracker once")
         Equal(registryUpdates, 1, "Label click must update listeners once")
-        Equal(GetControl(Option(1), "Check").checked, true, "Rebound popup must show current value")
-        SetOption(2, true)
+        Equal(InventoryCompanion_ItemRowOptions.hidden, true, "Choice must close popup")
+        Handler(1, "Notify")()
+        SetOption(3)
         Equal(Detail(1, "Notify").text, "Both", "Second edit must target same rule")
         Equal(ruleWrites, 2, "Second checkbox must write once")
+        Equal(InventoryCompanion_ItemRowOptions.hidden, true, "Second choice must close popup")
+    end)
+    Add("Item editor single choices preserve independent grouping", function()
+        this.RefreshTrackedItemsEditor()
+        for index, choice in ipairs({
+            { "Backpack", true, false }, { "Bank", false, true },
+            { "Both", true, true }, { "None", false, false },
+        }) do
+            Handler(1, "Show")()
+            Equal(Option(index).text, choice[1], "Show choice label")
+            SetOption(index)
+            local display = this.ResolveItemDisplay(this.GetRuntimeRules().default.display)
+            assert(display.showBackpack == choice[2] and display.showBank == choice[3] and display.group)
+            assert(InventoryCompanion_ItemRowOptions.hidden)
+        end
+        Equal(Detail(1, "Grouping").text, "Grouped", "Grouped rule is shown in its own column")
+        Handler(1, "Grouping")()
+        local display = this.ResolveItemDisplay(this.GetRuntimeRules().default.display)
+        assert(not display.group and not display.showBackpack and not display.showBank)
+        Equal(Detail(1, "Grouping").text, "Not grouped", "Ungrouped rule is shown in its own column")
+        Handler(1, "Grouping")()
+        assert(this.ResolveItemDisplay(this.GetRuntimeRules().default.display).group)
+        for index, choice in ipairs({
+            { "HUD", false, true }, { "Chat", true, false },
+            { "Both", true, true }, { "None", false, false },
+        }) do
+            Handler(1, "Notify")()
+            Equal(Option(index).text, choice[1], "Notify choice label")
+            SetOption(index)
+            display = this.ResolveItemDisplay(this.GetRuntimeRules().default.display)
+            assert(display.notifyChat == choice[2] and display.notifyHud == choice[3] and display.group)
+            assert(InventoryCompanion_ItemRowOptions.hidden)
+        end
+    end)
+
+    Add("Item editor choices promote an untracked item only when changed", function()
+        this.GetSettingsProfile().filterUntracked = true
+        inventory = { { itemId = 10, link = "A item", icon = "new-icon" } }
+        this.RefreshTrackedItemsEditor()
         Handler(1, "Notify")()
-        Equal(InventoryCompanion_ItemRowOptions.hidden, true, "Same trigger must dismiss popup")
+        SetOption(4)
+        assert(this.accountWide.trackedItems[10] == nil and InventoryCompanion_ItemRowOptions.hidden)
+        Handler(1, "Notify")()
+        SetOption(3)
+        local tracked = this.accountWide.trackedItems[10]
+        assert(tracked and tracked.display.notifyChat and tracked.display.notifyHud)
+        assert(tracked.icon == "new-icon" and tracked.link == "A item")
+        assert(InventoryCompanion_ItemRowOptions.hidden)
     end)
     Add("Item editor Undo changes follows visit lifecycle and detects manual reversal", function()
         this.RefreshGroupsEditor, this.RefreshAutoCategoryEditor = function() end, function() end
