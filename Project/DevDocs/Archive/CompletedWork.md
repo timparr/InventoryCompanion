@@ -24,6 +24,18 @@ specifications may also be retained with their archived records. Active work liv
 
 ## Verified Addon Work
 
+- **Quieter Panels and Quick Controls (F3, F15, F18, D5):** Accepted
+  and archived at Tim's request on 3 December 2026. Adds the currency editor,
+  panel visibility controls and first-run defaults, and refines the shared
+  editor-tab buttons and guidance, including the Quick Transfers rename. Tim
+  reported A1-A7 and A9-A11 passed; the full offline suite passed 494/494 after
+  the final heading-tooltip revision, and its focused tests passed 2/2.
+  Independent reviews found no significant outstanding issues. Actual
+  older-schema backup migration remains pending release UAT. See the
+  [specification](<QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>),
+  [implementation record](<QuieterPanelsAndQuickControls/002 QuieterPanelsAndQuickControls - Implementation Plan.md>)
+  and [wash-up](<QuieterPanelsAndQuickControls/003 QuieterPanelsAndQuickControls - Post-Implementation Wash-up.md>).
+
 - **Group Pattern Filters (D9):** Accepted by Tim on 1 December 2026:
   "group pattern filters is done"; archive, commit and merge authorized.
   Adds item-property filters to normal groups and removes the legacy crafted

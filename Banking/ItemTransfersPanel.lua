@@ -183,7 +183,7 @@ local function BuildRows(context, contents)
         end
     end
     if iconWarning and iconWarning ~= lastIconWarning then
-        this.Utils.UserWarning("Item Transfers: " .. iconWarning)
+        this.Utils.UserWarning("Quick Transfers: " .. iconWarning)
     end
     lastIconWarning = iconWarning
     SortRows(result)
@@ -295,7 +295,7 @@ local function ConfigureTile(tile, count, entry, direction, profile, context, di
         if button ~= MOUSE_BUTTON_INDEX_LEFT or not upInside then return end
         if panel:IsHidden() or not SameContext(context, this.GetItemTransferContext())
             or profile ~= this.GetSettingsProfile() then
-            this.Utils.UserWarning("Storage or profile changed; reopen Item Transfers.")
+            this.Utils.UserWarning("Storage or profile changed; reopen Quick Transfers.")
             return
         end
         if this.IsGroupItemTransferRunning() or this.IsSharedTransferWorkRunning() then
@@ -377,7 +377,7 @@ end
 local function OpenItemTransfers(remember)
     local context = this.GetItemTransferContext()
     if not context then
-        this.Utils.UserWarning("Item Transfers is available only at a bank or house chest.")
+        this.Utils.UserWarning("Quick Transfers is available only at a bank or house chest.")
         return false
     end
     if visitContext and not SameContext(visitContext, context) then
@@ -465,7 +465,7 @@ end
 
 function this.ReportItemTransferDiagnostics()
     local context = this.GetItemTransferContext()
-    d("[InventoryCompanion] Item Transfers: context=" .. (context and (context.key .. ":" .. tostring(context.bagId)) or "none")
+    d("[InventoryCompanion] Quick Transfers: context=" .. (context and (context.key .. ":" .. tostring(context.bagId)) or "none")
         .. ", scene=" .. tostring(activeScene) .. ", panel=" .. (panel:IsHidden() and "hidden" or "open")
         .. ", remembered bank=" .. tostring(this.character.itemTransfersPanelOpen.bank)
         .. ", houseBank=" .. tostring(this.character.itemTransfersPanelOpen.houseBank))
@@ -478,7 +478,7 @@ function this.ReportItemTransferDiagnostics()
         end
     end
     local progress = this.GetGroupItemTransferProgress()
-    d("[InventoryCompanion] Item Transfers operation: running=" .. tostring(this.IsGroupItemTransferRunning())
+    d("[InventoryCompanion] Quick Transfers operation: running=" .. tostring(this.IsGroupItemTransferRunning())
         .. ", shared=" .. tostring(this.IsSharedTransferWorkRunning())
         .. (progress and string.format(", attempted=%d total=%d",
             progress.attemptedCount, progress.totalCount) or ""))
@@ -502,7 +502,7 @@ function this.InitializeItemTransfersPanel()
     end)
     this.itemTransfersKeybindGroup = {
         alignment = KEYBIND_STRIP_ALIGN_LEFT,
-        { name = "Item Transfers...", keybind = "InventoryCompanion_Deposit_Crafted_Items",
+        { name = "Quick Transfers...", keybind = "InventoryCompanion_Deposit_Crafted_Items",
             callback = this.OpenItemTransfers },
     }
     for _, key in ipairs({ "bank", "houseBank" }) do
@@ -511,7 +511,7 @@ function this.InitializeItemTransfersPanel()
         if scene then
             scene:RegisterCallback("StateChange", function(oldState, newState) SceneState(sceneKey, oldState, newState) end)
         else
-            d("[InventoryCompanion] Item Transfers: storage scene unavailable: " .. key)
+            d("[InventoryCompanion] Quick Transfers: storage scene unavailable: " .. key)
         end
     end
     EVENT_MANAGER:RegisterForEvent(eventName, EVENT_CLOSE_BANK, StorageClosed)

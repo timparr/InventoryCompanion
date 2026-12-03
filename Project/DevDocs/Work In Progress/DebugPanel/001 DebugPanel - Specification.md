@@ -32,7 +32,7 @@ Follow the [feature development process](../../../Processes/FeatureDevelopment.m
   debug commands.
 - Log viewing is a future possibility, not a specified part of the initial panel.
 - This work is separate from the smaller
-  [Quieter Panels and Quick Controls](<../QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
+  [Quieter Panels and Quick Controls](<../../Archive/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
   feature set.
 
 ## User experience and behavior

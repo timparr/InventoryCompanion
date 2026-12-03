@@ -57,7 +57,7 @@ migration, bank-panel lifecycle and in-game verification remain substantial work
 No delivery-time estimate has been established.
 
 The author intends to tackle this alongside
-[Quieter Panels and Quick Controls](<../../Work In Progress/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
+[Quieter Panels and Quick Controls](<../QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
 for the next release. They remain separate feature scopes with their own reviews
 and acceptance. This target is not a GO to code, a release-version agreement, or
 authorization to stage/publish.

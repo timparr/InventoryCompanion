@@ -1,14 +1,19 @@
 <GuiXml>
     <Controls>
-        <Control name="InventoryCompanion_PatternExclusionDivider_Template" virtual="true">
-            <Dimensions x="490" y="28" />
+        <Control name="InventoryCompanion_GroupRuleSection_Template" virtual="true">
+            <Dimensions x="490" y="80" />
             <Controls>
-                <Texture name="$(parent)Line" textureFile="EsoUI/Art/Miscellaneous/horizontalDivider.dds">
-                    <Dimensions x="490" y="4" />
-                    <Anchor point="BOTTOM" relativeTo="$(parent)" relativePoint="BOTTOM" offsetY="-1" />
-                </Texture>
-                <Label name="$(parent)Label" font="ZoFontGameSmall" color="CC7777" text="Exclusions">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)" relativePoint="TOPLEFT" offsetX="4" offsetY="0" />
+                <Label name="$(parent)Title" font="ZoFontGameBold" color="FFFFFF">
+                    <Dimensions x="490" y="24" />
+                    <Anchor point="TOPLEFT" />
+                </Label>
+                <Label name="$(parent)Explanation" font="ZoFontGame" color="AAAAAA" wrapMode="TEXT_WRAP_MODE_WORD">
+                    <Dimensions x="490" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Title" relativePoint="BOTTOMLEFT" offsetY="2" />
+                </Label>
+                <Label name="$(parent)None" font="ZoFontGameBold" color="FFFFFF" text="None">
+                    <Dimensions x="480" y="26" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Explanation" relativePoint="BOTTOMLEFT" offsetX="10" offsetY="4" />
                 </Label>
             </Controls>
         </Control>
@@ -181,16 +186,30 @@
                     </Controls>
                 </Control>
 
+                <Control name="$(parent)GroupHeaders">
+                    <Dimensions x="260" y="28" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)TopActionBar" relativePoint="BOTTOMLEFT" offsetY="12" />
+                    <Controls>
+                        <Label name="$(parent)Group" font="ZoFontGame" text="Group">
+                            <Anchor point="LEFT" offsetX="8" />
+                        </Label>
+                        <Label name="$(parent)Transfer" font="ZoFontGame" text="Quick Transfer" horizontalAlignment="RIGHT" verticalAlignment="CENTER" mouseEnabled="true">
+                            <Dimensions x="135" y="28" />
+                            <Anchor point="RIGHT" offsetX="-4" />
+                        </Label>
+                    </Controls>
+                </Control>
+
                 <!-- Left Pane: Group List Scroll Container -->
                 <Control name="$(parent)LeftPane" inherits="ZO_ScrollContainer">
-                    <Dimensions x="260" y="680" />
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)TopActionBar" relativePoint="BOTTOMLEFT" offsetX="0" offsetY="12" />
+                    <Dimensions x="260" y="652" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)GroupHeaders" relativePoint="BOTTOMLEFT" />
                 </Control>
 
                 <!-- Right Pane: Inspector Panel -->
                 <Control name="$(parent)RightPane">
                     <Dimensions x="540" y="680" />
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)LeftPane" relativePoint="TOPRIGHT" offsetX="20" offsetY="0" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)TopActionBar" relativePoint="BOTTOMLEFT" offsetX="280" offsetY="12" />
                     <Controls>
                         <Backdrop name="$(parent)BG" inherits="ZO_DefaultBackdrop" alpha="0.4" />
 
@@ -221,15 +240,10 @@
                             </Controls>
                         </EditBox>
 
-                        <!-- Instructions / Subtitle -->
-                        <Label name="$(parent)InstructionsLabel" font="ZoFontGameSmall" color="AAAAAA" text="Any Include can match; a matching Exclude removes the item from this group.">
-                            <Anchor point="TOPLEFT" relativeTo="$(parent)GroupTitleLabel" relativePoint="BOTTOMLEFT" offsetX="0" offsetY="6" />
-                        </Label>
-
                         <!-- Scrollable Pattern Container -->
                         <Control name="$(parent)PatternScrollContainer" inherits="ZO_ScrollContainer">
                             <Dimensions x="510" y="480" />
-                            <Anchor point="TOPLEFT" relativeTo="$(parent)InstructionsLabel" relativePoint="BOTTOMLEFT" offsetX="0" offsetY="12" />
+                            <Anchor point="TOPLEFT" relativeTo="$(parent)GroupTitleLabel" relativePoint="BOTTOMLEFT" offsetX="0" offsetY="12" />
                         </Control>
 
                         <!-- Add Rule / Pattern Button -->
@@ -249,7 +263,7 @@
                         <!-- Special Group Description Label -->
                         <Label name="$(parent)DescriptionLabel" font="ZoFontGame" color="CCCCCC" text="" hidden="true" wrapMode="TEXT_WRAP_MODE_WORD">
                             <Dimensions x="510" y="200" />
-                            <Anchor point="TOPLEFT" relativeTo="$(parent)InstructionsLabel" relativePoint="BOTTOMLEFT" offsetX="0" offsetY="12" />
+                            <Anchor point="TOPLEFT" relativeTo="$(parent)GroupTitleLabel" relativePoint="BOTTOMLEFT" offsetX="0" offsetY="12" />
                         </Label>
 
                         <!-- Bottom-Anchored Action Buttons Bar -->

@@ -504,6 +504,8 @@ function GetItemTransferPanelTests()
                 local f = Setup()
                 f:show("bank", 2)
                 assert(f.panel.hidden and f.adds == 1)
+                assert(f.strip[1].name == "Quick Transfers..."
+                    and f.strip[1].keybind == "InventoryCompanion_Deposit_Crafted_Items")
                 f.strip[1].callback()
                 assert(not f.panel.hidden and f.this.character.itemTransfersPanelOpen.bank)
                 f.this.OpenItemTransfers()

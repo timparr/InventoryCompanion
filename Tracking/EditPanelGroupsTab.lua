@@ -14,7 +14,7 @@ local patternDrafts = {}
 local patternDraftGroup
 local patternDraftProfile
 local patternDraftRules
-local patternExclusionDivider
+local ruleSections = {}
 local selectedGroupName = nil
 local searchQuery = ""
 local filterTransferEnabled, filterTransferDisabled = true, true
@@ -295,7 +295,7 @@ local function HideAllPatternRows()
         row:SetHidden(true)
         row.filterToken = nil
     end
-    if patternExclusionDivider then patternExclusionDivider:SetHidden(true) end
+    for _, section in ipairs(ruleSections) do section:SetHidden(true) end
 end
 
 local function GetOrCreatePatternRow(scrollChild, index)
@@ -307,13 +307,13 @@ local function GetOrCreatePatternRow(scrollChild, index)
     return row
 end
 
-local function GetOrCreatePatternExclusionDivider(scrollChild)
-    if not patternExclusionDivider then
-        patternExclusionDivider = CreateControlFromVirtual(
-            "InventoryCompanion_PatternExclusionDivider_", scrollChild,
-            "InventoryCompanion_PatternExclusionDivider_Template", 1)
+local function GetOrCreateRuleSection(scrollChild, index)
+    if not ruleSections[index] then
+        ruleSections[index] = CreateControlFromVirtual(
+            "InventoryCompanion_GroupRuleSection_", scrollChild,
+            "InventoryCompanion_GroupRuleSection_Template", index)
     end
-    return patternExclusionDivider
+    return ruleSections[index]
 end
 
 local function DecodePatternRows(patterns)
@@ -422,10 +422,6 @@ local function ShowPatternKindTooltip(control, row, isAction)
     if isAction then
         InformationTooltip:AddLine(row.isExclusion and "Make this an Include rule" or "Make this an Exclude rule",
             "ZoFontGame", 1, 1, 1, 1)
-        InformationTooltip:AddLine(row.isExclusion
-            and ("The " .. subject .. " will move above the Exclusions section.")
-            or ("The " .. subject .. " will move to the Exclusions section below."),
-            "ZoFontGame", 0.8, 0.8, 0.8, 1)
     else
         InformationTooltip:AddLine(row.isExclusion and "Exclude rule" or "Include rule",
             "ZoFontGame", 1, 1, 1, 1)
@@ -434,13 +430,6 @@ local function ShowPatternKindTooltip(control, row, isAction)
             or ("Matching this " .. subject .. " adds an item to this group."),
             "ZoFontGame", 0.8, 0.8, 0.8, 1)
     end
-end
-
-local function ShowPatternDeleteTooltip(control, row)
-    InitializeTooltip(InformationTooltip, control, TOP, 0, -5)
-    InformationTooltip:AddLine("Remove pattern", "ZoFontGame", 1, 1, 1, 1)
-    InformationTooltip:AddLine("Remove this " .. (row.isExclusion and "Exclude" or "Include")
-        .. " rule from the group.", "ZoFontGame", 0.8, 0.8, 0.8, 1)
 end
 
 local function HandlePatternKindToggle(label, row, rows, targetGroup)
@@ -636,13 +625,6 @@ local function PopulateMarkerRow(row, marker, choices, groupName)
             SaveMarkerChange(groupName, marker.markerId, kind, nil, nil)
         end
     end)
-    delete:SetHandler("OnMouseEnter", function(control)
-        InitializeTooltip(InformationTooltip, control, TOP, 0, -5)
-        InformationTooltip:AddLine("Remove marker", "ZoFontGame", 1, 1, 1, 1)
-        InformationTooltip:AddLine("Remove this " .. (marker.isExclusion and "Exclude" or "Include")
-            .. " rule from the group.", "ZoFontGame", 0.8, 0.8, 0.8, 1)
-    end)
-    delete:SetHandler("OnMouseExit", function() ClearTooltip(InformationTooltip) end)
 end
 
 local function ClearFilterDrafts()
@@ -851,11 +833,6 @@ local function PopulateFilterRow(row, filter, definitions, groupName, groupFilte
         if draft then RemoveFilterDraft(draft); this.RefreshGroupsEditor()
         else SaveFilterChange(groupName, original, kind, nil, nil) end
     end)
-    delete:SetHandler("OnMouseEnter", function(control)
-        InitializeTooltip(InformationTooltip, control, TOP, 0, -5)
-        InformationTooltip:AddLine("Remove filter", "ZoFontGame", 1, 1, 1, 1)
-    end)
-    delete:SetHandler("OnMouseExit", function() ClearTooltip(InformationTooltip) end)
 end
 
 local function ConfigureCustomGroupActionBar(btnReset, btnHide, btnDelete, actionBar, groupId, activeRules, isHidden)
@@ -1126,22 +1103,29 @@ local function PopulateSingleGroupPane(activeRules)
         local offsetY = 0
         local markerIndex = 0
         local filterIndex = 0
-        for _, section in ipairs({ "include", "exclude" }) do
-            if section == "exclude" and offsetY > 0 then
-                local hasExclusions = #markers.exclude > 0 or #filters.exclude > 0
-                for _, patternRow in ipairs(rows) do
-                    if patternRow.isExclusion then hasExclusions = true; break end
-                end
-                if hasExclusions then
-                local divider = GetOrCreatePatternExclusionDivider(patternScrollChild)
-                divider:ClearAnchors()
-                divider:SetAnchor(TOPLEFT, patternScrollChild, TOPLEFT, 0, offsetY)
-                divider:SetHidden(false)
-                offsetY = offsetY + 28
-                end
+        for sectionIndex, section in ipairs({ "include", "exclude" }) do
+            local isExclusion = section == "exclude"
+            local hasRules = #markers[section] > 0 or #filters[section] > 0
+            for _, patternRow in ipairs(rows) do
+                if patternRow.isExclusion == isExclusion then hasRules = true; break end
             end
+            local heading = GetOrCreateRuleSection(patternScrollChild, sectionIndex)
+            local explanation = GetControl(heading, "Explanation")
+            GetControl(heading, "Title"):SetText(isExclusion and "Exclusions" or "Inclusions")
+            explanation:SetText(isExclusion
+                and "Any item matching ANY rule below will not be included in this group."
+                or "Any item matching ANY rule below can be included in this group, unless an exclusion rule applies.")
+            local explanationHeight = explanation:GetTextHeight()
+            explanation:SetHeight(explanationHeight)
+            GetControl(heading, "None"):SetHidden(hasRules)
+            local headingHeight = 26 + explanationHeight + (hasRules and 8 or 30)
+            heading:SetHeight(headingHeight)
+            heading:ClearAnchors()
+            heading:SetAnchor(TOPLEFT, patternScrollChild, TOPLEFT, 0, offsetY)
+            heading:SetHidden(false)
+            offsetY = offsetY + headingHeight
         for i, patternRow in ipairs(rows) do
-          if patternRow.isExclusion == (section == "exclude") then
+          if patternRow.isExclusion == isExclusion then
             local row = GetOrCreatePatternRow(patternScrollChild, i)
             row:ClearAnchors()
             row:SetAnchor(TOPLEFT, patternScrollChild, TOPLEFT, 0, offsetY)
@@ -1188,12 +1172,6 @@ local function PopulateSingleGroupPane(activeRules)
 
             local btnDelete = GetControl(row, "BtnDelete")
             btnDelete:SetHandler("OnClicked", function() HandlePatternDelete(rows, i, targetGroup) end)
-            btnDelete:SetHandler("OnMouseEnter", function(self)
-                ShowPatternDeleteTooltip(self, patternRow)
-            end)
-            btnDelete:SetHandler("OnMouseExit", function()
-                ClearTooltip(InformationTooltip)
-            end)
           end
         end
         for _, filter in ipairs(filters[section]) do
@@ -1215,6 +1193,8 @@ local function PopulateSingleGroupPane(activeRules)
             PopulateMarkerRow(row, marker, choices, selectedGroupName)
         end
         end
+        patternScrollChild:SetHeight(offsetY)
+        ZO_Scroll_UpdateScrollBar(patternScrollContainer)
 
         btnAddRule:SetHandler("OnClicked", function() HandleAddRule(rows, selectedGroupName) end)
     end
@@ -1271,6 +1251,16 @@ end
 local function InitToolbar()
     InitEditItemsButton()
     InitNewGroupButton()
+    local heading = GetControl(GetControl(InventoryCompanion_GroupsWindow, "GroupHeaders"), "Transfer")
+    heading:SetHandler("OnMouseEnter", function(control)
+        InitializeTooltip(InformationTooltip, control, TOP, 0, -5)
+        InformationTooltip:AddLine("Groups switched On appear in the Quick Transfers panel, which you can open at a bank or house chest. Move eligible matching items between your backpack and storage.")
+    end)
+    local function HideInfoTooltip(control)
+        if InformationTooltip:GetOwner() == control then ClearTooltip(InformationTooltip) end
+    end
+    heading:SetHandler("OnMouseExit", HideInfoTooltip)
+    heading:SetHandler("OnEffectivelyHidden", HideInfoTooltip)
     local bar = GetControl(InventoryCompanion_GroupsWindow, "TopActionBar")
     for _, entry in ipairs({ { "Enabled", filterTransferEnabled }, { "Disabled", filterTransferDisabled } }) do
         local check = GetControl(bar, "FilterTransfer" .. entry[1])

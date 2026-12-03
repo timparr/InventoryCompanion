@@ -1,6 +1,6 @@
 # Quieter Panels and Quick Controls: post-implementation wash-up
 
-Status: Acceptance and recovery pending
+Status: Completed; feature accepted 2026-12-03. Actual older-schema migration remains release UAT.
 Date: 2026-12-02
 Spec: [001 QuieterPanelsAndQuickControls - Specification.md](<001 QuieterPanelsAndQuickControls - Specification.md>)
 Plan: [002 QuieterPanelsAndQuickControls - Implementation Plan.md](<002 QuieterPanelsAndQuickControls - Implementation Plan.md>)
@@ -11,17 +11,11 @@ None.
 
 ## Process and acceptance
 
-| ID | Pending step |
-|---|---|
-| P2 | Complete SavedVariables safety safeguards for in-game testing (formerly W3). The last-on-disk DEV file is preserved and hash-verified for A7; other backup and recovery safeguards remain pending. Tim reports earlier backups exist and does not want new backups. |
-| P3 | Complete and record the remaining DEV acceptance check A4 below (formerly W4). A8 is assessed during release testing. |
-| P4 | Close after acceptance (formerly W5): resolve failures through the appropriate review gates, obtain Tim's explicit feature acceptance, update the specification and plan with actual evidence, and archive and update TODO as required. Do not stage or publish as part of this work. |
+None. Actual older-schema migration remains a separate release UAT item below.
 
 ## Acceptance checks
 
-| ID | Check | Result |
-|---|---|---|
-| A4 | **Tooltips and states:** Tim reports all buttons look right and tooltips work. Check the revised Include/Exclude labels and tooltips in both orders and a different area, and the absence of up/down tooltips; check hidden/reused rows and AutoCategory recovery tooltips if available, without forcing recovery. | PENDING |
+None.
 
 ## Issue List
 
@@ -246,6 +240,125 @@ test SHA-256 hashes were
 `BD6CE9D6B818FB1200396D28ABF796FB8F7063E10212BA0A146A4054C0A65DC1`.
 In-game verification remains pending.
 
+### 9. Group rule guidance
+
+**Report - what it is:** Tim wants clearer inclusion and exclusion guidance in
+the Groups editor.
+
+**Solution (plan):** Tim agreed on 2026-12-03 to:
+
+- Includes: "Any item matching ANY rule below can be included in this group,
+  unless an exclusion rule applies."
+- Exclusions: "Any item matching ANY rule below will not be included in this
+  group."
+
+The wording uses "rule" because the sections also contain filters and markers.
+On 2026-12-03, Tim agreed to always show the Exclusions explanation and to
+show "None" underneath either section when that section has no rules. The
+current Exclusions divider is only displayed when an Include row precedes it,
+even if exclusions exist.
+
+Tim agreed to use larger **Inclusions** and **Exclusions** headings, each
+followed by its smaller explanation and then its rules or "None". Check the
+layout in game as part of A9.
+
+Tim also requested removing the X tooltips as noise and agreed to short
+Include/Exclude action tooltips: "Make this an Exclude rule" and "Make this
+an Include rule". Tim gave GO to implement the agreed changes on 2026-12-03.
+
+**Brief record of the fix:** W12 is implemented with two scrollable sections,
+empty-state labels, concise switch tooltips and no rule-delete X tooltips.
+Focused offline tests passed 30/30 and the full Lua 5.1 suite passed 494/494;
+`git diff --check` and the section XML/anchor check passed. Independent reviewer
+`group-w12-review` found no significant issues. The reviewed Lua, XML and test
+SHA-256 hashes were
+`1BE08742CC20D46FE842A3A29DA9CAF068A99A26A3476263B150F3FB996427F0`,
+`53EB23B6BB5C97F9C1C380E809088366EF8B1D506D97D65A380E79C96FAA18FE` and
+`B5B17342D76C47B9DF23B5A38E299775A5145634E62C5CDA9CCF08AC982A9F8B`.
+Tim reported A9 passed on 2026-12-03.
+
+### 10. Group transfer toggle clarity
+
+**Report - what it is:** Tim observed that the On/Off controls beside groups
+do not explain what they control. They enable group item transfers at the bank.
+
+**Solution (plan):** Tim proposed **Group** and **Quick Transfer** column
+headings, with an information icon explaining that enabled groups appear in
+the transfer panel and matching items can be moved between bag and bank.
+The tooltip reads: "Groups switched On appear in the Quick Transfers panel,
+which you can open at a bank or house chest. Move eligible matching items
+between your backpack and storage." Tim gave GO for W13 on 2026-12-03.
+
+**Brief record of the fix:** W13 is implemented. Focused offline tests passed
+4/4, and the full offline suite, XML heading and styling checks and `git diff
+--check` passed. Independent
+reviewer `group-w13-w15-review` found no significant issues. The reviewed Lua,
+XML and test SHA-256 hashes were
+`B418318F217B807D0E8F5F72F2E56869A9226AF87DB96B53BDAA0FB9AC7806E5`,
+`8105B27FFFF4086A63A55F7198A3A07F85CDE9472D55ACC77F78A7624BD795D1` and
+`BD05991C22E0BCBB11124C6E2DD450EECC0D4F86A3EA70EA347EDDF0F89D939C`.
+Tim reported A11 passed on 2026-12-03.
+
+### 11. Quick Transfers name
+
+**Report - what it is:** Tim prefers the name Quick Transfers to Item
+Transfers for the group transfer panel.
+
+**Solution (plan):** Tim approved renaming it consistently on 2026-12-03.
+Update the panel title, bank keybind strip, Controls labels, warnings and
+current publishing documents. Preserve transfer behavior, identifiers,
+saved settings and existing key assignments.
+
+**Brief record of the fix:** W14 is implemented. Panel labels, warnings,
+diagnostics and current publishing documents use Quick Transfers; transfer
+behavior, identifiers and saved settings are unchanged. The focused panel
+test passed 1/1; the panel title and Controls label checks and `git diff
+--check` passed. Independent reviewer `quick-transfers-w14-review` found no
+significant issues. The reviewed panel XML, panel Lua, init Lua and test
+SHA-256 hashes were
+`1DD304F31257972DAA99F3B1D0B3427784B9D5063B1834CE6096DE6823BC53FA`,
+`0C1262E137971765441A2C4EAEB9AB3869CD593EC0B4182C512D402AAC274D23`,
+`AA5EC270DDCDD99E304331F8A78AE2BF1EC02D12F925E0A0DB75FD99F25E8049` and
+`B6C6B443CCD13AF8A64D3E2E1C9F0C2536C75A01B4FC2531B0F5F2992541A72F`.
+Tim reported A10 passed on 2026-12-03.
+
+### 12. Group section readability
+
+**Report - what it is:** Tim reported after in-game testing that the empty
+"None" text looks like the explanatory text and is lost, and that the
+explanatory text is too small.
+
+**Solution (plan):** Tim approved normal-sized explanations and bold,
+indented "None" text on 2026-12-03.
+
+**Brief record of the fix:** W15 is implemented. Focused offline tests passed
+4/4; the full offline suite, XML styling checks and `git diff --check` passed. Initial reviewer
+`group-w15-review` flagged tooltip removals from the previously approved W12
+change, not W15. Focused reviewer `group-w13-w15-review` found no significant
+issues. The reviewed file hashes are recorded under Issue 10. Tim reported A9
+passed on 2026-12-03.
+
+### 13. Quick Transfer information tooltip
+
+**Report - what it is:** On 2026-12-03, Tim reported that the information icon
+in the Quick Transfer heading does not produce a tooltip in game.
+
+**Solution (plan):** The cause has not been established. On 2026-12-03, Tim
+requested removing the icon and placing its tooltip on the Quick Transfer
+heading. Verify actual ESO mouse routing before claiming a fix.
+
+**Brief record of the fix:** W16 is implemented with the tooltip on the
+heading and no icon. Focused offline tests passed 2/2; the XML target/icon
+and `git diff --check` checks passed. Independent reviewer `group-w16-review`
+found no significant issues. The reviewed Lua, XML and test SHA-256 hashes
+were
+`E5DBB4D32335D89033297F34C1F5756509B20C8AF5E6EEE90A3FD93B967617A1`,
+`9309DBC2ECB6DCCE93088162A1250D6ACFF3B76868C1FDCF2D66F2525581CA1B` and
+`DB83DB3DD0C254F3AFCA6D6AEA9E58D631AC21A21C33EBA69B9D88482A322042`.
+The offline test invokes the handler directly and does not prove in-game
+mouse delivery. Tim reported on 2026-12-03 that the heading tooltip works and
+that A11 passed.
+
 ## Deferred to release
 
 - **A8 - Migration:** During release testing, test the staged release with an
@@ -270,6 +383,22 @@ In-game verification remains pending.
 - **P8 - W11 review** (2026-12-03): focused and full offline tests passed;
   `autocategory-w11-review` found no significant issues. In-game verification
   remains pending.
+- **P9 - W12 review** (2026-12-03): focused and full offline tests and XML
+  checks passed; `group-w12-review` found no significant issues. In-game
+  verification remains pending.
+- **P10 - W14 review** (2026-12-03): the focused test and label checks passed;
+  `quick-transfers-w14-review` found no significant issues. Tim subsequently
+  reported A10 passed.
+- **P11 and P12 - W15 and W13 reviews** (2026-12-03): focused tests and XML
+  checks passed, as did the full offline suite; `group-w13-w15-review` found
+  no significant issues.
+- **P13 - W16 review** (2026-12-03): focused tests and XML checks passed;
+  `group-w16-review` found no significant issues. Tim later reported the
+  heading tooltip works in game.
+- **P3 and A4 - Tooltips and states** (2026-12-03): Tim reported A4 passed.
+- **A10 - Quick Transfers name** (2026-12-03): Tim reported A10 passed.
+- **A9 - Group rule guidance** (2026-12-03): Tim reported A9 passed.
+- **A11 - Group transfer headings** (2026-12-03): Tim reported A11 passed.
 - **P2 - In-game testing approval** (2026-12-03): Tim approved starting in-game
   testing. Backup safeguards have not yet been completed.
 - **P2 - Backup preference** (2026-12-03): Tim reported that backups were made
@@ -289,8 +418,25 @@ In-game verification remains pending.
   verified and its hash matched after renaming. Force-stop does not save
   unsaved in-memory changes. The release file was not renamed.
 - **A7 - First run** (2026-12-03): Tim reported the check passed. The original
-  DEV file remains preserved; safe restoration has not yet been performed.
+  DEV file was preserved for restoration.
 - **A4 - Button appearance** (2026-12-03): Tim reported all buttons look right
   and that the tooltips work, but their wording is unhelpful (W10). Checks
   for hidden/reused rows and recovery tooltips remain pending.
 - **A5 - Notifications** (2026-12-03): Tim reported the check passed.
+- **P2 - DEV restoration** (2026-12-03): Tim reported being logged out and
+  requested restoration. The preserved file and the first-run DEV file both
+  declared the DEV global and contained schema 16 markers. The preserved file
+  had SHA-256 `DA18BAA659AC6F47F935105DC6FFAC7939E4A78E4DB4B3BD0B134479C7F149AC`;
+  the restored DEV file matched that hash. The preserved source remains in
+  place. The first-run file's diagnostic events, test reports and samples were
+  empty; it was replaced without making a new backup, as requested. The release
+  file was not touched. Earlier pre-work backups were not independently verified.
+- **DEV settings after restoration** (2026-12-03): The restored file was later
+  written again while ESO was running. This did not alter the preserved source
+  and is unrelated to feature acceptance or code closeout; no further
+  SavedVariables replacement was attempted.
+- **P4 - Feature acceptance and closeout** (2026-12-03): Tim requested
+  "restore them please and then close out this work" after the in-game results.
+  The feature is accepted and archived on that explicit request. A8 remains
+  pending release UAT. No release, staging, commit or merge is implied by
+  feature acceptance.

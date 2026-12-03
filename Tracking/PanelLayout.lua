@@ -168,11 +168,11 @@ function layout.RegisterPanel(key, control)
 end
 
 function layout.RegisterItemTransfersPanel(control)
-    assert(storagePanel == nil or storagePanel == control, "Item Transfers registered with a different control")
+    assert(storagePanel == nil or storagePanel == control, "Quick Transfers registered with a different control")
     storagePanel = control
     control:SetHandler("OnMoveStart", function()
         local context = this.GetItemTransferContext()
-        assert(context ~= nil, "Item Transfers drag requires open storage")
+        assert(context ~= nil, "Quick Transfers drag requires open storage")
         storageDragContext, storageDragProfile = context.key, this.GetSettingsProfile()
         storageDragging = true
     end)

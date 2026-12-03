@@ -86,7 +86,7 @@
                     <Edge file="EsoUI/Art/ChatWindow/chat_BG_edge.dds" edgeFileWidth="256" edgeFileHeight="256" edgeSize="1"/>
                     <Center file="EsoUI/Art/ChatWindow/chat_BG_center.dds"/>
                 </Backdrop>
-                <Label name="$(parent)Title" font="ZoFontWinH4" text="Item Transfers">
+                <Label name="$(parent)Title" font="ZoFontWinH4" text="Quick Transfers">
                     <Anchor point="TOPLEFT" offsetX="16" offsetY="14"/>
                 </Label>
                 <Button name="$(parent)Manage" inherits="ZO_DefaultButton" text="Manage Groups">

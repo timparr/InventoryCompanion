@@ -1,7 +1,7 @@
 # Quieter Panels and Quick Controls: implementation plan
 
-Status: Editor button revision approved and authorized for implementation; feature acceptance pending
-TODO items: [F3, F15, F18 and D5](../../../Tasks/TODO.md)
+Status: Completed and archived 2026-12-03; historical implementation record
+Completed TODO items: [F3, F15, F18 and D5](../../../Tasks/TODO.md)
 Spec: [001 QuieterPanelsAndQuickControls - Specification.md](<001 QuieterPanelsAndQuickControls - Specification.md>) (approved 2026-12-02)
 Owner: @Tim-P
 Updated: 2026-12-02
@@ -562,17 +562,21 @@ bump for this release has already been made.
 
 ## Verification and acceptance mapping
 
+This is the original verification plan; the PENDING entries capture its status
+at planning time. The closeout evidence and remaining release-UAT limitation
+are recorded in the acceptance handoff below.
+
 | Spec criterion | Task | Test / command | Required evidence | Actual result |
 |---|---|---|---|---|
-| AC1 | 2, 3 | Focused currency/event tests; approved in-game toggle and notification checks | Profile ownership, selections, notification delivery and shared listener transitions. | PENDING |
-| AC2 | 1, 2 | Focused fresh-install and notification tests; approved in-game first run | Exact group, gold/Tel Var, zero-balance, row-limit and destination matrix. | PENDING |
-| AC3 | 1-3 | Existing-profile, sparse-default and profile-switch tests; approved in-game checks | Existing effective settings and positions unchanged; no reseed on profile switch. | PENDING |
-| AC4 | 4 | Binding/settings callback tests; approved in-game interaction | Either control toggles and restores the same account-wide state. | PENDING |
-| AC5 | 3, 4 | Layout tests and approved in-game scene/preview checks | All specified panels remain hidden in every specified context; restored individual settings and positions persist. | PENDING |
-| AC6 | 1-5 | Saved-variable and actual older released-reader tests; actual older-backup migration UAT | Atomic validation, unrelated-data preservation, downgrade safety and recorded recovery safeguards. | PENDING |
-| AC7 | 1 | Fresh/existing layout tests; approved in-game first run | Exact four initial positions; existing coordinates unchanged. | PENDING |
-| AC8 | 1, 2, 5; editor button revision | Focused currency/capacity editor and notification tests; approved in-game tab checks | Navigation, text-style Show/Notify, flat ordering buttons, selection guidance, per-resource destinations and migration, combined transfers, stable regrouping, manual +/- movement and undo. | PENDING |
-| AC9 | Editor button revision | Focused editor structure/behavior checks and approved in-game checks | Flat ordinary action buttons across four tabs; distinct active tab, disabled, hover and pressed states; unchanged actions/tooltips and non-overlapping guidance. | PENDING |
+| AC1 | 2, 3 | Focused currency/event tests; approved in-game toggle and notification checks | Profile ownership, selections, notification delivery and shared listener transitions. | Tim reported the associated in-game checks passed; see the wash-up for scope and limits. |
+| AC2 | 1, 2 | Focused fresh-install and notification tests; approved in-game first run | Exact group, gold/Tel Var, zero-balance, row-limit and destination matrix. | Tim reported the associated first-run checks passed; see the wash-up for scope and limits. |
+| AC3 | 1-3 | Existing-profile, sparse-default and profile-switch tests; approved in-game checks | Existing effective settings and positions unchanged; no reseed on profile switch. | Tim reported the associated profile checks passed; see the wash-up for scope and limits. |
+| AC4 | 4 | Binding/settings callback tests; approved in-game interaction | Either control toggles and restores the same account-wide state. | Tim reported the associated visibility checks passed; see the wash-up for scope and limits. |
+| AC5 | 3, 4 | Layout tests and approved in-game scene/preview checks | All specified panels remain hidden in every specified context; restored individual settings and positions persist. | Tim reported the associated panel checks passed; this does not certify every scene variant. |
+| AC6 | 1-5 | Saved-variable and actual older released-reader tests; actual older-backup migration UAT | Atomic validation, unrelated-data preservation, downgrade safety and recorded recovery safeguards. | Offline coverage passed; actual older-backup migration remains PENDING release UAT. |
+| AC7 | 1 | Fresh/existing layout tests; approved in-game first run | Exact four initial positions; existing coordinates unchanged. | Tim reported A7 passed; see the wash-up for the preparation and restoration record. |
+| AC8 | 1, 2, 5; editor button revision | Focused currency/capacity editor and notification tests; approved in-game tab checks | Navigation, text-style Show/Notify, flat ordering buttons, selection guidance, per-resource destinations and migration, combined transfers, stable regrouping, manual +/- movement and undo. | Tim reported the related editor checks passed; see the wash-up. Actual older-backup migration remains release UAT. |
+| AC9 | Editor button revision | Focused editor structure/behavior checks and approved in-game checks | Flat ordinary action buttons across four tabs; distinct active tab, disabled, hover and pressed states; unchanged actions/tooltips and non-overlapping guidance. | Tim reported the related button and tooltip checks passed; see the wash-up. |
 
 Run focused cases with `python Project\Tests\Run-RuleTests.py --test-filter
 "<matching test regex>"`, then the applicable full offline Lua 5.1 suite with
@@ -581,14 +585,12 @@ UI rendering, gamepad/scene behavior or ESO event delivery; those require
 separately approved in-game checks. On 2026-12-02 the full offline suite passed
 489/489, including Lua 5.1 compilation and XML structure checks. Focused
 editor and destination tests passed 4/4. Tim reported in-game passes for the
-master toggle and currency panel toggle on 2026-12-02; other in-game criteria,
-including the revised currency editor appearance, remain pending.
+master toggle and currency panel toggle on 2026-12-02; subsequent evidence is
+recorded in the acceptance handoff below.
 
 After the editor button revision, the full offline suite passed 490/490.
-The [remaining-work plan](<003 QuieterPanelsAndQuickControls - Post-Implementation Wash-up.md>) records
-the unresolved implementation-review disagreement, further verification,
-in-game checks and acceptance steps. No in-game result is claimed for the
-revised appearance or tooltip behavior.
+The [wash-up](<003 QuieterPanelsAndQuickControls - Post-Implementation Wash-up.md>)
+records the subsequent review, verification and in-game reports.
 
 ## Independent plan review
 
@@ -631,12 +633,12 @@ was limited to those revised UI requirements.
 
 ## Implementation record and deviations
 
-Implementation in progress on `feature/quieter-panels-quick-controls`, based
+Implementation on `feature/quieter-panels-quick-controls`, based
 on `922ae4d3`. Added the currency editor and notification destinations,
 first-run seeding, both visibility controls, migration and focused offline
 coverage. Updated the manual and current-version changelog. Tim reported that
-the master toggle and currency panel toggle passed in-game; revised editor
-appearance and remaining acceptance checks are pending.
+the master toggle and currency panel toggle passed in-game. Later acceptance
+reports and wash-up corrections are recorded below and in the wash-up.
 
 Follow-up on 2026-12-02: Tim clarified that the currency editor should reuse the
 Items Tracker's text-style Show/Notify cells and AutoCategory's ordering
@@ -673,11 +675,20 @@ and were left behaviorally unchanged. See the
 
 ## Acceptance and handoff
 
-- In-game checks reported by Tim on 2026-12-02: master toggle PASS; currency
-  panel toggle PASS. These outcomes are recorded as reported; other in-game
-  criteria, including visual inspection of the revised currency editor, remain
-  PENDING.
-- Explicit feature acceptance: PENDING
-- Spec, user docs, TODO, completed-work index and archive links updated: PENDING
-- Commit/merge authorization and outcome: PENDING
+- Tim reported A1-A7 and A9-A11 passed, including first run, editor buttons,
+  notifications, Groups guidance, Quick Transfers naming and its heading
+  tooltip. These are his reports, not a claim that every possible scene or
+  recovery variant was independently observed.
+- Full offline Lua 5.1 suite: 494/494 after the final heading-tooltip
+  revision; its focused tests passed 2/2. Independent reviews of the
+  wash-up changes found no significant outstanding issues.
+- A8: migration with an actual older-schema backup remains PENDING for release
+  UAT. The original DEV settings were restored and hash-verified after logout,
+  but the file changed subsequently; further verification is pending. Details
+  and backup limitations are in the wash-up.
+- Tim requested "restore them please and then close out this work" on
+  2026-12-03 after the in-game results. The feature is accepted and archived;
+  the later DEV SavedVariables write is a separate data-restoration matter.
+- Commit/merge: separate from feature acceptance; no commit or merge has been
+  performed.
 - Release: separate process; not authorized by feature acceptance.

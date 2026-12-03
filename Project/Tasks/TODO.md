@@ -56,7 +56,12 @@ material, not approved implementation scope.
 - **C3. Interaction Settings Control:** Add LAM options to individually
   configure whether the tracker snaps, hides, stays, or shifts on overlap for
   each interaction type (bank, store, inventory, fence).
-
+- **C4. Consistent Button Styles:** Update buttons across the addon UI to use
+  the new button styles, preserving their existing actions and states. The four
+  custom editor tabs are restyled; other addon UI remains to assess.
+- **C5. Column Heading Tooltips:** Add helpful tooltips to column headings
+  where their purpose may not be obvious. Groups and Quick Transfers headings
+  were addressed; other headings remain to assess.
 ---
 
 ## Section D: 🚀 Features Roadmap (Pending)
@@ -71,9 +76,6 @@ material, not approved implementation scope.
   storage beyond backpack, bank, subscriber bank, and the optional craft bag.
   The existing Untracked filter already covers those bags; do not reimplement it.
   "All owned" storage beyond that scope is not established by the current scan.
-- **D5. Global Panel Show/Hide:** Add an account-wide settings toggle and
-  hotkey to show/hide the tracker, currency panel and standalone progress bars
-  collectively.
 - **D6. Consolidated Gained Messages:** Buffer rapid-fire item pickups (under
   one second) into a single summary chat/HUD message.
 - **D7. World Chest Indicators:** Add persistent floating icons over known
@@ -134,10 +136,6 @@ They may be refined or discarded during future triage.
 - **F2. Summed Character and Bank Currency Balances:** Offer a combined total
   for currencies held in both locations, distinct from the existing combined
   cell that displays the two balances separately.
-- **F3. Dedicated Resource Editor Tab:** Add a currency management tab to the
-  custom editor rather than keeping currency management in LibAddonMenu.
-  Discuss the detailed layout and placement of capacity controls. See the
-  [draft specification](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>).
 - **F4. Currency Panel Overlap and Visibility:** Broader panel repositioning
   and mode-specific visibility remain shelved beyond D10.3's settings-open
   overlay. Any additional behavior needs a fresh discussion. See the
@@ -182,11 +180,6 @@ They may be refined or discarded during future triage.
   including scene visibility, panel positioning, settings/editors, and banking
   interactions. Identify and discuss fixes as separate follow-up work. D10.3
   preserves existing gamepad behavior; it does not add or repair gamepad support.
-
-- **F15. Currency Summary Panel Master Toggle (Quick Candidate):** Add a quick
-  show/hide toggle for the entire panel without changing which currency and
-  capacity cells are selected. Keep standalone resource bars and notifications
-  independent.
 
 - **F16. Tracker Drift Verification (Idea):** Two linked options arising from the
   unexplained 25 November tracker mismatch (see the Scanning Refactor plan).
@@ -235,11 +228,6 @@ They may be refined or discarded during future triage.
   currently runs `/ictest verbose copy autocategory` directly. See the
   [draft specification](<../DevDocs/Work In Progress/DebugPanel/001 DebugPanel - Specification.md>).
 
-- **F18. Improve First-Run Defaults:** Make notifications and the item tracker
-  panel less noisy by default. Improve initial panel positions so panels do not
-  start on top of each other. Agree the desired defaults before implementation;
-  preserve users' existing settings and positions.
-
 - **F19. Master Writ Filters:** Explore filters for completed master writs and
   their finished items, deferred from D9. Consider optional WritWorthy
   integration, offering its filters only when available. WritWorthy's completion
@@ -248,14 +236,6 @@ They may be refined or discarded during future triage.
   conditions. A recorded completion does not prove the items remain in storage.
   Prior feasibility evidence is in the
   [group-filter spike](<../DevDocs/Archive/GroupPatternFilters/004 GroupPatternFilters - Feasibility Spike.md>).
-
-F3, F15, F18 and D5 form the current **Quieter Panels and Quick Controls** discussion
-list: [specification](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
-and [implementation plan](<../DevDocs/Work In Progress/QuieterPanelsAndQuickControls/002 QuieterPanelsAndQuickControls - Implementation Plan.md>).
-Tim approved the spec and plan and gave GO to code after the independent plan
-review; review findings have been resolved.
-C1 and F8 were in the earlier draft but are omitted from the current discussion
-list; F17 has moved to its own draft spec.
 
 Source design history: [Currency Preferences](../DevDocs/Archive/CurrencyPanel/CurrencyPreferences.md)
 and [Currency Panel Implementation Plan](../DevDocs/Archive/CurrencyPanel/ImplementationPlan.md),

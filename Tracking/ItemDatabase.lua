@@ -480,8 +480,8 @@ end
 function this.ValidateSavedRuleProfiles()
     assert(type(this.character.useCharacterItemList) == "boolean",
         "Character.useCharacterItemList must be boolean")
-    assert(this.accountWide.itemTransfersPanelOpen == nil, "Item Transfers panel state must be character-owned")
-    assert(this.accountWide.itemTransfersPanelPositions == nil, "Item Transfers panel positions must be character-owned")
+    assert(this.accountWide.itemTransfersPanelOpen == nil, "Quick Transfers panel state must be character-owned")
+    assert(this.accountWide.itemTransfersPanelPositions == nil, "Quick Transfers panel positions must be character-owned")
     ValidateItemTransferPanelState(this.character, "Character")
     if this.character.itemTransfersPanelOpen == nil then this.character.itemTransfersPanelOpen = {} end
     if this.character.itemTransfersPanelPositions == nil then this.character.itemTransfersPanelPositions = {} end
@@ -911,14 +911,14 @@ function this.GetSettingsProfile()
 end
 
 function this.GetItemTransfersPanelPosition(context)
-    assert(context == "bank" or context == "houseBank", "Unknown Item Transfers position context")
+    assert(context == "bank" or context == "houseBank", "Unknown Quick Transfers position context")
     return this.character.itemTransfersPanelPositions[context]
 end
 
 function this.SaveItemTransfersPanelPosition(context, offsetX, offsetY)
-    assert(context == "bank" or context == "houseBank", "Unknown Item Transfers position context")
-    ValidateCoordinate(offsetX, "Item Transfers offsetX", true)
-    ValidateCoordinate(offsetY, "Item Transfers offsetY", true)
+    assert(context == "bank" or context == "houseBank", "Unknown Quick Transfers position context")
+    ValidateCoordinate(offsetX, "Quick Transfers offsetX", true)
+    ValidateCoordinate(offsetY, "Quick Transfers offsetY", true)
     this.character.itemTransfersPanelPositions[context] = { offsetX = offsetX, offsetY = offsetY }
 end
 

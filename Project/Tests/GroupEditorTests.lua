@@ -17,6 +17,8 @@ local function Control(name)
     end
     function control:SetFont() end
     function control:SetWidth(width) self.width = width end
+    function control:SetHeight(height) self.height = height end
+    function control:GetTextHeight() return math.max(1, math.ceil(#self.text / 60)) * 20 end
     function control:SetEnabled(enabled) self.enabled = enabled end
     function control:SetColor(r, g, b, a) self.color = { r, g, b, a } end
     function control:SetTexture(texture) self.texture = texture end
@@ -77,12 +79,14 @@ SI_DIALOG_CANCEL = "Cancel"
 InformationTooltip = {
     lines = {},
     AddLine = function(self, text) table.insert(self.lines, text) end,
+    GetOwner = function(self) return self.control end,
 }
 function InitializeTooltip(tooltip, control)
     tooltip.control = control
     tooltip.lines = {}
 end
-function ClearTooltip(tooltip) tooltip.cleared = true end
+function ClearTooltip(tooltip) tooltip.cleared = true; tooltip.control = nil end
+function ZO_Scroll_UpdateScrollBar(control) control.scrollUpdated = true end
 InventoryCompanion_GroupsWindow = Control("window")
 InventoryCompanion_GroupsWindowLeftPane = Control("left")
 InventoryCompanion_GroupsWindowRightPane = Control("right")
@@ -177,6 +181,17 @@ function this.GetGroupEditorTests()
         this.RefreshTrackedItemsEditor, this.RefreshAutoCategoryEditor = function() end, function() end
         this.EndEditorVisit(InventoryCompanion_GroupsWindow)
         this.RefreshGroupsEditor()
+        local heading = GetControl(GetControl(InventoryCompanion_GroupsWindow, "GroupHeaders"), "Transfer")
+        heading.handlers.OnMouseEnter(heading)
+        assert(InformationTooltip.control == heading and InformationTooltip.lines[1] ==
+            "Groups switched On appear in the Quick Transfers panel, which you can open at a bank or house chest. Move eligible matching items between your backpack and storage.")
+        heading.handlers.OnEffectivelyHidden(heading)
+        assert(InformationTooltip.control == nil)
+        local other = {}
+        InitializeTooltip(InformationTooltip, other)
+        heading.handlers.OnMouseExit(heading)
+        assert(InformationTooltip.control == other, "Other controls' tooltips must not be cleared")
+        ClearTooltip(InformationTooltip)
         local row = controls["InventoryCompanion_GroupRow_1"]
         Click(GetControl(row, "Transfer"))
         assert(this.accountWide.trackedRules.default.transferEnabled == true)
@@ -216,6 +231,10 @@ function this.GetGroupEditorTests()
         assert(not Right("BtnAddMarker").hidden and Right("BtnAddMarker").enabled)
         Click(Right("BtnAddMarker"))
         assert(MarkerCombo(1).selected:find("Select a marker", 1, true))
+        assert(GetControl(MarkerRow(1), "BtnDelete").handlers.OnMouseEnter == nil)
+        local markerToggle = GetControl(MarkerRow(1), "BtnKind")
+        markerToggle.handlers.OnMouseEnter(markerToggle)
+        assert(#InformationTooltip.lines == 1 and InformationTooltip.lines[1] == "Make this an Exclude rule")
         assert(this.accountWide.trackedRules.default == nil)
         this.RefreshGroupsEditor()
         assert(not MarkerRow(1).hidden and this.accountWide.trackedRules.default == nil)
@@ -247,6 +266,10 @@ function this.GetGroupEditorTests()
         Click(Right("BtnAddMarker"))
         Click(Right("BtnAddFilter"))
         assert(this.accountWide.trackedRules.default == nil and not MarkerRow(1).hidden)
+        assert(GetControl(FilterRow(1), "BtnDelete").handlers.OnMouseEnter == nil)
+        local filterToggle = GetControl(FilterRow(1), "BtnKind")
+        filterToggle.handlers.OnMouseEnter(filterToggle)
+        assert(#InformationTooltip.lines == 1 and InformationTooltip.lines[1] == "Make this an Exclude rule")
         SelectFilter(1, "stolen")
         assert(this.accountWide.trackedRules.default.itemFilters.include[1].id == "stolen")
         assert(Pattern(1):GetText() == "unsaved" and not MarkerRow(1).hidden)
@@ -644,8 +667,7 @@ function this.GetGroupEditorTests()
             "Swap button receives its disabled texture")
         PatternKindButton(1).handlers.OnMouseEnter(PatternKindButton(1))
         Equal(InformationTooltip.lines[1], "Make this an Exclude rule", "Toggle tooltip names its action")
-        assert(InformationTooltip.lines[2]:find("Exclusions section", 1, true),
-            "Toggle tooltip explains where the row will move")
+        assert(#InformationTooltip.lines == 1, "Toggle tooltip contains only the action")
 
         Click(PatternKindButton(1))
         Equal(Pattern(3):GetText(), "a", "Toggled pattern moves to the exclusion section")
@@ -656,8 +678,7 @@ function this.GetGroupEditorTests()
         Equal(Pattern(1):GetText(), "b", "Remaining includes move up")
         PatternKindButton(3).handlers.OnMouseEnter(PatternKindButton(3))
         Equal(InformationTooltip.lines[1], "Make this an Include rule", "Exclude toggle tooltip names inverse action")
-        assert(InformationTooltip.lines[2]:find("above the Exclusions section", 1, true),
-            "Include action tooltip explains the row's destination")
+        assert(#InformationTooltip.lines == 1, "Include action tooltip contains only the action")
         Click(PatternKindButton(3))
         Equal(Pattern(1):GetText(), "a", "Rule returns to the include section")
         Equal(PatternKind(1).texture, "EsoUI/Art/Bank/bank_tabicon_deposit_up.dds",
@@ -674,10 +695,7 @@ function this.GetGroupEditorTests()
         Equal(Pattern(3):GetText(), "a-new", "Suffix is hidden from the edit field")
 
         local delete = GetControl(controls["InventoryCompanion_PatternEditRow_3"], "BtnDelete")
-        delete.handlers.OnMouseEnter(delete)
-        Equal(InformationTooltip.lines[1], "Remove pattern", "Delete tooltip explains its action")
-        assert(InformationTooltip.lines[2]:find("Remove this Exclude rule", 1, true),
-            "Delete tooltip identifies the row kind")
+        assert(delete.handlers.OnMouseEnter == nil, "Delete button has no tooltip")
         Click(delete)
         Equal(this.GetRuntimeRules().default.patterns[1], "b", "Deleting the exclusion preserves remaining includes")
         Equal(this.accountWide.trackedRules.default.removedPatterns[1], "a", "Deleted baseline include remains removed")
@@ -697,8 +715,19 @@ function this.GetGroupEditorTests()
         Equal(this.accountWide.trackedRules.default, nil, "Deleting the empty exclusion restores defaults")
     end)
 
-    Add("Excluded patterns appear below includes with a section divider", function()
+    Add("Group rule sections show headings and empty states across include and exclude changes", function()
         local suffix = this.constants.RULE_PATTERN_EXCLUSION_SUFFIX
+        local include = controls["InventoryCompanion_GroupRuleSection_1"]
+        local exclude = controls["InventoryCompanion_GroupRuleSection_2"]
+        assert(not include.hidden and not exclude.hidden)
+        Equal(GetControl(include, "Title"):GetText(), "Inclusions")
+        Equal(GetControl(exclude, "Title"):GetText(), "Exclusions")
+        Equal(GetControl(include, "Explanation"):GetText(),
+            "Any item matching ANY rule below can be included in this group, unless an exclusion rule applies.")
+        Equal(GetControl(exclude, "Explanation"):GetText(),
+            "Any item matching ANY rule below will not be included in this group.")
+        assert(GetControl(include, "None").hidden and not GetControl(exclude, "None").hidden)
+
         this.UpdateRulePatterns("default", { "a" .. suffix, "b", "c" })
         this.RefreshGroupsEditor()
 
@@ -708,26 +737,37 @@ function this.GetGroupEditorTests()
         Equal(Pattern(3):GetText(), "a", "Excluded pattern appears at the bottom")
         Equal(PatternKind(3).color[1], 1.0, "Bottom row is an exclusion")
 
-        local divider = controls["InventoryCompanion_PatternExclusionDivider_1"]
-        assert(divider and not divider.hidden, "Include/exclude divider is visible")
-        Equal(divider.anchor.y, 72, "Divider follows the include rows")
-        Equal(controls["InventoryCompanion_PatternEditRow_3"].anchor.y, 100,
-            "Exclude row follows the divider")
+        assert(GetControl(include, "None").hidden and GetControl(exclude, "None").hidden)
+        Equal(exclude.anchor.y, include.height + 72, "Exclusion heading follows the include rows")
+        Equal(controls["InventoryCompanion_PatternEditRow_3"].anchor.y, exclude.anchor.y + exclude.height,
+            "Exclude row follows the heading")
 
         Click(PatternKindButton(1))
         Equal(Pattern(1):GetText(), "c", "Toggled row moves below the remaining include")
         Equal(PatternKind(1).color[2], 0.8, "First row remains an include")
         Equal(Pattern(3):GetText(), "b", "Toggled pattern moves to the exclusion section")
         Equal(PatternKind(3).color[1], 1.0, "Moved row shows its new kind")
-        Equal(divider.anchor.y, 36, "Divider moves with the include/exclude boundary")
-        Equal(controls["InventoryCompanion_PatternEditRow_2"].anchor.y, 64,
-            "Exclusions are repositioned immediately after the divider")
+        Equal(exclude.anchor.y, include.height + 36, "Heading moves with the include/exclude boundary")
+        Equal(controls["InventoryCompanion_PatternEditRow_2"].anchor.y, exclude.anchor.y + exclude.height,
+            "Exclusions are repositioned immediately after the heading")
 
         Click(PatternKindButton(1))
-        assert(divider.hidden, "Divider is hidden when there are no Include rows")
-        this.UpdateRulePatterns("default", { "a", "b", "c" })
+        assert(not GetControl(include, "None").hidden and not exclude.hidden,
+            "Empty inclusions and the exclusions heading remain visible")
+        this.UpdateRulePatterns("default", {})
         this.RefreshGroupsEditor()
-        assert(divider.hidden, "Divider is hidden when there are no Exclude rows")
+        assert(not GetControl(include, "None").hidden and not GetControl(exclude, "None").hidden,
+            "Both empty sections show None")
+        Equal(exclude.anchor.y, include.height, "Empty exclusion section follows empty inclusion section")
+        local scroll = Right("PatternScrollContainer")
+        Equal(GetControl(scroll, "ScrollChild").height, include.height + exclude.height,
+            "Scroll content includes both empty sections")
+        assert(scroll.scrollUpdated, "Scroll bar is updated after layout changes")
+        Click(Right("BtnAddFilter"))
+        assert(GetControl(include, "None").hidden, "A filter draft occupies the inclusion section")
+        Click(GetControl(FilterRow(1), "BtnKind"))
+        assert(not GetControl(include, "None").hidden and GetControl(exclude, "None").hidden,
+            "An exclusion filter draft occupies the exclusion section")
     end)
 
     Add("Group editor pattern add and delete reconcile deltas", function()

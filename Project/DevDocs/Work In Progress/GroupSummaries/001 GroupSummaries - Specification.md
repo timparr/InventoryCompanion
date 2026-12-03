@@ -34,7 +34,7 @@ Follow the [feature development process](../../../Processes/FeatureDevelopment.m
 - Explore a fixed, single-value Currency Summary Panel entry for any chosen
   group.
 - This work is separate from the smaller
-  [Quieter Panels and Quick Controls](<../QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
+  [Quieter Panels and Quick Controls](<../../Archive/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
   feature set.
 
 ## User experience and behavior

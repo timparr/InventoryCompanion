@@ -370,5 +370,7 @@ Required checks for a future implementation:
 - [Editor navigation](../../../Tracking/EditPanelTabManager.lua)
 - [Currency/resource settings and presentation](../../../Tracking/CurrencyPanel.lua)
 - [Progress-bar preferences](../../../Banking/ProgressBarResources.lua)
-- [Master TODO](../TODO.md): D10, E4, and F3 provide related context; this
-  proposal does not approve or implement those tasks.
+- [Master TODO](../TODO.md): D10 and E4 provide related context; the completed
+  F3 work is documented in its
+  [feature archive](<../../DevDocs/Archive/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>).
+  This proposal does not approve or implement those tasks.

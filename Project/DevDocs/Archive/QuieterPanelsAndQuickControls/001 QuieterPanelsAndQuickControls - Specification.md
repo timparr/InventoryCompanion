@@ -1,9 +1,9 @@
 # Quieter Panels and Quick Controls: feature spec
 
-Status: Editor button revision approved; implementation plan and feature acceptance pending
-TODO items: [F3, F15, F18 and D5](../../../Tasks/TODO.md)
+Status: Accepted and archived 2026-12-03; historical feature specification
+Completed TODO items: [F3, F15, F18 and D5](../../../Tasks/TODO.md)
 Owner: @Tim-P
-Updated: 2026-12-02
+Updated: 2026-12-03
 Implementation plan: [002 QuieterPanelsAndQuickControls - Implementation Plan.md](<002 QuieterPanelsAndQuickControls - Implementation Plan.md>) (approved by Tim; independent review complete)
 
 ## Overview / proposed changelog text
@@ -33,8 +33,8 @@ as details are settled.
 | D5 | Global panel visibility | Hide or show panels normally visible outside scenes. | One account-wide **Hide All Panels** toggle in top-level settings, also toggled by a hotkey. Either control can restore hidden panels; individual panel settings stay unchanged. |
 
 Group summaries and the Debug Panel are separate:
-[group-summary spec](<../GroupSummaries/001 GroupSummaries - Specification.md>)
-and [Debug Panel spec](<../DebugPanel/001 DebugPanel - Specification.md>).
+[group-summary spec](<../../Work In Progress/GroupSummaries/001 GroupSummaries - Specification.md>)
+and [Debug Panel spec](<../../Work In Progress/DebugPanel/001 DebugPanel - Specification.md>).
 C1 and F8 are not part of this feature set.
 
 Follow the [feature development process](../../../Processes/FeatureDevelopment.md).
@@ -304,8 +304,9 @@ Individual panel settings remain profile-specific.
 
 ## Acceptance criteria
 
-These criteria describe the approved behavior; implementation and acceptance
-remain pending.
+These criteria describe the approved behavior. Actual verification and
+limitations are recorded in the implementation plan and wash-up; migration
+from an actual older-schema backup remains pending release UAT.
 
 | ID | Required observable result | Verification and environment |
 |---|---|---|
@@ -318,6 +319,17 @@ remain pending.
 | AC7 | On first run, panels use the recorded initial positions; existing users' saved positions are unchanged. | Offline layout tests and approved in-game first-run verification. |
 | AC8 | The currency management tab is reachable from the editor, retains existing currency and capacity management capabilities except for the agreed Show None change and removal of Reset Panel, and lets each currency and capacity resource notify chat, HUD, both or neither independently of display. Existing enabled notifications continue to reach both destinations; disabled notifications remain off. A combined capacity transfer message reaches the union of the affected resources' enabled destinations, without duplicate messages per destination. Undo changes restores the tab's opening state. On opening the tab, currencies and capacity resources are grouped under Not shown only when configured Show None. Changing Show updates display immediately without moving the editor row during the visit; Show None dims the row and removes its ordering arrows without disabling notifications. A temporary [-] or [+] moves an out-of-group row to its matching group without changing preferences; reopening also regroups it. Balance, notification and panel visibility do not determine the group. Show/Notify use the Items Tracker's text-style cells and column labels; the Resource heading is absent and Shift-click selection guidance is visible. | Offline editor, profile and notification tests; approved in-game navigation, destination and appearance checks. |
 | AC9 | Ordinary action and navigation buttons across all four editor tabs use the flat bank-transfer-inspired style, including row and bulk ordering buttons. Hover and pressed feedback are visible; the current tab is distinguishable from enabled buttons and other disabled actions. Button actions and tooltips still work. Currency selection guidance does not overlap the list or movement toolbar. Checkboxes, close icons, Show/Notify cells and other specialized icon and selector controls retain their existing appearance and behavior. | Focused offline UI structure/behavior checks and approved in-game checks across all four tabs. |
+
+### Delivered wash-up changes
+
+The Tracking tab uses single-choice Show In and Notify menus and a separate
+Grouping column. AutoCategory uses clearer Include/Exclude wording. The Groups
+editor has clearer inclusion and exclusion guidance, readable empty states and
+Quick Transfer column headings; the Quick Transfer heading itself provides the
+tooltip. The bank panel is named Quick Transfers without changing saved
+identifiers or transfer behavior. See the
+[wash-up](<003 QuieterPanelsAndQuickControls - Post-Implementation Wash-up.md>)
+for decisions and evidence.
 
 ## Options and product decisions
 
@@ -421,8 +433,15 @@ currency editor sources and found no actionable defects or ambiguities.
 - D11 decision and focused implementation authorization: Tim clarified the
   shared look-and-feel rule and asked to record and fix it on 2026-12-02; the
   revised spec received focused independent review before implementation.
-- Feature acceptance: PENDING
-- Actual acceptance evidence and disclosed limitations: PENDING
+- Feature acceptance and closeout: Tim requested "restore them please and then
+  close out this work" on 2026-12-03 after the in-game results. A8, migration
+  from an actual older-schema SavedVariables backup, remains pending release
+  UAT; it does not block feature acceptance.
+- Tim reported A1-A7 and A9-A11 passed. A8, migration using an actual
+  older-schema backup, remains pending release UAT. See the
+  [wash-up](<003 QuieterPanelsAndQuickControls - Post-Implementation Wash-up.md>)
+  and [implementation plan](<002 QuieterPanelsAndQuickControls - Implementation Plan.md>)
+  for offline results and limitations.
 
 Spec approval alone does not authorize coding. Tim has also approved the plan
 and given a separate GO to code conditional on completing its independent review.
