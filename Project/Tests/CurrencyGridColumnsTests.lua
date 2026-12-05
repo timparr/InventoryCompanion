@@ -309,9 +309,20 @@ function GetCurrencyGridColumnsTests()
                     assert(#messages == 2 and messages[2].chat == nil and messages[2].hud)
 
                     assert(addon.NotifyCapacityChange("bank", 37, 100, 100000, false))
+                    assert(not addon.FlushCurrencyNotifications())
+                    assert(#messages == 2, "Bank changes away from the bank must remain silent")
+                    settings.capacityPreferences.bag.notifyChat = true
+                    assert(addon.NotifyCapacityChange("bag", 53, 100, 100000, false))
                     assert(addon.FlushCurrencyNotifications())
-                    assert(#messages == 3 and messages[3].chat == nil
-                        and messages[3].hud:find("Bank Space", 1, true))
+                    assert(#messages == 3 and messages[3].chat and messages[3].hud == nil
+                        and messages[3].chat:find("Bag Space", 1, true))
+
+                    assert(addon.NotifyCapacityChange("bank", 36, 100, 100000, false))
+                    assert(addon.NotifyCapacityChange("bag", 54, 100, 100000, false))
+                    assert(addon.FlushCurrencyNotifications())
+                    assert(#messages == 4 and messages[4].chat and messages[4].hud == nil
+                        and messages[4].chat:find("Used an additional 1 Bag Space", 1, true),
+                        "Opposite changes without a bank visit must not become a transfer")
                 end)
                 zo_callLater, zo_removeCallLater, zo_floor = oldLater, oldRemove, oldFloor
                 assert(ok, err)

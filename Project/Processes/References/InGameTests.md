@@ -5,6 +5,13 @@ require separate approval; acceptance and release gates still apply. Identify
 and separately approve actions that change live inventory or normal-profile
 SavedVariables. Diagnostic reports may be recorded as described below.
 
+The normal Debug Key and `/ictest` show one completion line with the pass count
+in chat and on the HUD. Complete diagnostics are retained in memory, including
+Quick Transfers details; the Debug Key also includes AutoCategory diagnostics.
+Use `/ictest verbose` or `/ictest veryverbose` for full chat output. Report-save
+failures are displayed explicitly. Reload or log out to persist the report;
+a crash does not save in-memory diagnostics.
+
 ## Temporary investigations
 
 When an investigation needs in-game controls, put its buttons in a

@@ -138,7 +138,12 @@ function GetFeatureAcceptanceTests()
             .. "\nreturn FinishTestReport"))()
         -- The actual local reporter closes over the addon table.
         setfenv(finish, setmetatable({ this = this }, { __index = _G }))
-        finish(lines, {}, {}, lines)
+        local alerts, utils = {}, this.Utils
+        this.Utils = { ShowAlertSmall = function(message) alerts[#alerts + 1] = message end }
+        local ok, failure = pcall(finish, lines, {}, 15, 15)
+        this.Utils = utils
+        assert(ok, failure)
+        assert(#alerts == 1 and alerts[1] == "Tests complete: 15/15 passed.")
         assert(log.GetStore() == store and #store.testReports == 1)
         assert(#store.testReports[1].lines == #lines)
         assert(this.SavedValuesEqual(events, store.events) and this.SavedValuesEqual(samples, store.samples))

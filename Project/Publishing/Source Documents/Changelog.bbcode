@@ -1,6 +1,6 @@
 [SIZE="4"][B]Inventory Companion Changelog[/B][/SIZE]
 
-[SIZE="2"][B][current version][/B][/SIZE]
+[SIZE="2"][B]1.10.0[/B][/SIZE]
 
 [B]Headline Feature - Quick Transfers[/B]
 
@@ -38,6 +38,7 @@ Use your normal Include and Exclude rules, including optional FCO ItemSaver mark
 [B]Bug fixes[/B]
 [LIST]
 [*]Fixed Inventory Companion's AutoCategory synchronization stopping when AutoCategory checks an empty inventory slot.
+[*]Bank-space changes away from the bank stay silent; unrelated bag changes still notify normally.
 [/LIST]
 
 [B]Back End Fixes[/B]
@@ -45,7 +46,8 @@ Use your normal Include and Exclude rules, including optional FCO ItemSaver mark
 [*][B]Saved-data change:[/B] Group filters require saved-variable schema 16. Back up your SavedVariables before upgrading; older builds cannot read the upgraded data.
 [*][B]Transfer safety:[/B] Normal-group queues coordinate with other item transfers and stop when storage or profile changes. Rejected or unconfirmed moves produce one summary warning; only confirmed moves count as completed.
 [*][B]Notification handling:[/B] Quiet bulk runs clear pending space announcements while tracker counts and notification baselines continue updating.
-[*][B]Debugging change:[/B] Added read-only /ictransferstatus diagnostics, also included by the Debug Key.
+[*][B]Debugging change:[/B] Added read-only /ictransferstatus diagnostics. Normal Debug Key and /ictest runs show one completion line in chat and on the HUD while retaining full diagnostics, including Quick Transfers details, in the saved report. Verbose chat output remains available on demand; report-save errors are displayed explicitly.
+[*][B]Diagnostic limit:[/B] The 100 live read-only scans benchmark now allows 600 ms total; actual timings remain reported and other performance limits are unchanged.
 [/LIST]
 
 [SIZE="2"][B]1.9.0[/B][/SIZE]

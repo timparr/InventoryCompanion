@@ -182,12 +182,8 @@ local function BuildRows(context, contents)
             result[#result + 1] = entry
         end
     end
-    if iconWarning and iconWarning ~= lastIconWarning then
-        this.Utils.UserWarning("Quick Transfers: " .. iconWarning)
-    end
-    lastIconWarning = iconWarning
     SortRows(result)
-    return result, profile, rules
+    return result, profile, rules, iconWarning
 end
 
 local function OptimisticRows(progress)
@@ -322,7 +318,12 @@ function this.RefreshItemTransfersPanel(contents)
     if progress then
         entries, profile, rules = OptimisticRows(progress), cachedProfile, cachedRules
     else
-        entries, profile, rules = BuildRows(context, contents)
+        local iconWarning
+        entries, profile, rules, iconWarning = BuildRows(context, contents)
+        if iconWarning and iconWarning ~= lastIconWarning then
+            this.Utils.UserWarning("Quick Transfers: " .. iconWarning)
+        end
+        lastIconWarning = iconWarning
         cachedRows, cachedProfile, cachedRules = entries, profile, rules
         if contents then
             InvalidateRefresh()
@@ -463,25 +464,39 @@ local function SceneState(key, _, newState)
     end
 end
 
-function this.ReportItemTransferDiagnostics()
+function this.GetItemTransferDiagnosticLines()
+    local lines = {}
     local context = this.GetItemTransferContext()
-    d("[InventoryCompanion] Quick Transfers: context=" .. (context and (context.key .. ":" .. tostring(context.bagId)) or "none")
+    lines[#lines + 1] = "[InventoryCompanion] Quick Transfers: context=" .. (context and (context.key .. ":" .. tostring(context.bagId)) or "none")
         .. ", scene=" .. tostring(activeScene) .. ", panel=" .. (panel:IsHidden() and "hidden" or "open")
         .. ", remembered bank=" .. tostring(this.character.itemTransfersPanelOpen.bank)
-        .. ", houseBank=" .. tostring(this.character.itemTransfersPanelOpen.houseBank))
+        .. ", houseBank=" .. tostring(this.character.itemTransfersPanelOpen.houseBank)
     if context then
         local progress = this.GetGroupItemTransferProgress()
-        local entries = progress and OptimisticRows(progress) or BuildRows(context)
+        local entries, profile, rules, iconWarning
+        if progress then
+            entries = OptimisticRows(progress)
+        else
+            entries, profile, rules, iconWarning = BuildRows(context)
+        end
         for _, entry in ipairs(entries) do
-            d(string.format("[InventoryCompanion] %s: deposit=%d withdraw=%d%s", entry.name,
-                entry.deposit, entry.withdraw, entry.reason and (" inactive=" .. entry.reason) or ""))
+            lines[#lines + 1] = string.format("[InventoryCompanion] %s: deposit=%d withdraw=%d%s", entry.name,
+                entry.deposit, entry.withdraw, entry.reason and (" inactive=" .. entry.reason) or "")
+        end
+        if iconWarning then
+            lines[#lines + 1] = "[InventoryCompanion] Quick Transfers warning: " .. iconWarning
         end
     end
     local progress = this.GetGroupItemTransferProgress()
-    d("[InventoryCompanion] Quick Transfers operation: running=" .. tostring(this.IsGroupItemTransferRunning())
+    lines[#lines + 1] = "[InventoryCompanion] Quick Transfers operation: running=" .. tostring(this.IsGroupItemTransferRunning())
         .. ", shared=" .. tostring(this.IsSharedTransferWorkRunning())
         .. (progress and string.format(", attempted=%d total=%d",
-            progress.attemptedCount, progress.totalCount) or ""))
+            progress.attemptedCount, progress.totalCount) or "")
+    return lines
+end
+
+function this.ReportItemTransferDiagnostics()
+    for _, line in ipairs(this.GetItemTransferDiagnosticLines()) do d(line) end
 end
 
 function this.InitializeItemTransfersPanel()

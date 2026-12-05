@@ -46,7 +46,7 @@ function Assert-Fails([scriptblock]$Command, [string]$ExpectedMessage) {
     throw "Expected failure containing: $ExpectedMessage"
 }
 
-function Complete-ReviewTemplate([string]$Template, [string]$Version) {
+function Complete-ReviewTemplate([string]$Template, [string]$Version, [string]$RuntimeIdentity) {
     $result = $Template.
         Replace("<YYYY-MM-DDTHH:mm:ssZ>", "2000-01-01T00:00:00Z").
         Replace("Status: [Not Approved]", "Status: [Approved to Test]").
@@ -65,9 +65,11 @@ function Complete-ReviewTemplate([string]$Template, [string]$Version) {
             "- None.").
         Replace("<Recommend the next major.minor.patch version and briefly explain why, based on the cumulative changes. Mark PENDING until the author agrees the version; a recommendation is not agreement or authorization to change metadata.>",
             "Recommend version $Version for this synthetic fixture.").
-        Replace("- <x>/<y> synthetic tests passed, or PENDING until run", "- 1/1 synthetic tests passed").
-        Replace("- <x>/<y> user driven unit tests passed, or PENDING until run", "- 1/1 user driven unit tests passed").
-        Replace("- In-game UAT: <actual results and observations>", "- In-game UAT: <actual results and observations>").
+        Replace("- <x>/<y> synthetic tests passed, or PENDING until run", "- 1/1 synthetic tests passed (fixture)").
+        Replace("- <x>/<y> user driven unit tests passed, or PENDING until the Debug Key autotests run in DEV",
+            "- 1/1 user driven unit tests passed").
+        Replace("- DEV UAT: PENDING until completed before Stage; record runtime identity and actual report",
+            "- DEV UAT: PASS; runtime identity: $RuntimeIdentity; Synthetic fixture confirms normal DEV behavior.").
         Replace("- [ ] Record the reviewed DEV source identity and comparison baseline. Use DELTA for routine reviews with an identifiable approved baseline; explain FULL for a first baseline, unavailable/unverifiable baseline, broad architectural changes, or a specific concern requiring complete inspection. A previous ZIP or test report alone is not an approved source-review baseline.",
             "- [x] Record the reviewed DEV source identity and comparison baseline. Synthetic fixture.").
         Replace('- List the examined `.lua` and `.xml` files and the names of methods changed. Include relevant callers/data flows examined; use an appendix if the list is long. Do not list non-Lua/XML files in this section.',
@@ -218,7 +220,14 @@ try {
     [System.IO.File]::WriteAllText((Join-Path $currentRelease "ReadMe.bbcode"), "$header`r`n`r`n$body`r`n")
     Copy-Item -LiteralPath (Join-Path $devRoot $sourceDocuments[2]) -Destination (Join-Path $currentRelease "Changelog.bbcode")
     $template = Get-Content -LiteralPath (Join-Path $devRoot "Project\Processes\Templates\ReleaseReview.md") -Raw
-    $review = Complete-ReviewTemplate $template $version
+    $runtimeIdentityOutput = @(& $script -Action RuntimeIdentity)
+    $runtimeIdentityMatch = [regex]::Match(($runtimeIdentityOutput -join "`n"), 'DEV UAT runtime identity: ([A-Fa-f0-9]{64})')
+    Assert $runtimeIdentityMatch.Success "RuntimeIdentity did not report a SHA256 identity."
+    $devManifestBeforeIdentity = (Get-FileHash -LiteralPath $manifest).Hash
+    Assert (-not (Test-Path -LiteralPath $candidate)) "RuntimeIdentity created a candidate."
+    Assert (-not (Test-Path -LiteralPath (Join-Path $devRoot "SavedVariables"))) "RuntimeIdentity created SavedVariables backups."
+    Assert ((Get-FileHash -LiteralPath $manifest).Hash -eq $devManifestBeforeIdentity) "RuntimeIdentity modified the DEV manifest."
+    $review = Complete-ReviewTemplate $template $version $runtimeIdentityMatch.Groups[1].Value
     Set-Content -LiteralPath $reviewPath -Value $review -Encoding UTF8
 
     Set-Content -LiteralPath $reviewPath -Value $review.Replace("| See documentation review |", "| FAIL: See documentation review |") -Encoding UTF8
@@ -304,9 +313,7 @@ try {
         Replace("Review status: COMPLETE - no findings", "Review status: COMPLETE - findings present").
         Replace("- No findings identified in the assessed scope.",
             "- **F-1 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [review]: Synthetic wording limitation.`r`n- **F-2 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [synthetic-tests 0/1]: Synthetic test failure.").
-        Replace("- 1/1 synthetic tests passed", "- 0/1 synthetic tests passed").
-        Replace("- 1/1 user driven unit tests passed", "- User-driven in-game tests: PENDING - not performed before stage.").
-        Replace("- In-game UAT: <actual results and observations>", "- In-game UAT: PENDING — not performed before stage.")
+        Replace("- 1/1 synthetic tests passed", "- 0/1 synthetic tests passed")
     $review = [regex]::Replace($review,
         '(?m)^(\| `Project/Publishing/Source Documents/ReadMe-Body\.bbcode` \| [^\r\n]*\| )PASS: synthetic fixture( \|)\r?$',
         '$1ACCEPTED F-1: author accepted the wording limitation.$2')
@@ -323,6 +330,7 @@ try {
         @{ Text = $review.Replace("[synthetic-tests 0/1]", "[review]"); Message = "failing synthetic tests without author acceptance" }
         @{ Text = $review.Replace("[synthetic-tests 0/1]", "[synthetic-tests 0/2]"); Message = "failing synthetic tests without author acceptance" }
         @{ Text = $review.Replace("- 0/1 synthetic tests passed", "- 2/1 synthetic tests passed"); Message = "synthetic unit-test pass/fail rate" }
+        @{ Text = $review.Replace("- 1/1 user driven unit tests passed", "- 0/1 user driven unit tests passed"); Message = "All DEV user-driven unit tests must pass" }
     )) {
         Set-Content -LiteralPath $reviewPath -Value $case.Text -Encoding UTF8
         Assert-Fails { & $script -Action Stage } $case.Message
@@ -338,6 +346,22 @@ try {
     $review = Set-ReviewPendingItems $review @(
         "- **Package and installation (requires test deployment):** Candidate package verification follows staging."
     )
+    Set-Content -LiteralPath $reviewPath -Value $review -Encoding UTF8
+
+    $pendingDevUat = [regex]::Replace($review, '(?m)^- DEV UAT: PASS;.*$', "- DEV UAT: PENDING until completed.")
+    Set-Content -LiteralPath $reviewPath -Value $pendingDevUat -Encoding UTF8
+    Assert-Fails { & $script -Action Stage } "passing DEV UAT"
+    Assert (-not (Test-Path -LiteralPath $candidate)) "Pending DEV UAT created a candidate."
+    Assert (-not (Test-Path -LiteralPath (Join-Path $devRoot "SavedVariables"))) "Pending DEV UAT created SavedVariables backups."
+
+    $wrongDevUatIdentity = [regex]::Replace(
+        $review, '(?m)(^- DEV UAT: PASS; runtime identity: )[A-Fa-f0-9]{64}(;)',
+        ('${1}' + ("0" * 64) + '${2}')
+    )
+    Set-Content -LiteralPath $reviewPath -Value $wrongDevUatIdentity -Encoding UTF8
+    Assert-Fails { & $script -Action Stage } "runtime identity does not match the source being staged"
+    Assert (-not (Test-Path -LiteralPath $candidate)) "Mismatched DEV UAT identity created a candidate."
+    Assert (-not (Test-Path -LiteralPath (Join-Path $devRoot "SavedVariables"))) "Mismatched DEV UAT identity created SavedVariables backups."
     Set-Content -LiteralPath $reviewPath -Value $review -Encoding UTF8
 
     $null = New-Item -ItemType Directory -Path $candidate
@@ -400,22 +424,31 @@ try {
     $review = $stagedReview.Replace("Status: [Approved to Test]", "Status: [Not Approved]")
     $review = Set-PackageChecksPending $review
     Set-Content -LiteralPath $reviewPath -Value $review -Encoding UTF8
-    Assert-Fails { & $script -Action Finalize } "actual in-game UAT results"
-    $review = [regex]::Replace($review, '(?m)^- In-game UAT:.*$', "- In-game UAT: Synthetic fixture confirmed the expected behavior; no real in-game test claimed.")
+    Assert-Fails { & $script -Action Finalize } "actual release-candidate verification"
+    $review = [regex]::Replace(
+        $review, '(?m)^- Release candidate verification:.*$',
+        "- Release candidate verification: PASS; Synthetic fixture confirmed the expected behavior."
+    )
     Set-Content -LiteralPath $reviewPath -Value $review -Encoding UTF8
-    Assert-Fails { & $script -Action Finalize } "user-driven unit-test pass/fail rates"
+    $reviewMissingDevTests = $review.Replace(
+        "- 1/1 user driven unit tests passed", "- User driven unit tests: PENDING before staging."
+    )
+    Set-Content -LiteralPath $reviewPath -Value $reviewMissingDevTests -Encoding UTF8
+    Assert-Fails { & $script -Action Finalize } "DEV user-driven unit-test pass/fail rates"
     $reviewWithFailedUserTests = $review.Replace(
-        "- User-driven in-game tests: PENDING - not performed before stage.",
-        "- 0/1 user driven unit tests passed"
+        "- 1/1 user driven unit tests passed", "- 0/1 user driven unit tests passed"
     )
     Set-Content -LiteralPath $reviewPath -Value $reviewWithFailedUserTests -Encoding UTF8
-    Assert-Fails { & $script -Action Finalize } "failing user-driven unit tests without author acceptance"
-    $review = $reviewWithFailedUserTests.Replace(
+    Assert-Fails { & $script -Action Finalize } "All DEV user-driven unit tests must pass"
+    $acceptedFailedUserTests = $reviewWithFailedUserTests.Replace(
         "- **F-2 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [synthetic-tests 0/1]: Synthetic test failure.",
         "- **F-2 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [synthetic-tests 0/1]: Synthetic test failure.`r`n- **F-3 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [user-tests 0/1]: Synthetic user test failure."
     )
-    $review = Set-ReviewCheckResult $review "**Test discovery and coverage:** Note significant gaps" `
+    $acceptedFailedUserTests = Set-ReviewCheckResult $acceptedFailedUserTests "**Test discovery and coverage:** Note significant gaps" `
         "ACCEPTED F-3: author accepted the user test failure."
+    Set-Content -LiteralPath $reviewPath -Value $acceptedFailedUserTests -Encoding UTF8
+    Assert-Fails { & $script -Action Finalize } "All DEV user-driven unit tests must pass"
+
     $review = Set-ReviewCheckResult $review `
         "**Core behavior and correctness:** Identify the add-on's main responsibilities" `
         "PENDING: synthetic non-package check."
@@ -432,12 +465,12 @@ try {
         "PASS: synthetic fixture"
     $review = Set-PackageChecksPending $review
     $review = $review.Replace(
-        "- **F-3 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [user-tests 0/1]: Synthetic user test failure.",
-        "- **F-3 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [user-tests 0/1]: Synthetic user test failure.`r`n- **F-4 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [review]: Synthetic package-policy finding."
+        "- **F-2 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [synthetic-tests 0/1]: Synthetic test failure.",
+        "- **F-2 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [synthetic-tests 0/1]: Synthetic test failure.`r`n- **F-3 — ACCEPTED BY AUTHOR.** @Tim-P accepted for $version [review]: Synthetic package-policy finding."
     )
     $review = Set-ReviewCheckResult $review `
         "**Package and installation:** Exclude executables" `
-        "ACCEPTED F-4: author accepted the package-policy finding."
+        "ACCEPTED F-3: author accepted the package-policy finding."
     $review = Set-ReviewPendingItems $review @(
         "- Package and installation (runtime files and archive contents): pending final package verification."
         "- Package and installation (required upload files): pending final package verification."
@@ -448,7 +481,7 @@ try {
     )
     Set-Content -LiteralPath $reviewPath -Value $wrongPendingItems -Encoding UTF8
     Assert-Fails { & $script -Action Finalize } "Pending items must identify"
-    Set-Content -LiteralPath $reviewPath -Value ($review.Replace("ACCEPTED F-4:", "ACCEPTED F-99:")) -Encoding UTF8
+    Set-Content -LiteralPath $reviewPath -Value ($review.Replace("ACCEPTED F-3:", "ACCEPTED F-99:")) -Encoding UTF8
     Assert-Fails { & $script -Action Finalize } "incomplete row"
     Set-Content -LiteralPath $reviewPath -Value $review -Encoding UTF8
     $approvedPendingReview = $review.Replace("Status: [Not Approved]", "Status: [Approved for Release]")
@@ -470,7 +503,7 @@ try {
     Remove-Item -LiteralPath $retainedZip
     $finalizeOutput = @(& $script -Action Finalize)
     $finalReview = Get-Content -LiteralPath $reviewPath -Raw
-    Assert ($finalReview -match 'ACCEPTED F-4: author accepted the package-policy finding\.') "Finalization did not preserve the author-accepted package finding."
+    Assert ($finalReview -match 'ACCEPTED F-3: author accepted the package-policy finding\.') "Finalization did not preserve the author-accepted package finding."
     $zip = Join-Path $currentRelease "InventoryCompanion-v$version.zip"
     Assert (Test-Path -LiteralPath $zip) "Finalization did not create the ZIP in Current release."
     $zipHash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash

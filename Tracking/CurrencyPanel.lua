@@ -1162,7 +1162,7 @@ local function FlushCapacityNotification()
         local chat, hud = this.GetCapacityNotificationDestinations("bag")
         flushed = ShowCapacityChange("bag", bagDelta, bagUsed, pending.max.bag, nil, chat, hud) or flushed
     end
-    if bankDelta ~= 0 then
+    if bankDelta ~= 0 and pending.hasBankTransfer then
         local chat, hud = this.GetCapacityNotificationDestinations("bank")
         flushed = ShowCapacityChange("bank", bankDelta, bankUsed, pending.max.bank, nil, chat, hud) or flushed
     end

@@ -32,13 +32,14 @@ local function Sample()
     return { timestamp = 1, elapsedMs = 2 }
 end
 
-local function LoadFinalizer(addon, messages)
+local function LoadFinalizer(addon, messages, alerts)
     local first = assert(TestReportSource:find("local function FinishTestReport(", 1, true))
     local last = assert(TestReportSource:find("local function RunTests(", first, true))
     local environment = setmetatable({
         InventoryCompanion = addon,
         d = function(message) messages[#messages + 1] = message end,
     }, { __index = _G })
+    addon.Utils = { ShowAlertSmall = function(message) alerts[#alerts + 1] = message end }
     local chunk = assert(loadstring("local this = InventoryCompanion\n"
         .. TestReportSource:sub(first, last - 1) .. "\nreturn FinishTestReport"))
     setfenv(chunk, environment)
@@ -488,24 +489,50 @@ function GetDiagnosticLogTests()
             local log, environment, messages, addon = LoadLog(nil, false)
             log.Initialize()
             log.Start()
-            local finish = LoadFinalizer(addon, messages)
+            local alerts = {}
+            local finish = LoadFinalizer(addon, messages, alerts)
             local lines = { "[InventoryCompanion tests] 0/1 passed.", "[InventoryCompanion tests] FAIL example" }
-            finish(lines, { copy = true }, {}, { "FAIL example" })
+            finish(lines, { copy = true }, 0, 1)
             assert(#environment.InventoryCompanion_Diagnostics.testReports == 1)
-            assert(messages[2]:find("FAIL example", 1, true))
-            assert(messages[3]:find("memory", 1, true) and messages[3]:find("/reloadui", 1, true))
-            finish(lines, { verbose = true, copy = true }, {}, { "FAIL example" })
+            assert(#messages == 1 and messages[1] == "[InventoryCompanion tests] Tests complete: 0/1 passed.")
+            assert(#alerts == 1 and alerts[1] == "Tests complete: 0/1 passed.")
+            assert(environment.InventoryCompanion_Diagnostics.testReports[1].lines[2] == lines[2])
+            finish(lines, { verbose = true, copy = true }, 0, 1)
             assert(#environment.InventoryCompanion_Diagnostics.testReports == 2)
-            assert(messages[5] == lines[2])
+            assert(messages[2] == lines[1] and messages[3] == lines[2])
+            assert(messages[4]:find("memory", 1, true) and messages[4]:find("/reloadui", 1, true))
+            assert(#alerts == 2 and alerts[2] == alerts[1])
             assert(not addon.accountWide.diagnosticLoggingEnabled)
+        end },
+        { name = "Quiet finalization shows one chat and HUD summary while saving discovery and transfer details", run = function()
+            local log, environment, messages, addon = LoadLog(nil, false)
+            log.Initialize()
+            log.Start()
+            local alerts = {}
+            local finish = LoadFinalizer(addon, messages, alerts)
+            local lines = { "[InventoryCompanion tests] 2/2 passed; detailed timings",
+                "[InventoryCompanion tests] INFO dependency discovery",
+                "[InventoryCompanion tests] PASS example",
+                "[InventoryCompanion tests] WARN optional dependency absent",
+                "[InventoryCompanion] Quick Transfers: context=none" }
+            finish(lines, {}, 2, 2)
+            assert(#messages == 1 and messages[1] == "[InventoryCompanion tests] Tests complete: 2/2 passed.")
+            assert(#alerts == 1 and alerts[1] == "Tests complete: 2/2 passed.")
+            local saved = environment.InventoryCompanion_Diagnostics.testReports[1].lines
+            assert(#saved == #lines)
+            for index, line in ipairs(lines) do assert(saved[index] == line) end
         end },
         { name = "Unavailable-store finalization visibly distinguishes unsaved reports", run = function()
             local log, _, messages, addon = LoadLog({ schemaVersion = 99 }, false)
             log.Initialize()
             log.Start()
-            local finish = LoadFinalizer(addon, messages)
-            finish({ "summary", "FAIL example" }, { copy = true }, {}, { "FAIL example" })
+            local alerts = {}
+            local finish = LoadFinalizer(addon, messages, alerts)
+            local before = #messages
+            finish({ "summary", "FAIL example" }, { copy = true }, 0, 1)
+            assert(#messages == before + 2 and #alerts == 2)
             assert(messages[#messages]:find("NOT saved", 1, true))
+            assert(alerts[2]:find("NOT saved", 1, true))
             assert(not messages[#messages]:find("recorded", 1, true))
         end },
     }

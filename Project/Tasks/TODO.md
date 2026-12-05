@@ -23,7 +23,7 @@ material, not approved implementation scope.
   and Group Pattern Filters (D9) are completed and archived;
   see the [completed-work index](../DevDocs/Archive/CompletedWork.md).
   Actual schema-11 to schema-15 migration passed on 26 November 2026.
-  Actual older-schema backup migration for schema 16 remains pending release UAT;
+  Actual schema-15 to schema-16 migration passed release UAT on 5 December 2026;
   other unperformed D9 in-game checks remain identified in its archived records.
   Normal F16 crafting/banking observation remains open under F16 below.
 

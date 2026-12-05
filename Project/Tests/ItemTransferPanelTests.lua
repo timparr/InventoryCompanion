@@ -165,6 +165,32 @@ end
 function GetItemTransferPanelTests()
     return {
         {
+            name = "Item transfer diagnostic collection stays quiet and the explicit command prints identical details",
+            run = function()
+                local f = Setup()
+                local messages = {}
+                f.env.d = function(message) messages[#messages + 1] = message end
+                f.rules.a = { displayName = "Example", transferEnabled = true }
+                f.counts.a = { deposit = 3, withdraw = 7 }
+                f:show("bank", 2)
+                local lines = f.this.GetItemTransferDiagnosticLines()
+                assert(#messages == 0 and #lines == 3)
+                assert(lines[1]:find("context=bank:2", 1, true))
+                assert(lines[2]:find("Example: deposit=3 withdraw=7", 1, true))
+                assert(lines[3]:find("running=false", 1, true))
+                f.env.SLASH_COMMANDS["/ictransferstatus"]()
+                assert(#messages == #lines)
+                for index, line in ipairs(lines) do assert(messages[index] == line) end
+                f.rules.a.markerConditions = { include = { 1 } }
+                local withWarning = f.this.GetItemTransferDiagnosticLines()
+                assert(#messages == #lines and #f.warnings == 0)
+                assert(#withWarning == 4 and withWarning[3]:find("Marker icon unavailable", 1, true))
+                f.this.OpenItemTransfers()
+                assert(#f.warnings == 1, "Diagnostic collection must not consume the normal panel warning")
+                assert(#f.queue == 0 and not f.running)
+            end,
+        },
+        {
             name = "Item transfer result footer persists and shows directional icons and issues",
             run = function()
                 local f = Setup()

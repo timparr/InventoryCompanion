@@ -3070,8 +3070,8 @@ function this.GetTrackerPanelTests()
         this.ReportItemTransferDiagnostics = previousReport
         this.GetItemTransferContext = previousContext
         this.AutoCategoryInvestigation = previousInvestigation
-        assert(arguments == "verbose copy autocategory")
-        assert(reported, "Debug key must include read-only Item Transfers diagnostics")
+        assert(arguments == "copy autocategory")
+        assert(not reported, "Debug key must not print a separate Item Transfers report")
     end)
 
     Add("AutoCategory bank investigation verifies item identity and stops safely", function()

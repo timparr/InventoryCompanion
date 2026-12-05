@@ -130,6 +130,10 @@ local function CreateGroupTransferEnvironment()
             return true
         end
         if name == "PlaceInTransfer" then
+            if env.placement == "reject-empty" then
+                env.cursor = MOUSE_CONTENT_EMPTY
+                return false, "simulated placement failure"
+            end
             if env.placement == "reject" then return false end
             if env.placement == "other" then env.cursorSlot = 9; return true end
             local source = item(env.cursorBag, env.cursorSlot)
@@ -331,6 +335,22 @@ function GetGroupTransferTests()
                 assert(e.cleared == 2 and #e.messages == 0 and #e.warnings == 1)
                 assert(e.warnings[1]:find("9 failed", 1, true))
                 assert(e.addon.GetLastItemTransferResult().failedCount == 9)
+                assert(not e.addon.IsItemTransferNotificationSuppressed())
+            end,
+        },
+        {
+            name = "Group stops when placement fails after the cursor becomes empty",
+            run = function()
+                local e = CreateGroupTransferEnvironment()
+                e.put(BAG_BACKPACK, 0, 5); e.put(BAG_BACKPACK, 1, 4)
+                e.placement = "reject-empty"
+                e.queue(); e.drain()
+                assert(#e.calls == 2 and #e.warnings == 1)
+                assert(e.warnings[1]:find("PlaceInTransfer failed: simulated placement failure", 1, true))
+                local result = e.addon.GetLastItemTransferResult()
+                assert(result.transferredCount == 0 and result.failedCount == 0)
+                assert(result.unconfirmedCount == 5 and result.notAttemptedCount == 4)
+                assert(e.bags[BAG_BACKPACK][0].count == 5 and e.bags[BAG_BACKPACK][1].count == 4)
                 assert(not e.addon.IsItemTransferNotificationSuppressed())
             end,
         },

@@ -1380,7 +1380,14 @@ ProcessNextGroupTransfer = function(operation)
         ContinueGroupTransfer(operation)
         return
     end
-    CallSecureProtected("PlaceInTransfer", candidate.targetBag)
+    local placed, failure = CallSecureProtected("PlaceInTransfer", candidate.targetBag)
+    if not placed and not CursorOwnsCandidate(candidate) then
+        local reason = CursorIsEmpty()
+            and ("PlaceInTransfer failed: " .. tostring(failure))
+            or ("PlaceInTransfer failed; placement cursor ownership is uncertain: " .. tostring(failure))
+        FinishGroupTransfer(operation, reason)
+        return
+    end
     if CursorOwnsCandidate(candidate) then
         if not ClearCursor() then
             FinishGroupTransfer(operation, "could not return the rejected item to its source")

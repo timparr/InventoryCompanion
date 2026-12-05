@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [ValidateSet("Stage", "Finalize", "Cancel", "Backup")]
+    [ValidateSet("Stage", "Finalize", "Cancel", "Backup", "RuntimeIdentity")]
     [string]$Action = "Stage"
 )
 
@@ -145,6 +145,35 @@ function Get-CandidateRecords {
     foreach ($file in Get-ChildItem -LiteralPath $candidateRoot -File -Recurse -Force | Sort-Object FullName) {
         Get-FileRecord $file.FullName $file.FullName.Substring($prefix.Length)
     }
+}
+
+function Get-DevelopmentRuntimeIdentity {
+    $manifestLines = @(Get-Content -LiteralPath $manifestPath)
+    $rootPrefix = $addonRoot + [System.IO.Path]::DirectorySeparatorChar
+    $runtimeFiles = [System.Collections.Generic.List[string]]::new()
+    $seenPaths = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    foreach ($line in $manifestLines) {
+        $relativePath = $line.Trim().Replace('/', '\')
+        if (-not $relativePath -or $relativePath.StartsWith("#") -or $relativePath.StartsWith("--")) {
+            continue
+        }
+        $path = [System.IO.Path]::GetFullPath((Join-Path $addonRoot $relativePath))
+        if ([System.IO.Path]::IsPathRooted($relativePath) -or
+            -not $path.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            throw "Manifest entry must stay inside the add-on folder: $relativePath"
+        }
+        if (-not $seenPaths.Add($relativePath)) {
+            throw "Duplicate manifest entry: $relativePath"
+        }
+        $runtimeFiles.Add($relativePath)
+    }
+    if (-not $seenPaths.Contains("Core\Init.lua")) {
+        throw "The development manifest must include Core\Init.lua."
+    }
+    $records = @(foreach ($relativePath in $runtimeFiles) {
+        Get-FileRecord (Join-Path $addonRoot $relativePath) $relativePath
+    })
+    return Get-HotfixRuntimeIdentity $records @($runtimeFiles)
 }
 
 function Set-ReviewPendingItemsComplete([string]$Content) {
@@ -401,29 +430,34 @@ function Assert-ReleaseReview(
     if ($Content -match '(?m)^- \[ \] ') {
         throw "Release review contains unchecked requirements or unresolved/failed checks."
     }
-    $syntheticRate = [regex]::Match($Content, '(?m)^- (\d+)/(\d+) synthetic tests passed\s*$')
+    $syntheticRate = [regex]::Match($Content, '(?m)^- (\d+)/(\d+) synthetic tests passed(?:\s+.*)?$')
     if (-not $syntheticRate.Success -or
         [decimal]$syntheticRate.Groups[1].Value -gt [decimal]$syntheticRate.Groups[2].Value) {
         throw "Release review must record the synthetic unit-test pass/fail rate."
     }
+    if ($Content -notmatch '(?m)^- DEV UAT: PASS; runtime identity: [A-Fa-f0-9]{64}; .+\S\s*$') {
+        throw "Release review must record passing DEV UAT, its runtime identity, and actual observations before staging."
+    }
     if ($RequireCandidateHash -and
-        ($Content -notmatch '(?m)^- In-game UAT: .+\S' -or
-         $Content -match '(?m)^- In-game UAT: (?:<|PENDING\b)')) {
-        throw "Release review must record actual in-game UAT results and observations before finalization."
+        $Content -notmatch '(?m)^- Release candidate verification: PASS; .+\S\s*$') {
+        throw "Release review must record actual release-candidate verification before finalization."
     }
     $userTestRate = [regex]::Match($Content, '(?m)^- (\d+)/(\d+) user driven unit tests passed\s*$')
     $hasUserTestRate = $userTestRate.Success
-    if ($hasUserTestRate -and [decimal]$userTestRate.Groups[1].Value -gt [decimal]$userTestRate.Groups[2].Value) {
+    if ($hasUserTestRate -and
+        ([decimal]$userTestRate.Groups[2].Value -lt 1 -or
+         [decimal]$userTestRate.Groups[1].Value -gt [decimal]$userTestRate.Groups[2].Value)) {
         throw "Release review must record a valid user-driven unit-test pass/fail rate."
     }
-    $pendingUserTestLines = @($Content -split '\r?\n' | Where-Object { $_ -match '(?i)user.*PENDING' })
-    $hasPendingUserTests = $pendingUserTestLines.Count -gt 0
-    if (($RequireCandidateHash -and -not $hasUserTestRate) -or
-        (-not $RequireCandidateHash -and -not ($hasUserTestRate -or $hasPendingUserTests))) {
+    if ($hasUserTestRate -and
+        [decimal]$userTestRate.Groups[1].Value -ne [decimal]$userTestRate.Groups[2].Value) {
+        throw "All DEV user-driven unit tests must pass before staging and finalization."
+    }
+    if (-not $hasUserTestRate) {
         if ($RequireCandidateHash) {
-            throw "Release review must record user-driven unit-test pass/fail rates before finalization."
+            throw "Release review must record DEV user-driven unit-test pass/fail rates before finalization."
         }
-        throw "Release review must record user-driven unit-test results or mark them PENDING before staging."
+        throw "Release review must record DEV user-driven unit-test results before staging."
     }
     $summaryMatch = [regex]::Match($Content, '(?ms)^### Summary\s*\r?\n(?<body>.*?)(?=^### |\z)')
     $findingsMatch = [regex]::Match($Content, '(?ms)^### Findings\s*\r?\n(?<body>.*?)(?=^### |\z)')
@@ -588,6 +622,10 @@ function Remove-Candidate {
     Write-Output "Script-owned release installation removed. Development was left unchanged."
 }
 
+if ($Action -eq "RuntimeIdentity") {
+    Write-Output "DEV UAT runtime identity: $(Get-DevelopmentRuntimeIdentity)"
+    return
+}
 if ($Action -eq "Backup") {
     Backup-SavedVariables
     return
@@ -721,6 +759,14 @@ $sourceRecords = @(foreach ($relativePath in $sourcePaths) {
 })
 if ($releaseMode -eq "Hotfix") {
     Assert-HotfixRuntimeIdentity $initialReviewContent $sourceRecords $runtimeFiles
+} else {
+    $reportedDevUatIdentity = [regex]::Match(
+        $initialReviewContent, '(?m)^- DEV UAT: PASS; runtime identity: ([A-Fa-f0-9]{64});'
+    ).Groups[1].Value.ToUpperInvariant()
+    $currentDevRuntimeIdentity = Get-HotfixRuntimeIdentity $sourceRecords $runtimeFiles
+    if ($reportedDevUatIdentity -ne $currentDevRuntimeIdentity) {
+        throw "DEV UAT runtime identity does not match the source being staged."
+    }
 }
 
     Backup-SavedVariables
@@ -792,7 +838,7 @@ if ($releaseMode -eq "Hotfix") {
         Write-Output "DEV UAT was accepted before staging under the explicit hotfix waiver. Verify the staged candidate identity; reloading the release installation is not required."
     } else {
         Write-Output "Select only InventoryCompanion in your release-test add-on profile, then reload the UI. Verify Installation=InventoryCompanion, runtime version=$version, AddOnVersion=$integerVersion, and no enabled DEV copy."
-        Write-Output "Verify the candidate identity, then run the agreed in-game diagnostics, feature/transfer checks, and brief load/function smoke. Record actual results; do not infer success from staging."
+        Write-Output "The staged runtime matches the DEV-tested runtime identity. Verify release identity and load, then run only checks that depend on the release installation or SavedVariables; do not repeat Debug Key autotests or manual transfers."
     }
     Write-Output "Installations use separate settings globals. Any automatic backup is only the last-on-disk snapshot."
     if ($releaseMode -eq "Hotfix") {
@@ -801,7 +847,7 @@ if ($releaseMode -eq "Hotfix") {
     if ($releaseMode -eq "Hotfix") {
         Write-Output "DEV UAT evidence is recorded. After verifying the candidate, run Finalize to verify the waiver, documents, and package."
     } else {
-        Write-Output "After UAT, update the Current release documents and report. Finalize copies the approved documents and report into the test installation and packages its files."
+        Write-Output "After release-candidate verification, update the Current release documents and report. Finalize copies the approved documents and report into the test installation and packages its files."
     }
     Write-Output "To remove this installation, run -Action Cancel without reloading during removal; then select DEV only and reload."
     return
@@ -838,6 +884,16 @@ if ($releaseMode -eq "Hotfix") {
         ([System.IO.File]::ReadAllBytes((Join-Path $candidateRoot "Core\Init.lua")))
 } else {
     Assert-ReleaseReview $reviewContent $version $candidateHash $true $true
+    $reportedDevUatIdentity = [regex]::Match(
+        $reviewContent, '(?m)^- DEV UAT: PASS; runtime identity: ([A-Fa-f0-9]{64});'
+    ).Groups[1].Value.ToUpperInvariant()
+    $sourceDevUatIdentity = Get-HotfixRuntimeIdentity @($state.Sources) @($state.RuntimeFiles)
+    $candidateDevUatIdentity = Get-HotfixRuntimeIdentity @($state.Candidate) @($state.RuntimeFiles) `
+        ([System.IO.File]::ReadAllBytes((Join-Path $candidateRoot "Core\Init.lua")))
+    if ($reportedDevUatIdentity -ne $sourceDevUatIdentity -or
+        $reportedDevUatIdentity -ne $candidateDevUatIdentity) {
+        throw "DEV UAT runtime identity does not match the frozen release candidate."
+    }
 }
 
 $archiveName = "InventoryCompanion-v$version.zip"

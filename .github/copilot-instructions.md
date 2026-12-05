@@ -19,8 +19,8 @@ There is no build or linter; the addon runs inside the ESO client.
   python Project\Tests\Run-AutoCategorySpike.py                   # isolated AutoCategory spike
   ```
   `Run-RuleTests.py` first asserts XML structure (control names/anchors in `Tracking\*.xml`), compiles every `.lua` file, then loads addon files and `Project\Tests\*Tests.lua` into stubbed Lua runtimes. It also uses installed PowerShell 7 (`pwsh`) to exercise the actual packaging identity converter without staging. Offline tests must never touch live saved variables.
-- **In-game tests:** `/ictest [verbose] [veryverbose] [copy]` (also the Debug Key) runs the `Core\Tests.lua` + `Core\RuleTests.lua` diagnostics and performance checks. Other debug commands: `/icclean`, `/icbankitems [1-20]`, `/icactest ...`.
-- **Release:** `Project\Publishing\PackageRelease.ps1 -Action Stage|Finalize|Cancel`; follow `Project\Processes\Release.md`. `AddOnVersion = major*10000 + minor*100 + patch`; keep manifest `## Version`/`## AddOnVersion` and the runtime version in sync. Update `Project\Publishing\Source Documents\Changelog.bbcode` from the actual changes before recommending a version.
+- **In-game tests:** Run the Debug Key autotests in DEV before Stage and record the pass rate and runtime identity. `/ictest [verbose] [veryverbose] [copy]` runs the `Core\Tests.lua` + `Core\RuleTests.lua` diagnostics and performance checks. Other debug commands: `/icclean`, `/icbankitems [1-20]`, `/icactest ...`.
+- **Release:** `Project\Publishing\PackageRelease.ps1 -Action RuntimeIdentity|Stage|Finalize|Cancel|Backup`; follow `Project\Processes\Release.md`. After Stage, skip repeated Debug Key tests and ordinary transfers only if the staged runtime identity matches the tested DEV identity. `AddOnVersion = major*10000 + minor*100 + patch`; keep manifest `## Version`/`## AddOnVersion` and the runtime version in sync. Update `Project\Publishing\Source Documents\Changelog.bbcode` from the actual changes before recommending a version.
 
 ## Architecture
 

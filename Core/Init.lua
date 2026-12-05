@@ -2,7 +2,7 @@ InventoryCompanion = {
     Name = "InventoryCompanion_DEV",
 	DisplayName = "Inventory Companion",
     Author = "@Tim-P",
-    Version = "1.9.1",
+    Version = "1.10.1",
     SettingsVersion = 16,
     SettingsName = "InventoryCompanion_SavedVariables_dev",
 }
@@ -265,6 +265,5 @@ end
 
 function this.Debug()
     -- Ephemeral control: temporarily repurpose for investigations, then restore this test path.
-    this.RunTests("verbose copy autocategory")
-    this.ReportItemTransferDiagnostics()
+    this.RunTests("copy autocategory")
 end
