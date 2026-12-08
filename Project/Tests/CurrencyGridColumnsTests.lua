@@ -1,10 +1,15 @@
 local function Load()
-    InventoryCompanion = { Utils = { FormatBigNumber = tostring }, PanelLayout = { UpdateVisibility = function() end } }
+    InventoryCompanion = { SettingsVersion = 16, Utils = { FormatBigNumber = tostring }, PanelLayout = { UpdateVisibility = function() end },
+        IconPicker = { SetSummaryTexture = function(control, texture)
+            control:SetTexture(texture)
+            control:SetTextureCoords(0.1, 0.9, 0.1, 0.9)
+        end } }
     assert(loadstring(CurrencyGridSource))()
     local addon = InventoryCompanion
     local settings = { currencyGridColumns = 3, showEmptyCurrencies = true,
         currencyPreferences = {}, capacityPreferences = {} }
     addon.GetPanelSettings = function() return settings end
+    addon.GetRuntimeRules = function() return {} end
     local entries = {}
     addon.GetCurrencyPanelResourceEntries = function() return entries end
     return addon, settings, entries
@@ -27,13 +32,14 @@ local function Control(name)
     function control:GetTop() return self.y end
     function control:GetHeight() return self.height or 0 end
     function control:GetParent() return self.parent end
-    function control:SetTexture() end
+    function control:SetTexture(texture) self.texture = texture end
+    function control:SetTextureCoords(...) self.textureCoords = { ... } end
     function control:SetMouseEnabled() end
     function control:SetDrawLayer() end
     function control:SetDrawLevel() end
     function control:SetDrawTier() end
     function control:SetFont() end
-    function control:SetColor() end
+    function control:SetColor(...) self.color = { ... } end
     function control:SetVerticalAlignment() end
     function control:SetHorizontalAlignment() end
     function control:SetWrapMode() end
@@ -42,6 +48,49 @@ end
 
 function GetCurrencyGridColumnsTests()
     return {
+        {
+            name = "Summary resource order preserves hidden and group slots while discovering currencies",
+            run = function()
+                local addon, settings = Load()
+                addon.SettingsVersion = 17
+                addon.GetRuntimeRules = function()
+                    return { example = { display = { isHidden = false }, displayName = "Example" } }
+                end
+                settings.summaryOrder = { "currency:10", "group:example", "currency:20", "capacity:bag", "capacity:bank" }
+                settings.currencyPreferences[20] = { showCompact = false, notifyChat = true, notifyHud = false }
+                local oldCharacter, oldBank, oldAccount = CURRENCY_LOCATION_CHARACTER, CURRENCY_LOCATION_BANK, CURRENCY_LOCATION_ACCOUNT
+                local oldBackpack, oldBankBag, oldSubscriber = BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK
+                local oldUsed, oldSize, oldUsable = GetNumBagUsedSlots, GetBagSize, GetBagUseableSize
+                CURRENCY_LOCATION_CHARACTER, CURRENCY_LOCATION_BANK, CURRENCY_LOCATION_ACCOUNT = 1, 2, 3
+                BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK = 1, 2, 3
+                GetNumBagUsedSlots = function() return 0 end
+                GetBagSize = function() return 100 end
+                GetBagUseableSize = function() return 0 end
+                local ok, err = pcall(function()
+                    addon.GetCurrencyList = function() return { 10, 20, 30 } end
+                    addon.GetInfo = function() return { isAccountWide = true } end
+                    addon.GetInfoAtLocation = function(id)
+                        return { name = tostring(id), locationName = "location", amount = 0, keyboardTexture = "" }
+                    end
+                    addon.RefreshCurrencyPanel = function() end
+                    addon.UpdateEventRegistry = function() end
+                    local rows = {}
+                    for _, row in ipairs(addon.GetCurrencyEditorRows()) do rows[row.key] = row end
+                    assert(settings.summaryOrder[6] == "currency:30")
+                    addon.SaveCurrencyEditorOrder({ rows["currency:20"], rows["currency:10"] })
+                    assert(table.concat(settings.summaryOrder, ",") ==
+                        "currency:20,group:example,currency:10,capacity:bag,capacity:bank,currency:30")
+                    assert(settings.currencyPreferences[20].notifyChat and settings.currencyPreferences[20].order == nil)
+                    local before = table.concat(settings.summaryOrder, ",")
+                    assert(not pcall(addon.SaveCurrencyEditorOrder, { rows["currency:10"], { key = "group:missing" } }))
+                    assert(table.concat(settings.summaryOrder, ",") == before)
+                end)
+                CURRENCY_LOCATION_CHARACTER, CURRENCY_LOCATION_BANK, CURRENCY_LOCATION_ACCOUNT = oldCharacter, oldBank, oldAccount
+                BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK = oldBackpack, oldBankBag, oldSubscriber
+                GetNumBagUsedSlots, GetBagSize, GetBagUseableSize = oldUsed, oldSize, oldUsable
+                assert(ok, err)
+            end,
+        },
         {
             name = "Currency editor keeps visit groups stable while Show and Notify change",
             run = function()
@@ -171,6 +220,133 @@ function GetCurrencyGridColumnsTests()
                     addon.RefreshCurrenciesEditor()
                     assert(popup.hidden)
                     assert(not pcall(staleChoice))
+                end)
+                for _, name in ipairs(names) do _G[name] = previous[name] end
+                assert(ok, err)
+            end,
+        },
+        {
+            name = "Summary editor adds, removes, restores and forgets group rows",
+            run = function()
+                local names = {
+                    "GetControl", "CreateControlFromVirtual", "WINDOW_MANAGER", "SCENE_MANAGER", "ZO_Scene",
+                    "ZO_FadeSceneFragment", "ZO_PreHookHandler", "ZO_ComboBox_ObjectFromContainer",
+                    "EVENT_MANAGER", "GuiRoot", "InventoryCompanion_CurrenciesWindow", "InventoryCompanion_CurrencyRowOptions",
+                    "CURRENCY_LOCATION_ACCOUNT", "MOUSE_BUTTON_INDEX_LEFT", "TOPLEFT", "TOPRIGHT", "BOTTOMRIGHT",
+                    "RIGHT", "DT_HIGH", "CT_LABEL", "EVENT_GLOBAL_MOUSE_DOWN", "IsShiftKeyDown", "SetGameCameraUIMode",
+                }
+                local previous = {}
+                for _, name in ipairs(names) do previous[name] = _G[name] end
+                local ok, err = pcall(function()
+                    local addon = Load()
+                    addon.Name, addon.SettingsVersion = "SummaryEditorTest", 17
+                    assert(loadstring(CurrencyEditorDatabaseSource))()
+                    local profile = { PanelSettings = { Currency = { summaryOrder = { "currency:1" } } }, trackedRules = {} }
+                    local rules = {
+                        alpha = { displayName = "Alpha", display = {} },
+                        beta = { displayName = "Beta", display = {} },
+                    }
+                    local displayed = {}
+                    addon.GetSettingsProfile = function() return profile end
+                    addon.GetRuntimeRules = function() return rules end
+                    addon.GetCurrencyEditorRows = function()
+                        local result = { { key = "currency:1", kind = "currency", currencyType = 1,
+                            name = "Gold", show = "account", entries = { { location = 3 } } } }
+                        for _, reference in ipairs(profile.PanelSettings.Currency.summaryOrder) do
+                            local key = reference:match("^group:(.+)$")
+                            if key then
+                                result[#result + 1] = { key = reference, kind = "group", groupKey = key,
+                                    name = rules[key].displayName,
+                                    show = rules[key].summary and rules[key].summary.show or "none", entries = { {} } }
+                            end
+                        end
+                        return result
+                    end
+                    addon.SetCurrencyEditorShow = function(row, value)
+                        local key, order = row.groupKey, profile.PanelSettings.Currency.summaryOrder
+                        local wasShown = rules[key].summary ~= nil
+                        rules[key].summary = value ~= "none" and { show = value } or nil
+                        profile.trackedRules[key] = rules[key].summary and { summary = rules[key].summary } or nil
+                        if value ~= "none" and not wasShown then
+                            for index = #order, 1, -1 do
+                                if order[index] == row.key then table.remove(order, index) end
+                            end
+                            order[#order + 1] = row.key
+                        end
+                    end
+                    addon.GetCurrencyNotificationDestinations = function() return false, false end
+                    addon.UpdateEventRegistry, addon.SaveCurrencyEditorOrder = function() end, function() end
+                    addon.RefreshEditorChrome, addon.ConfigureFlatEditorButton = function() end, function() end
+                    addon.UpdateEditorLayout, addon.EndEditorVisit = function() end, function() end
+                    local function Child(parent, name)
+                        parent.children = parent.children or {}
+                        if not parent.children[name] then parent.children[name] = Control(name) end
+                        return parent.children[name]
+                    end
+                    GetControl = Child
+                    InventoryCompanion_CurrenciesWindow = Control("window")
+                    InventoryCompanion_CurrencyRowOptions = Control("popup")
+                    GuiRoot = Control("root")
+                    GuiRoot.height = 1000
+                    Child(InventoryCompanion_CurrenciesWindow, "List").scroll = {}
+                    WINDOW_MANAGER = { CreateControl = function() return Control("heading") end }
+                    CreateControlFromVirtual = function(_, _, _, index)
+                        local row = Control("row" .. index); displayed[index] = row; return row
+                    end
+                    ZO_ComboBox_ObjectFromContainer = function(control)
+                        if not control.combo then
+                            local combo = { items = {} }
+                            function combo:SetSortsItems() end
+                            function combo:ClearItems() self.items = {} end
+                            function combo:CreateItemEntry(name, callback) return { name = name, callback = callback } end
+                            function combo:AddItem(entry) self.items[#self.items + 1] = entry end
+                            function combo:SetSelectedItem(name) self.selected = name end
+                            control.combo = combo
+                        end
+                        return control.combo
+                    end
+                    EVENT_MANAGER = { RegisterForEvent = function() end, UnregisterForEvent = function() end }
+                    ZO_PreHookHandler = function() end
+                    ZO_Scene = { New = function() return { AddFragment = function() end } end }
+                    ZO_FadeSceneFragment = { New = function() return {} end }
+                    SCENE_MANAGER, IsShiftKeyDown, SetGameCameraUIMode = {}, function() return false end, function() end
+                    CURRENCY_LOCATION_ACCOUNT, MOUSE_BUTTON_INDEX_LEFT = 3, 1
+                    TOPLEFT, TOPRIGHT, BOTTOMRIGHT, RIGHT, DT_HIGH, CT_LABEL, EVENT_GLOBAL_MOUSE_DOWN = 1, 2, 3, 4, 5, 6, 7
+                    assert(loadstring(CurrencyEditorSource))()
+                    addon.RefreshCurrenciesEditor()
+                    local bar = Child(InventoryCompanion_CurrenciesWindow, "AddGroup")
+                    local combo = Child(bar, "Choice").combo
+                    assert(#combo.items == 2 and combo.items[1].name == "Alpha")
+                    local first = combo.items[1]
+                    first.callback(nil, first.name, first, true)
+                    Child(bar, "Show").handlers.OnClicked()
+                    local popup = InventoryCompanion_CurrencyRowOptions
+                    assert(Child(popup, "Option1").text == "Bag" and Child(popup, "Option3").text == "Both")
+                    assert(Child(popup, "Option4").hidden)
+                    Child(popup, "Option1").handlers.OnClicked()
+                    assert(rules.alpha.summary.show == "bag" and displayed[2].currencyKey == "group:alpha")
+                    assert(Child(displayed[2], "Notify").hidden)
+                    local second = combo.items[1]
+                    second.callback(nil, second.name, second, true)
+                    Child(bar, "Show").handlers.OnClicked()
+                    Child(popup, "Option1").handlers.OnClicked()
+                    Child(displayed[2], "Show").handlers.OnClicked()
+                    Child(popup, "Option2").handlers.OnClicked()
+                    assert(rules.alpha.summary.show == "bank" and displayed[2].currencyKey == "group:alpha"
+                        and displayed[3].currencyKey == "group:beta",
+                        "Changing a shown group's location must preserve its position")
+                    Child(displayed[2], "Show").handlers.OnClicked()
+                    Child(popup, "Option4").handlers.OnClicked()
+                    assert(rules.alpha.summary == nil and displayed[3].currencyKey == "group:alpha")
+                    first = combo.items[1]
+                    first.callback(nil, first.name, first, true)
+                    Child(bar, "Show").handlers.OnClicked()
+                    Child(popup, "Option3").handlers.OnClicked()
+                    assert(rules.alpha.summary.show == "both" and #profile.PanelSettings.Currency.summaryOrder == 3)
+                    Child(displayed[3], "Show").handlers.OnClicked()
+                    Child(popup, "Option4").handlers.OnClicked()
+                    InventoryCompanion_CurrenciesWindow.handlers.OnEffectivelyHidden()
+                    assert(#profile.PanelSettings.Currency.summaryOrder == 2, "Closed visit must forget the removed group")
                 end)
                 for _, name in ipairs(names) do _G[name] = previous[name] end
                 assert(ok, err)
@@ -413,6 +589,193 @@ function GetCurrencyGridColumnsTests()
                     assert(not pcall(slider.setFunc, bad))
                 end
                 assert(settings.currencyGridColumns == 1)
+            end,
+        },
+        {
+            name = "Summary grid slider tracks changing group limits without overwriting the saved choice",
+            run = function()
+                local addon, settings, entries = Load()
+                addon.defaultsAccount = { PanelSettings = { Currency = { showEmptyCurrencies = true } } }
+                addon.InitializeCurrencyGridColumns()
+                local data = addon.GetCurrencyPanelSettingsControls()[3]
+                local previous = InventoryCompanion_CurrencyGridColumnsSlider
+                local changed, displayed, updates
+                InventoryCompanion_CurrencyGridColumnsSlider = {
+                    slider = { SetMinMax = function(_, min, max) changed = { min, max } end },
+                    maxText = { SetText = function(_, value) displayed = value end },
+                    UpdateValue = function() updates = (updates or 0) + 1 end,
+                }
+                local ok, failure = pcall(function()
+                    settings.currencyGridColumns = 6
+                    for index = 1, 5 do entries[index] = { kind = "group", isVisible = true } end
+                    addon.InitializeCurrencyGridColumns()
+                    assert(data.max == 5 and changed[1] == 1 and changed[2] == 5 and displayed == 5)
+                    assert(settings.currencyGridColumns == 6 and addon.GetEffectiveCurrencyGridColumns() == 5)
+                    entries[5] = nil
+                    addon.InitializeCurrencyGridColumns()
+                    assert(data.max == 4 and displayed == 4 and updates == 2 and settings.currencyGridColumns == 6)
+                end)
+                InventoryCompanion_CurrencyGridColumnsSlider = previous
+                assert(ok, failure)
+            end,
+        },
+        {
+            name = "Summary group cells use current shared counts, icons, and independent locations",
+            run = function()
+                local addon, settings = Load()
+                addon.SettingsVersion = 17
+                settings.summaryOrder = { "group:a", "group:b", "group:c" }
+                local rules = {
+                    a = { displayName = "Combined", display = {}, summary = { show = "both" },
+                        icon = "manual", iconColor = { 0.2, 0.4, 0.6, 1 } },
+                    b = { displayName = "Bank only", display = {}, summary = { show = "bank" },
+                        icon = "retained", iconColor = { 0.1, 0.2, 0.3, 1 }, iconAutomatic = true },
+                    c = { displayName = "Bag only", display = {}, summary = { show = "bag" } },
+                }
+                local group = { bagCount = 5, bankCount = 12, items = {} }
+                local snapshot = { groups = { a = group, b = group, c = group } }
+                local current
+                addon.GetRuntimeRules = function() return rules end
+                addon.TrackingSnapshot = {
+                    GetSnapshot = function() return current end,
+                    GetGroupIcon = function(_, key) return "automatic:" .. key end,
+                }
+                addon.GetCurrencyPanelResourceEntries = function() return {} end
+                TOPLEFT, TOPRIGHT = 1, 2
+                local created = {}
+                WINDOW_MANAGER = { CreateControl = function(_, name)
+                    local control = Control(name); created[name] = control; return control
+                end }
+                InventoryCompanion_CurrencyFloat = Control("panel")
+                InventoryCompanion_CurrencyFloatContainer = Control("container")
+                addon.InitializeCurrencyGridColumns()
+                addon.RefreshCurrencyPanel()
+                assert(InventoryCompanion_CurrencyFloat.hidden, "A pending snapshot must not render stale groups")
+                current = snapshot
+                addon.RefreshCurrencyPanel()
+                local a = created.InventoryCompanion_CurrencyFloatCell1
+                local b = created.InventoryCompanion_CurrencyFloatCell2
+                local c = created.InventoryCompanion_CurrencyFloatCell3
+                local bank = "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t "
+                local bag = "|t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t "
+                assert(a.label.text == bank .. "7  " .. bag .. "5"
+                    and b.label.text == bank .. "7" and c.label.text == bag .. "5")
+                assert(a.icon.texture == "manual" and a.icon.color[1] == 0.2)
+                assert(b.icon.texture == "automatic:b" and b.icon.color[1] == 1)
+                local oldTooltip, oldInit, oldFormat = InformationTooltip, InitializeTooltip, FormatIntegerWithDigitGrouping
+                local lines = {}
+                InformationTooltip = { AddLine = function(_, text) lines[#lines + 1] = text end }
+                InitializeTooltip = function() lines = {} end
+                FormatIntegerWithDigitGrouping = tostring
+                local ok, err = pcall(function()
+                    a.handlers.OnMouseEnter(a)
+                    assert(lines[1] == "Combined" and lines[2] == "12")
+                    b.handlers.OnMouseEnter(b)
+                    assert(lines[1] == "Bank only" and lines[2] == "7")
+                end)
+                InformationTooltip, InitializeTooltip, FormatIntegerWithDigitGrouping = oldTooltip, oldInit, oldFormat
+                assert(ok, err)
+                assert(not addon.HasVisibleCapacityResources(), "Group cells are not capacity resources")
+                assert(addon.HasVisibleSummaryGroups(), "Group-only Summary must remain visible")
+                group.bagCount, group.bankCount = 8, 11
+                addon.RefreshCurrencyPanel()
+                assert(a.label.text == bank .. "3  " .. bag .. "8" and b.label.text == bank .. "3")
+                assert(a.resourceEntry.amount == 11 and b.resourceEntry.amount == 3,
+                    "Full tooltip counts must retain the selected locations")
+                rules.b.iconAutomatic = false
+                addon.RefreshCurrencyPanel()
+                assert(b.icon.texture == "retained" and b.icon.color[1] == 0.1,
+                    "Switching back to manual must restore the retained icon and color")
+                group.bagCount, group.bankCount = 8, 8
+                settings.showEmptyCurrencies = false
+                addon.RefreshCurrencyPanel()
+                assert(a.label.text == bank .. "0  " .. bag .. "8" and b.label.text == bag .. "8"
+                    and c.hidden, "Only the empty selected bank-only group should disappear")
+                settings.showEmptyCurrencies = true
+                rules.b.isInactive = true
+                addon.RefreshCurrencyPanel()
+                assert(created.InventoryCompanion_CurrencyFloatCell2.label.text == bag .. "8")
+                assert(created.InventoryCompanion_CurrencyFloatCell3.hidden)
+                group.bagCount, group.bankCount = 0, 0
+                settings.showEmptyCurrencies = false
+                addon.RefreshCurrencyPanel()
+                assert(InventoryCompanion_CurrencyFloat.hidden)
+                settings.showEmptyCurrencies = true
+                addon.RefreshCurrencyPanel()
+                assert(a.label.text == bank .. "0  " .. bag .. "0")
+            end,
+        },
+        {
+            name = "Summary currency cells identify visible locations without marking account currencies",
+            run = function()
+                local addon, settings, entries = Load()
+                local oldCharacter, oldBank, oldAccount = CURRENCY_LOCATION_CHARACTER, CURRENCY_LOCATION_BANK, CURRENCY_LOCATION_ACCOUNT
+                local oldTooltip, oldInit, oldString, oldFormat = InformationTooltip, InitializeTooltip, GetString, FormatIntegerWithDigitGrouping
+                CURRENCY_LOCATION_CHARACTER, CURRENCY_LOCATION_BANK, CURRENCY_LOCATION_ACCOUNT = 1, 2, 3
+                local lines = {}
+                InformationTooltip = { AddLine = function(_, text) lines[#lines + 1] = text end }
+                InitializeTooltip = function() lines = {} end
+                GetString = function(_, location) return ({ "Bag", "Bank", "Account" })[location] end
+                FormatIntegerWithDigitGrouping = tostring
+                local ok, err = pcall(function()
+                    TOPLEFT, TOPRIGHT = 1, 2
+                    local created = {}
+                    WINDOW_MANAGER = { CreateControl = function(_, name)
+                        local control = Control(name); created[name] = control; return control
+                    end }
+                    InventoryCompanion_CurrencyFloat = Control("panel")
+                    InventoryCompanion_CurrencyFloatContainer = Control("container")
+                    entries[1] = { kind = "currency", currencyType = 1, location = 1, isVisible = true,
+                        name = "Gold", texture = "gold", amount = 5 }
+                    entries[2] = { kind = "currency", currencyType = 1, location = 2, isVisible = true,
+                        name = "Gold", texture = "gold", amount = 7 }
+                    entries[3] = { kind = "currency", currencyType = 2, location = 1, isVisible = true,
+                        name = "Capped", texture = "capped", amount = 25, cap = 100 }
+                    entries[4] = { kind = "currency", currencyType = 3, location = 3, isVisible = true,
+                        name = "Account", texture = "account", amount = 50, cap = 100 }
+                    addon.InitializeCurrencyGridColumns()
+                    addon.RefreshCurrencyPanel()
+                    local gold = created.InventoryCompanion_CurrencyFloatCell1
+                    local capped = created.InventoryCompanion_CurrencyFloatCell2
+                    local account = created.InventoryCompanion_CurrencyFloatCell3
+                    local bank = "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t "
+                    local bag = "|t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t "
+                    assert(gold.label.text == bank .. "7 · " .. bag .. "5")
+                    assert(capped.label.text == bag .. "25 (25%)")
+                    assert(account.label.text == "50 (50%)")
+                    assert(gold.width == gold.label:GetTextWidth() + 26,
+                        "Grid columns must measure the rendered location labels")
+                    gold.handlers.OnMouseEnter(gold)
+                    assert(lines[1] == "Gold" and lines[2] == "Bank: 7" and lines[3] == "Bag: 5")
+                    capped.handlers.OnMouseEnter(capped)
+                    assert(lines[2] == "Bag: 25 / 100 (25%)")
+                    entries[2].isVisible = false
+                    entries[1].amount = 9
+                    addon.RefreshCurrencyPanel()
+                    assert(gold.label.text == bag .. "9")
+                    entries[1].isVisible, entries[2].isVisible = false, true
+                    addon.RefreshCurrencyPanel()
+                    assert(gold.label.text == bank .. "7")
+                    entries[2].amount = 0
+                    settings.showEmptyCurrencies = false
+                    addon.RefreshCurrencyPanel()
+                    assert(created.InventoryCompanion_CurrencyFloatCell1.label.text == bag .. "25 (25%)")
+                    settings.showEmptyCurrencies = true
+                    addon.RefreshCurrencyPanel()
+                    assert(gold.label.text == bank .. "0")
+                    assert(gold.icon.textureCoords[1] == 0.1)
+                    entries[1] = { kind = "capacity", resourceKey = "bag", isVisible = true,
+                        texture = "bag", amount = 5, cap = 10 }
+                    entries[2], entries[3], entries[4] = nil, nil, nil
+                    addon.RefreshCurrencyPanel()
+                    assert(gold.icon.texture == "bag" and gold.icon.textureCoords[1] == 0
+                        and gold.icon.textureCoords[2] == 1 and gold.icon.textureCoords[3] == 0
+                        and gold.icon.textureCoords[4] == 1,
+                        "A capacity reusing a normalized cell must use the full texture")
+                end)
+                CURRENCY_LOCATION_CHARACTER, CURRENCY_LOCATION_BANK, CURRENCY_LOCATION_ACCOUNT = oldCharacter, oldBank, oldAccount
+                InformationTooltip, InitializeTooltip, GetString, FormatIntegerWithDigitGrouping = oldTooltip, oldInit, oldString, oldFormat
+                assert(ok, err)
             end,
         },
         {

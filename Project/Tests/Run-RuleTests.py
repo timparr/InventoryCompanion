@@ -110,7 +110,8 @@ assert currency_headers.find("Label[@name='$(parent)Resource']") is None
 currency_instructions = currency_window.find("Label[@name='$(parent)Instructions']")
 assert "Shift-click" in currency_instructions.get("text")
 assert currency_instructions.find("Anchor").get("relativeTo") == "$(parent)MovementBar"
-assert currency_window.find("Control[@name='$(parent)List']/Anchor[@point='BOTTOMRIGHT']").get("relativeTo") == "$(parent)Instructions"
+assert currency_window.find("Control[@name='$(parent)List']/Anchor[@point='BOTTOMRIGHT']").get("relativeTo") == "$(parent)AddGroup"
+assert currency_window.find("Control[@name='$(parent)AddGroup']/Anchor").get("relativeTo") == "$(parent)Instructions"
 for column in ("Show", "Notify"):
     button = currency_row.find(f"Button[@name='$(parent){column}']")
     detail = button.find("Controls/Label[@name='$(parent)Detail']")
@@ -229,6 +230,33 @@ for xml_name, window_name in (
     undo = window.find("Button[@name='$(parent)BtnUndo']")
     assert undo is not None and undo.get("text") == "Undo changes", f"{window_name} needs the exact Undo changes action"
 manifest = (root / "InventoryCompanion_DEV.txt").read_text(encoding="utf-8-sig")
+icon_picker_xml = ET.parse(root / "Tracking" / "IconPicker.xml")
+icon_picker_window = icon_picker_xml.find(
+    ".//TopLevelControl[@name='InventoryCompanion_IconPickerWindow']/Controls"
+)
+assert icon_picker_window.find("Control[@name='$(parent)ScrollContainer']") is not None
+assert icon_picker_window.find("Texture[@name='$(parent)PreviewIcon']/Dimensions").attrib == {
+    "x": "20", "y": "20"
+}, "Picker preview must use panel-cell icon dimensions"
+for controls, name in (
+    (icon_picker_window, "PreviewIcon"),
+    (icon_picker_window, "ColorSwatch"),
+):
+    texture = controls.find(f"Texture[@name='$(parent){name}']")
+    assert texture.get("layer") == "CONTROLS", \
+        f"{name} must render above the opaque window backdrop"
+assert icon_picker_xml.find(
+    ".//Button[@name='InventoryCompanion_IconPickerIconButton_Template']"
+) is not None
+manifest_entries = [line.strip() for line in manifest.splitlines() if line.strip() and not line.startswith("--")]
+for earlier, later in (
+    ("Tracking/IconPicker.xml", "Tracking/IconPicker.lua"),
+    ("Tracking/IconPickerCatalog.lua", "Tracking/IconPicker.lua"),
+    ("Tracking/IconTextureBounds.lua", "Tracking/IconPicker.lua"),
+    ("Tracking/IconPicker.lua", "Tracking/EditPanelGroupsTab.lua"),
+):
+    assert manifest_entries.index(earlier) < manifest_entries.index(later), \
+        f"Manifest must load {earlier} before {later}"
 autocategory_tab_lua = (root / "Tracking" / "EditPanelAutoCategoryTab.lua").read_text(encoding="utf-8-sig")
 autocategory_tab_xml = (root / "Tracking" / "EditPanelAutoCategoryTab.xml").read_text(encoding="utf-8-sig")
 template_children = {"ScrollChild", "ScrollChildProblemRows"}  # Scroll-container descendants.
@@ -242,7 +270,7 @@ parser.add_argument("--item-editor-only", action="store_true", help="Run only it
 parser.add_argument("--test-filter", help="Run tests whose names match this regular expression.")
 args = parser.parse_args()
 lua = LuaRuntime(unpack_returned_tuples=True)
-lua.execute('InventoryCompanion = { SettingsName = "InventoryCompanion_RuleTests" }')
+lua.execute('InventoryCompanion = { SettingsVersion = 16, SettingsName = "InventoryCompanion_RuleTests" }')
 lua.execute('function GetDisplayName() return "account" end')
 lua.globals().GetGameTimeMilliseconds = lambda: int(perf_counter() * 1000)
 compile_lua = lua.eval("function(source, name) assert(loadstring(source, name)) end")
@@ -270,7 +298,7 @@ InventoryCompanion.DiagnosticLog = {
 for relative in (
     "Tracking\\ItemFilters.lua",
     "Tracking\\ItemDatabase.lua",
-    "Tracking\\PreparedScanning.lua",
+    "Tracking\\TrackingSnapshot.lua",
     "Tracking\\AutoCategoryIntegration.lua",
     "Core\\RuleTests.lua",
     "Project\\Tests\\GroupEditorTests.lua",
@@ -278,6 +306,7 @@ for relative in (
     "Tracking\\EditPanelGroupsTab.lua",
 ):
     lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
+lua.execute("InventoryCompanion.StartTrackerMarkerPolling = function() end")
 
 persistence_lua = LuaRuntime(unpack_returned_tuples=True)
 persistence_lua.execute("""
@@ -342,6 +371,17 @@ for field, relative in (
 ):
     saved_variables_lua.globals()[field] = subprocess.check_output(
         ["git", "--no-pager", "show", f"72506328:{relative}"], cwd=root
+    ).decode("utf-8-sig")
+# Unmodified schema-16 release reader for downgrade protection.
+for field, relative in (
+    ("Schema16ReleaseInitSource", "Core/Init.lua"),
+    ("Schema16ReleaseConstantsSource", "Core/Constants.lua"),
+    ("Schema16ReleaseFiltersSource", "Tracking/ItemFilters.lua"),
+    ("Schema16ReleaseDatabaseSource", "Tracking/ItemDatabase.lua"),
+    ("Schema16ReleaseIntegrationSource", "Tracking/AutoCategoryIntegration.lua"),
+):
+    saved_variables_lua.globals()[field] = subprocess.check_output(
+        ["git", "--no-pager", "show", f"v1.10.0:{relative}"], cwd=root
     ).decode("utf-8-sig")
 for field, relative in (
     ("TransferReleaseInitSource", "Core/Init.lua"),
@@ -513,10 +553,10 @@ for relative in (
     "Core\\AutoCategoryInvestigation.lua",
     "Core\\Constants.lua",
     "Core\\FCOItemSaver.lua",
-    "Core\\Scanning.lua",
+    "Core\\InventoryScanner.lua",
     "Tracking\\ItemFilters.lua",
     "Tracking\\ItemDatabase.lua",
-    "Tracking\\PreparedScanning.lua",
+    "Tracking\\TrackingSnapshot.lua",
     "Tracking\\AutoCategoryIntegration.lua",
     "Project\\Tests\\TrackerPanelTests.lua",
     "Tracking\\ItemTrackerPanel.lua",
@@ -532,7 +572,7 @@ for relative in (
         """)
     tracker_lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
 item_editor_lua = LuaRuntime(unpack_returned_tuples=True)
-item_editor_lua.execute('InventoryCompanion = { Name = "InventoryCompanion_DEV", SettingsName = "InventoryCompanion_ItemEditorTests", StartTrackerMarkerPolling = function() end }')
+item_editor_lua.execute('InventoryCompanion = { SettingsVersion = 16, Name = "InventoryCompanion_DEV", SettingsName = "InventoryCompanion_ItemEditorTests", StartTrackerMarkerPolling = function() end }')
 for relative in (
     "Core\\Constants.lua",
     "Core\\FCOItemSaver.lua",
@@ -546,7 +586,7 @@ for relative in (
     item_editor_lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
 autocategory_lua = LuaRuntime(unpack_returned_tuples=True)
 autocategory_lua.execute(
-    'InventoryCompanion = { SettingsName = "InventoryCompanion_AutoCategoryTests" }'
+    'InventoryCompanion = { SettingsVersion = 16, SettingsName = "InventoryCompanion_AutoCategoryTests" }'
 )
 # ESO does not expose debug.getinfo; keep the diagnostic tests representative of that runtime.
 autocategory_lua.execute("debug.getinfo = nil")
@@ -571,7 +611,7 @@ fco_lua.execute('InventoryCompanion = {}')
 for relative in ("Core\\Constants.lua", "Core\\FCOItemSaver.lua", "Project\\Tests\\FCOItemSaverTests.lua"):
     fco_lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
 prepared_scanning_lua = LuaRuntime(unpack_returned_tuples=True)
-prepared_scanning_lua.execute('InventoryCompanion = { SettingsName = "InventoryCompanion_PreparedScanTests" }')
+prepared_scanning_lua.execute('InventoryCompanion = { SettingsVersion = 16, SettingsName = "InventoryCompanion_PreparedScanTests" }')
 prepared_scanning_lua.execute((root / "Core\\Constants.lua").read_text(encoding="utf-8-sig"), name="Core\\Constants.lua")
 prepared_scanning_lua.execute("""
 BAG_BACKPACK, BAG_VIRTUAL = 1, 4
@@ -582,7 +622,7 @@ InventoryCompanion.FCOItemSaver = {
 }
 InventoryCompanion.DiagnosticLog = { Sample = function() end }
 """)
-for relative in ("Tracking\\ItemFilters.lua", "Tracking\\ItemDatabase.lua", "Tracking\\PreparedScanning.lua",
+for relative in ("Tracking\\ItemFilters.lua", "Tracking\\ItemDatabase.lua", "Tracking\\TrackingSnapshot.lua",
     "Project\\Tests\\PreparedScanningTests.lua"):
     prepared_scanning_lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
 panel_layout_lua = LuaRuntime(unpack_returned_tuples=True)
@@ -598,6 +638,18 @@ currency_grid_lua.globals().CurrencyGridSource = (root / "Tracking\\CurrencyPane
 currency_grid_lua.globals().CurrencyEditorSource = (root / "Tracking\\EditPanelCurrenciesTab.lua").read_text(encoding="utf-8-sig")
 currency_grid_lua.globals().CurrencyEditorDatabaseSource = (root / "Tracking\\ItemDatabase.lua").read_text(encoding="utf-8-sig")
 currency_grid_lua.execute((root / "Project\\Tests\\CurrencyGridColumnsTests.lua").read_text(encoding="utf-8-sig"))
+icon_picker_lua = LuaRuntime(unpack_returned_tuples=True)
+icon_picker_lua.globals().IconPickerCatalogSource = (
+    root / "Tracking\\IconPickerCatalog.lua"
+).read_text(encoding="utf-8-sig")
+icon_picker_lua.globals().IconTextureBoundsSource = (
+    root / "Tracking\\IconTextureBounds.lua"
+).read_text(encoding="utf-8-sig")
+icon_picker_lua.globals().IconPickerSource = (
+    root / "Tracking\\IconPicker.lua"
+).read_text(encoding="utf-8-sig")
+icon_picker_lua.execute((root / "Project\\Tests\\IconPickerTests.lua").read_text(encoding="utf-8-sig"))
+icon_picker_suite = icon_picker_lua.globals().GetIconPickerTests()
 tests = []
 acceptance_lua = LuaRuntime(unpack_returned_tuples=True)
 acceptance_lua.execute("""
@@ -618,8 +670,8 @@ acceptance_lua.globals().AcceptanceInGameTestSource = (root / "Core\\Tests.lua")
 acceptance_lua.globals().AcceptanceLoadCheckSource = (root / "Core\\LoadCheck.lua").read_text(encoding="utf-8-sig")
 for relative in (
     "Core\\Init.lua", "Core\\Constants.lua", "Core\\DiagnosticLog.lua",
-    "Core\\Scanning.lua", "Core\\FCOItemSaver.lua", "Core\\AcceptanceTests.lua",
-    "Tracking\\ItemFilters.lua", "Tracking\\ItemDatabase.lua", "Tracking\\PreparedScanning.lua",
+    "Core\\InventoryScanner.lua", "Core\\FCOItemSaver.lua", "Core\\AcceptanceTests.lua",
+    "Tracking\\ItemFilters.lua", "Tracking\\ItemDatabase.lua", "Tracking\\TrackingSnapshot.lua",
     "Tracking\\AutoCategoryIntegration.lua", "Project\\Tests\\GroupEditorTests.lua",
     "Tracking\\EditPanelTabManager.lua", "Tracking\\EditPanelGroupsTab.lua",
     "Tracking\\ItemTrackerPanel.lua", "Project\\Tests\\FeatureAcceptanceTests.lua",
@@ -637,6 +689,7 @@ if not args.item_editor_only:
         panel_layout_lua.globals().GetPanelLayoutTests(),
         scan_performance_lua.globals().GetScanPerformanceTests(),
         currency_grid_lua.globals().GetCurrencyGridColumnsTests(),
+        icon_picker_suite,
         notification_lua.globals().InventoryCompanion.GetItemNotificationTests(),
         fco_lua.globals().GetFCOItemSaverTests(),
         prepared_scanning_lua.globals().GetPreparedScanningTests(),

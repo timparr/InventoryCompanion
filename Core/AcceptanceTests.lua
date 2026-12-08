@@ -222,7 +222,7 @@ function this.RunFeatureAcceptanceTests()
                 and copied.include ~= account.trackedRules.acceptance.markerConditions.include)
         end)
     end)
-    Run("Turn Off cleans all profiles/backups and preserves built-in AC positions", function()
+    Run("Turn Off cleans all profiles and preserves built-in AC positions", function()
         WithSyntheticProfiles(function(account, character, other)
             for _, profile in ipairs({ account, character, other }) do
                 profile.trackedRules = {
@@ -237,13 +237,9 @@ function this.RunFeatureAcceptanceTests()
                     context.displayPositions = { ["ic:acceptance"] = 1, ["ic:customMarker"] = 2 }
                 end
             end
-            character.accountWideListBackup = {
-                formatVersion = 1, trackedRules = this.CopySavedValue(other.trackedRules),
-                trackedItems = {}, autoCategoryOrder = this.CopySavedValue(other.autoCategoryOrder),
-            }
             local keep = this.CopySavedValue(other.trackedRules.unrelated)
             this.FCOItemSaver.TurnOff()
-            for _, profile in ipairs({ account, character, other, character.accountWideListBackup }) do
+            for _, profile in ipairs({ account, character, other }) do
                 assert(profile.trackedRules.acceptance == nil and profile.trackedRules.customMarker == nil)
                 assert(this.SavedValuesEqual(keep, profile.trackedRules.unrelated))
                 for _, context in pairs(profile.autoCategoryOrder.contexts) do

@@ -1,4 +1,4 @@
-InventoryCompanion = { Name = "InventoryCompanion_DEV", SettingsName = "InventoryCompanion_AutoCategorySpike", IsDevelopment = true }
+InventoryCompanion = { SettingsVersion = 16, Name = "InventoryCompanion_DEV", SettingsName = "InventoryCompanion_AutoCategorySpike", IsDevelopment = true }
 local normalDebug = function() end
 InventoryCompanion.Debug = normalDebug
 SLASH_COMMANDS = {}
@@ -167,7 +167,7 @@ function GetAutoCategorySpikeTests()
     ic.accountWide = SavedVarsInterface(rawAccount)
     ic.character = SavedVarsInterface(rawCharacter)
     ic.preLoadedRulesets = {}
-    ic.Scanning = setmetatable({}, { __index = function() error("Scan API accessed by predicate") end })
+    ic.InventoryScanner = setmetatable({}, { __index = function() error("Scan API accessed by predicate") end })
     ic.GetMasterItemList = function()
         scanCalls = scanCalls + 1
         error("Classification must not call GetMasterItemList")

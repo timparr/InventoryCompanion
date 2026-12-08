@@ -1,9 +1,9 @@
--- Core/InventoryCompanion_Scanning.lua
+-- Core/InventoryCompanion_InventoryScanner.lua
 InventoryCompanion = InventoryCompanion or {}
 local this = InventoryCompanion
 
-this.Scanning = this.Scanning or {}
-local scanning = this.Scanning
+this.InventoryScanner = this.InventoryScanner or {}
+local scanning = this.InventoryScanner
 
 --- Read one occupied slot into the scanner's item shape, or nil when it is empty.
 function scanning.ReadSlot(bagId, slotIndex)

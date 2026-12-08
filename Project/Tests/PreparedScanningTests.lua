@@ -8,7 +8,7 @@ function GetPreparedScanningTests()
                 local previous = this.ItemFilters.NewFacts
                 this.ItemFilters.NewFacts = function() error("Unexpected filter fact read") end
                 local ok, failure = pcall(function()
-                    this.Scanning = {
+                    this.InventoryScanner = {
                         GetBagContents = function() return {
                             { bagId = BAG_BACKPACK, slotIndex = 0, itemId = 101, link = "item", count = 1 },
                         } end,
@@ -18,7 +18,7 @@ function GetPreparedScanningTests()
                     function GetGameTimeMilliseconds() return 0 end
                     function GetItemLinkName(link) return link end
                     local rules = { group = { compiledPatterns = { "item" }, compiledExcludedPatterns = {} } }
-                    local _, index = this.PreparedScanning.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
+                    local _, index = this.TrackingSnapshot.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
                     assert(index.bags[BAG_BACKPACK].slots[0].matchedRules.group)
                 end)
                 this.ItemFilters.NewFacts = previous
@@ -30,7 +30,7 @@ function GetPreparedScanningTests()
             run = function()
                 local junk = false
                 local item = { bagId = BAG_BACKPACK, slotIndex = 0, itemId = 101, link = "item", count = 1 }
-                this.Scanning = {
+                this.InventoryScanner = {
                     GetBagContents = function() return { item } end,
                     ReadSlot = function() return item end,
                 }
@@ -43,11 +43,11 @@ function GetPreparedScanningTests()
                     compiledPatterns = {}, compiledExcludedPatterns = {},
                     itemFilters = { include = { { id = "junk" } }, exclude = {} },
                 } }
-                local _, before = this.PreparedScanning.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
+                local _, before = this.TrackingSnapshot.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
                 assert(not before.bags[BAG_BACKPACK].slots[0].matchedRules.junk)
                 junk = true
                 local updated = this.EvaluateTrackerSlot(BAG_BACKPACK, 0, rules)
-                local _, after = this.PreparedScanning.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
+                local _, after = this.TrackingSnapshot.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
                 assert(updated.matchedRules.junk and after.bags[BAG_BACKPACK].slots[0].matchedRules.junk)
                 assert(updated.itemData.count == 1, "The quantity must not change")
             end,
@@ -60,7 +60,7 @@ function GetPreparedScanningTests()
                     { bagId = BAG_BACKPACK, slotIndex = 1, itemId = 102, link = "second", count = 1 },
                 }
                 local creatorReads = 0
-                this.Scanning = {
+                this.InventoryScanner = {
                     GetBagContents = function() return items end,
                     ReadSlot = function(_, slotIndex) return items[slotIndex + 1] end,
                 }
@@ -78,7 +78,7 @@ function GetPreparedScanningTests()
                     first = { compiledPatterns = {}, compiledExcludedPatterns = {}, itemFilters = filters },
                     second = { compiledPatterns = {}, compiledExcludedPatterns = {}, itemFilters = filters },
                 }
-                local _, index = this.PreparedScanning.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
+                local _, index = this.TrackingSnapshot.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
                 assert(creatorReads == 2, "Prepared scan reads creator once per slot, not once per group")
                 for slot = 0, 1 do
                     local record = index.bags[BAG_BACKPACK].slots[slot]
@@ -113,7 +113,7 @@ function GetPreparedScanningTests()
                     [4] = { [5] = false, [9] = false, [11] = false, [17] = false },
                 }
                 local reads = 0
-                this.Scanning = {
+                this.InventoryScanner = {
                     GetBagContents = function(bagIds)
                         local found = {}
                         for _, item in ipairs(items) do
@@ -153,7 +153,7 @@ function GetPreparedScanningTests()
                         markerConditions = { include = { 17 }, exclude = {} },
                     },
                 }
-                local _, index = this.PreparedScanning.GetPreparedMasterItemList(
+                local _, index = this.TrackingSnapshot.GetPreparedMasterItemList(
                     {}, rules, { BAG_BACKPACK, BAG_VIRTUAL })
                 assert(reads == 5, "Prepared scanning must batch marker reads once per supported slot")
                 local expectedMixed = { true, true, false, false, false }
@@ -179,7 +179,7 @@ function GetPreparedScanningTests()
             name = "Prepared scan keeps empty marker keys for Craft Bag while checking backpack answers",
             run = function()
                 local markerReads = 0
-                this.Scanning = {
+                this.InventoryScanner = {
                     GetBagContents = function(bagIds)
                         if bagIds[1] == BAG_BACKPACK then
                             return { {
@@ -212,7 +212,7 @@ function GetPreparedScanningTests()
                     markerId = 5, markerKey = "__ic_fco_deconstruct",
                     slotMatcher = function() return true end,
                 }
-                local snapshot, slotIndex = this.PreparedScanning.GetPreparedMasterItemList(
+                local snapshot, slotIndex = this.TrackingSnapshot.GetPreparedMasterItemList(
                     {}, { __ic_fco_deconstruct = rule }, { BAG_BACKPACK, BAG_VIRTUAL })
                 assert(markerReads == 1, "Only the supported backpack slot may call the marker API")
                 assert(slotIndex.bags[BAG_BACKPACK].slots[0].markerKey == "5",
@@ -222,7 +222,7 @@ function GetPreparedScanningTests()
                 assert(snapshot.items[101].bagCount == 2
                     and slotIndex.bags[BAG_VIRTUAL].slots[7].itemData.count == 3)
                 this.FCOItemSaver.ReadMarkers = function() return false, {} end
-                local ok, failure = pcall(this.PreparedScanning.GetPreparedMasterItemList,
+                local ok, failure = pcall(this.TrackingSnapshot.GetPreparedMasterItemList,
                     {}, { __ic_fco_deconstruct = rule }, { BAG_BACKPACK, BAG_VIRTUAL })
                 assert(not ok and tostring(failure):find("FCO marker answer must be boolean", 1, true),
                     "Missing answers for supported occupied slots must still fail")

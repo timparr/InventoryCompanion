@@ -323,13 +323,6 @@ backpack.displayPositions = { ["ic:furniture_materials"] = 7 }
 bank.display = { "ic:furniture_materials" }
 ```
 
-### Example: backup conversion
-
-If `accountWideListBackup` contains the same collision, it is validated, copied
-separately, and converted using the same rule and order logic. The saved backup
-is not mutated while the candidate conversion is being prepared; its converted
-fields are published only after all profiles and conversions pass.
-
 ### Example: publication
 
 After every profile and required conversion succeeds, selected candidate
@@ -405,13 +398,11 @@ name. This is a check between addon definitions; it does not inspect
 SavedVariables.
 
 Saved rules are checked in every profile's `trackedRules`, including
-account-wide and character profiles. An account-wide list backup, when
-present, has its own `trackedRules`:
+account-wide and character profiles:
 
 ```text
 InventoryCompanion_SavedVariables.Default["<account>"]["$AccountWide"].trackedRules
 InventoryCompanion_SavedVariables.Default["<account>"]["<profile key>"].trackedRules
-InventoryCompanion_SavedVariables.Default["<account>"]["<profile key>"].accountWideListBackup.trackedRules
 ```
 
 [`FindBuiltInNameCollisions()`](../../../Tracking/ItemDatabase.lua) builds a

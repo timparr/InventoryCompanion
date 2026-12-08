@@ -20,10 +20,6 @@ local function Setup()
     this.character = { useCharacterItemList = false }
     this.GetAutoCategoryProfile = function() return profile end
     this.ValidateFCOCleanupProfile = function() end
-    this.ValidateAccountWideListBackup = function(backup, path)
-        assert(type(backup) == "table" and type(backup.trackedRules) == "table",
-            path .. ".trackedRules must be a table")
-    end
     this.GetRuntimeRules = function()
         local rules = {}
         for key, rule in pairs(profile.trackedRules) do
@@ -160,7 +156,7 @@ function GetFCOItemSaverTests()
         assert(table.concat(profile.autoCategoryOrder.contexts.backpack.display, ",") == "ic:custom")
     end)
 
-    Add("FCO turn-off clears groups and references from every profile and backup", function()
+    Add("FCO turn-off clears groups and references from every profile", function()
         local profile, saved = Setup()
         this.accountWide.fcoIntegrationState = "enabled"
         this.FCOItemSaver.AddTestGroups()
@@ -169,17 +165,11 @@ function GetFCOItemSaverTests()
                 __ic_fco_sell_vendor = { markerConditions = { include = { 2 }, exclude = {} } } },
             autoCategoryOrder = NewOrder(),
         }
-        other.accountWideListBackup = {
-            fcoTestGroupsCreated = true, trackedRules = {
-                __ic_fco_sell_guild = { markerConditions = { include = { 3 }, exclude = {} } } },
-            autoCategoryOrder = NewOrder(),
-        }
         saved.Default.other = { character = other }
         this.FCOItemSaver.TurnOff()
         assert(this.accountWide.fcoIntegrationState == "off")
-        assert(profile.trackedRules.__ic_fco_deconstruct == nil and other.trackedRules.__ic_fco_sell_vendor == nil
-            and other.accountWideListBackup.trackedRules.__ic_fco_sell_guild == nil)
-        assert(other.fcoTestGroupsCreated == false and other.accountWideListBackup.fcoTestGroupsCreated == false)
+        assert(profile.trackedRules.__ic_fco_deconstruct == nil and other.trackedRules.__ic_fco_sell_vendor == nil)
+        assert(other.fcoTestGroupsCreated == false)
         assert(next(this.preLoadedRulesets) == nil)
     end)
 
@@ -198,14 +188,6 @@ function GetFCOItemSaverTests()
         order.hidden["ic:custom"] = true
         order.hidden["ic:original"] = true
         order.displayPositions["ic:original"] = 2
-        local backup = { trackedRules = {
-            backupCustom = { markerConditions = { include = { 3 }, exclude = {} } },
-            original = { markerConditions = { include = { 1 }, exclude = {} }, display = { show = false } },
-            keep = { patterns = { "unchanged" } },
-        }, autoCategoryOrder = NewOrder() }
-        backup.autoCategoryOrder.contexts.bank.display = { "ic:original" }
-        backup.autoCategoryOrder.contexts.bank.hidden["ic:original"] = true
-        saved.Default.other = { character = { accountWideListBackup = backup } }
         local removed
         this.AutoCategoryIntegration.PreflightDeletedFCOGroups = function(keys) removed = keys; return {} end
         this.FCOItemSaver.TurnOff()
@@ -218,10 +200,6 @@ function GetFCOItemSaverTests()
             and order.hidden["ic:custom"] == nil and order.hidden["ic:original"] == true
             and order.displayPositions["ic:original"] == 2)
         assert(removed.custom and not removed.original)
-        assert(backup.trackedRules.backupCustom == nil and backup.trackedRules.original == nil
-            and backup.trackedRules.keep.patterns[1] == "unchanged"
-            and backup.autoCategoryOrder.contexts.bank.display[1] == "ic:original"
-            and backup.autoCategoryOrder.contexts.bank.hidden["ic:original"])
         assert(FCOIS.markedItems[1] and FCOIS.markedItems[2] and FCOIS.markedItems[3])
     end)
 
@@ -352,20 +330,5 @@ function GetFCOItemSaverTests()
         assert(uninitialized.trackedRules == nil and uninitialized.autoCategoryOrder == nil)
     end)
 
-    Add("FCO turn-off validates retained backups before mutating any profile", function()
-        local _, saved = Setup()
-        this.accountWide.fcoIntegrationState = "enabled"
-        local earlier = { fcoTestGroupsCreated = true,
-            trackedRules = { __ic_fco_deconstruct = {} }, autoCategoryOrder = NewOrder() }
-        saved.Default.account.earlier = earlier
-        local later = { fcoTestGroupsCreated = true, trackedRules = {}, autoCategoryOrder = NewOrder(),
-            accountWideListBackup = { fcoTestGroupsCreated = true, trackedRules = false } }
-        saved.Default.account.later = later
-        local ok, failure = pcall(this.FCOItemSaver.TurnOff)
-        assert(not ok and tostring(failure):find("accountWideListBackup.trackedRules must be a table", 1, true))
-        assert(earlier.fcoTestGroupsCreated == true and earlier.trackedRules.__ic_fco_deconstruct
-            and this.accountWide.fcoIntegrationState == "enabled",
-            "Malformed retained backup must not allow earlier profile deletion")
-    end)
     return tests
 end

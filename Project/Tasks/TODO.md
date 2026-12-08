@@ -19,8 +19,8 @@ material, not approved implementation scope.
 ## Section A: 🛠️ In Progress & Immediate Tasks
 
 - No immediate tasks listed. FCO marker editing, Debug Key acceptance checks,
-  installation identity, selective-test isolation, Item Transfer Groups (D12)
-  and Group Pattern Filters (D9) are completed and archived;
+  installation identity, selective-test isolation, Item Transfer Groups (D12),
+  Group Pattern Filters (D9) and Group Summaries (D11) are completed and archived;
   see the [completed-work index](../DevDocs/Archive/CompletedWork.md).
   Actual schema-11 to schema-15 migration passed on 26 November 2026.
   Actual schema-15 to schema-16 migration passed release UAT on 5 December 2026;
@@ -62,6 +62,9 @@ material, not approved implementation scope.
 - **C5. Column Heading Tooltips:** Add helpful tooltips to column headings
   where their purpose may not be obvious. Groups and Quick Transfers headings
   were addressed; other headings remain to assess.
+- **C6. Friendly Icon Names:** Give picker icons readable names and show the
+  selected name instead of its texture path in the icon picker. Continue saving
+  texture paths; show the path for older or custom icons without a known name.
 ---
 
 ## Section D: 🚀 Features Roadmap (Pending)
@@ -82,12 +85,6 @@ material, not approved implementation scope.
   house chests showing nicknames and stack states.
 - **D8. Wizard's Wardrobe Integration:** Add gear set checks, quick deposit
   keybinds, and inter-character gear sync.
-- **D11. Group Summaries:** Explore fixed header-only group rows on the Item
-  Tracker and single group values on the Currency Panel, without individual item
-  rows. Requested locations: "backpack/bag"; clarify the intended location split.
-  Consider renaming the Currency Panel to Summary Panel if it includes broader
-  item/group summaries. See the
-  [draft specification](<../DevDocs/Work In Progress/GroupSummaries/001 GroupSummaries - Specification.md>).
 ---
 
 ## Section E: 🏗️ Post-V1 Refactoring Tickets

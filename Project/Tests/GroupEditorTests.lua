@@ -205,6 +205,183 @@ function this.GetGroupEditorTests()
         assert(this.accountWide.trackedRules.default == nil)
     end)
 
+    local function AddIconTest(name, run)
+        Add(name, function()
+            local previous = {
+                version = this.SettingsVersion,
+                picker = this.IconPicker,
+                snapshot = this.TrackingSnapshot,
+                currency = this.RefreshCurrencyPanel,
+                events = this.UpdateEventRegistry,
+                items = this.RefreshTrackedItemsEditor,
+                autoCategory = this.RefreshAutoCategoryEditor,
+                grid = this.InitializeCurrencyGridColumns,
+            }
+            local picker = { cancellations = 0 }
+            local refreshes = { snapshot = 0, currency = 0, events = 0, requested = 0 }
+            function picker.Open(icon, color, confirm, cancel)
+                assert(not picker.draft, "Picker already open")
+                picker.draft = { icon = icon, color = color, confirm = confirm, cancel = cancel }
+            end
+            function picker.Cancel()
+                picker.cancellations = picker.cancellations + 1
+                local draft = picker.draft
+                picker.draft = nil
+                if draft then draft.cancel() end
+            end
+            function picker.Confirm(icon, color)
+                local draft = assert(picker.draft, "No active picker draft")
+                picker.draft = nil
+                draft.confirm(icon, color)
+            end
+            this.SettingsVersion = 17
+            this.IconPicker = picker
+            this.TrackingSnapshot = {
+                UpdateConsumers = function() refreshes.snapshot = refreshes.snapshot + 1 end,
+                GetSnapshot = function() return picker.snapshot end,
+                RequestRefresh = function() refreshes.requested = refreshes.requested + 1 end,
+            }
+            this.RefreshCurrencyPanel = function() refreshes.currency = refreshes.currency + 1 end
+            this.InitializeCurrencyGridColumns = function() end
+            this.UpdateEventRegistry = function() refreshes.events = refreshes.events + 1 end
+            this.RefreshTrackedItemsEditor, this.RefreshAutoCategoryEditor = function() end, function() end
+            this.accountWide.PanelSettings = { Currency = { summaryOrder = {} } }
+            this.character.PanelSettings = { Currency = { summaryOrder = {} } }
+            this.EndEditorVisit(InventoryCompanion_GroupsWindow)
+            local ok, err = pcall(function() run(picker, refreshes) end)
+            picker.Cancel()
+            this.EndEditorVisit(InventoryCompanion_GroupsWindow)
+            this.SettingsVersion = previous.version
+            this.IconPicker = previous.picker
+            this.TrackingSnapshot = previous.snapshot
+            this.RefreshCurrencyPanel = previous.currency
+            this.InitializeCurrencyGridColumns = previous.grid
+            this.UpdateEventRegistry = previous.events
+            this.RefreshTrackedItemsEditor = previous.items
+            this.RefreshAutoCategoryEditor = previous.autoCategory
+            if not ok then error(err) end
+        end)
+    end
+
+    local function IconControl(name)
+        return GetControl(Right("IconSettings"), name)
+    end
+
+    local function SetAutomatic(value)
+        local control = IconControl("Automatic")
+        control.toggle(control, value)
+    end
+
+    AddIconTest("Group editor icon picker saves icon and color and refreshes consumers", function(picker, refreshes)
+        this.RefreshGroupsEditor()
+        assert(IconControl("Preview").hidden)
+        assert(IconControl("Automatic").checked and not IconControl("Choose").enabled)
+        SetAutomatic(false)
+        assert(not IconControl("Automatic").checked and IconControl("Choose").enabled)
+        assert(this.accountWide.trackedRules.default == nil, "A pending choice must not be saved")
+        Click(IconControl("Choose"))
+        assert(picker.draft and picker.draft.icon == nil and picker.draft.color == nil)
+        local color = { 0.2, 0.3, 0.4, 1 }
+        local events = refreshes.events
+        local trackerRefreshes = hudRefreshes
+        picker.Confirm("Custom/icon.dds", color)
+        local saved = this.accountWide.trackedRules.default
+        assert(saved.icon == "Custom/icon.dds" and this.SavedValuesEqual(saved.iconColor, color))
+        color[1] = 0.9
+        assert(saved.iconColor[1] == 0.2, "Saved color must not alias the picker draft")
+        assert(refreshes.snapshot == 1 and refreshes.currency == 1 and refreshes.events > events)
+        assert(hudRefreshes == trackerRefreshes + 1 and refreshes.requested == 1,
+            "A pending snapshot must be replaced and the tracker refreshed")
+        assert(not IconControl("Preview").hidden and IconControl("Preview").texture == saved.icon)
+        assert(IconControl("Preview").color[2] == 0.3)
+        Click(IconControl("Choose"))
+        assert(picker.draft.icon == saved.icon and this.SavedValuesEqual(picker.draft.color, saved.iconColor),
+            "Reopening must use the current saved selection")
+    end)
+
+    AddIconTest("Group editor icon automatic mode retains and restores manual selection", function(picker, refreshes)
+        this.SetRuleIcon("default", "Custom/icon.dds", { 0.2, 0.4, 0.6, 1 })
+        this.UpdateRuleFlag("default", "notify", true)
+        this.RefreshGroupsEditor()
+        SetAutomatic(true)
+        local saved = this.accountWide.trackedRules.default
+        assert(saved.iconAutomatic == true and saved.icon == "Custom/icon.dds"
+            and saved.iconColor[2] == 0.4 and saved.display.notify == true)
+        assert(IconControl("Automatic").checked and not IconControl("Choose").enabled and IconControl("Preview").hidden)
+        assert(refreshes.snapshot == 1 and refreshes.currency == 1)
+        this.InvalidateRuleCache()
+        this.ValidateSavedRuleProfiles()
+        this.RefreshGroupsEditor()
+        assert(this.GetActiveTrackedRules(true).default.iconAutomatic and IconControl("Automatic").checked)
+        SetAutomatic(false)
+        assert(saved.iconAutomatic == nil and saved.icon == "Custom/icon.dds" and saved.iconColor[2] == 0.4)
+        assert(not IconControl("Automatic").checked and IconControl("Choose").enabled)
+        assert(not IconControl("Preview").hidden and IconControl("Preview").texture == saved.icon)
+        Click(IconControl("Choose"))
+        picker.Cancel()
+        assert(not IconControl("Automatic").checked and saved.icon == "Custom/icon.dds")
+    end)
+
+    AddIconTest("Group editor cancels a first icon choice without saving manual mode", function(picker)
+        this.RefreshGroupsEditor()
+        SetAutomatic(false)
+        this.RefreshGroupsEditor()
+        assert(not IconControl("Automatic").checked and IconControl("Choose").enabled)
+        Click(IconControl("Choose"))
+        picker.Cancel()
+        assert(IconControl("Automatic").checked and not IconControl("Choose").enabled)
+        assert(this.accountWide.trackedRules.default == nil)
+        SetAutomatic(false)
+        SetAutomatic(true)
+        assert(IconControl("Automatic").checked and this.accountWide.trackedRules.default == nil)
+        SetAutomatic(false)
+        InventoryCompanion_GroupsWindow.handlers.OnEffectivelyHidden()
+        InventoryCompanion_GroupsWindow.handlers.OnEffectivelyShown()
+        assert(IconControl("Automatic").checked and not IconControl("Choose").enabled
+            and this.accountWide.trackedRules.default == nil)
+    end)
+
+    AddIconTest("Group editor icon picker cancels stale group profile and close", function(picker)
+        this.CreateCustomRule("other", "Other")
+        this.RefreshGroupsEditor()
+        SetAutomatic(false)
+        Click(IconControl("Choose"))
+        local staleAction = IconControl("Automatic").toggle
+        Click(controls["InventoryCompanion_GroupRow_2"])
+        assert(picker.draft == nil and picker.cancellations == 1)
+        assert(not pcall(staleAction, nil, true), "Old group action must reject the new selection")
+        assert(this.accountWide.trackedRules.default == nil and this.accountWide.trackedRules.other.icon == nil)
+
+        SetAutomatic(false)
+        Click(IconControl("Choose"))
+        this.character.useCharacterItemList = true
+        this.RefreshGroupsEditor()
+        assert(picker.draft == nil and picker.cancellations == 2, "Changing profile must cancel the picker")
+        this.character.useCharacterItemList = false
+        this.RefreshGroupsEditor()
+        SetAutomatic(false)
+        Click(IconControl("Choose"))
+        InventoryCompanion_GroupsWindow.handlers.OnEffectivelyHidden()
+        assert(picker.draft == nil and picker.cancellations == 3, "Closing must cancel the picker")
+        assert(this.accountWide.trackedRules.other.icon == nil)
+    end)
+
+    AddIconTest("Group editor icon undo restores opening state without losing summary order", function(picker, refreshes)
+        this.SetRuleIcon("default", "Custom/original.dds", { 0.1, 0.2, 0.3, 1 })
+        this.SetRuleSummaryShow("default", "bag")
+        this.accountWide.PanelSettings.Currency.summaryOrder = { "group:default" }
+        this.RefreshGroupsEditor()
+        Click(IconControl("Choose"))
+        picker.Confirm("Custom/changed.dds", { 0.7, 0.8, 0.9, 1 })
+        assert(not GetControl(InventoryCompanion_GroupsWindow, "BtnUndo").hidden)
+        Click(GetControl(InventoryCompanion_GroupsWindow, "BtnUndo"))
+        local saved = this.accountWide.trackedRules.default
+        assert(saved.icon == "Custom/original.dds" and saved.iconColor[1] == 0.1)
+        assert(saved.summary.show == "bag" and this.accountWide.PanelSettings.Currency.summaryOrder[1] == "group:default")
+        assert(IconControl("Preview").texture == "Custom/original.dds")
+        assert(refreshes.currency >= 2)
+    end)
+
     Add("Group transfer filters remove the selected row and details without selecting a replacement", function()
         this.CreateCustomRule("other", "Other")
         this.SetRuleTransferEnabled("default", true)

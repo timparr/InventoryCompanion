@@ -20,7 +20,7 @@ Core/AutoCategoryInvestigation.lua
 Core/Constants.lua
 Core/ContextMenus.lua
 Core/Settings.lua
-Core/Scanning.lua
+Core/InventoryScanner.lua
 Core/FCOItemSaver.lua
 Core/AcceptanceTests.lua
 
@@ -38,15 +38,19 @@ Tracking/EditPanelCurrenciesTab.xml
 Tracking/EditPanelGroupsTab.xml
 Tracking/EditPanelAutoCategoryTab.xml
 Tracking/CurrencyPanel.xml
+Tracking/IconPicker.xml
 
 Tracking/ItemFilters.lua
 Tracking/ItemDatabase.lua
-Tracking/PreparedScanning.lua
+Tracking/TrackingSnapshot.lua
 Tracking/PanelLayout.lua
 Tracking/AutoCategoryIntegration.lua
 Tracking/EditPanelTabManager.lua
 Tracking/EditPanelCurrenciesTab.lua
 Tracking/EditPanelItemsTab.lua
+Tracking/IconPickerCatalog.lua
+Tracking/IconTextureBounds.lua
+Tracking/IconPicker.lua
 Tracking/EditPanelGroupsTab.lua
 Tracking/EditPanelAutoCategoryTab.lua
 

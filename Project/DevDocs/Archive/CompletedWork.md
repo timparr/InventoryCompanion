@@ -24,6 +24,18 @@ specifications may also be retained with their archived records. Active work liv
 
 ## Verified Addon Work
 
+- **Group Summaries (D11):** Tim requested completion and archive on 8 December
+  2026. Adds heading-only tracker groups, Summary Panel group counts and a
+  categorized icon picker. Tim confirmed the picker drag fix and reviewed the
+  icon-size grid; the temporary grid was removed and the normal Debug Key
+  restored. The offline suite passed 572/572 and generator tests passed 3/3;
+  independent cleanup review found no significant issues. Acceptance does not
+  certify unperformed in-game checks; actual
+  older-schema backup migration remains required for release UAT. See the
+  [specification](<GroupSummaries/001 GroupSummaries - Specification.md>),
+  [implementation record](<GroupSummaries/002 GroupSummaries - Implementation Plan.md>)
+  and [wash-up](<GroupSummaries/003 GroupSummaries - Post-Implementation Wash-Up.md>).
+
 - **Quieter Panels and Quick Controls (F3, F15, F18, D5):** Accepted
   and archived at Tim's request on 3 December 2026. Adds the currency editor,
   panel visibility controls and first-run defaults, and refines the shared

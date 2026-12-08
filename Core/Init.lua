@@ -3,7 +3,7 @@ InventoryCompanion = {
 	DisplayName = "Inventory Companion",
     Author = "@Tim-P",
     Version = "1.10.1",
-    SettingsVersion = 16,
+    SettingsVersion = 17,
     SettingsName = "InventoryCompanion_SavedVariables_dev",
 }
 local this = InventoryCompanion
@@ -104,6 +104,7 @@ local function Initialize()
     this.InitializeItemTransfersPanel()
     this.CreateSettingsPanel()
     this.PanelLayout.CompleteInitialization()
+    if this.SettingsVersion >= 17 then this.TrackingSnapshot.UpdateConsumers() end
     this.UpdateEventRegistry()
 
     this.state.isLoaded = true
@@ -173,19 +174,6 @@ SLASH_COMMANDS["/iccleanautocategory"] = function()
     d(string.format("[InventoryCompanion] Cleared AutoCategory integration data from %d @Tim-P IC profile(s) and removed %d IC-owned AutoCategory assignment(s). Other accounts and unrelated settings were preserved. Run /reloadui to finish.", profiles, assignments))
 end
 
-SLASH_COMMANDS["/iclistbackup"] = function(arguments)
-    local action = type(arguments) == "string" and arguments:lower():match("^%s*(.-)%s*$") or ""
-    if action == "save" then
-        this.SaveAccountWideListBackup()
-        d("[InventoryCompanion] Saved the account-wide tracked lists and AutoCategory choices. Character-specific lists and other settings were not changed.")
-    elseif action == "recover" then
-        this.RestoreAccountWideListBackup()
-        d("[InventoryCompanion] Restored the account-wide tracked lists and AutoCategory choices. Run /reloadui to resynchronize AutoCategory.")
-    else
-        d("Usage: /iclistbackup save | /iclistbackup recover")
-    end
-end
-
 SLASH_COMMANDS["/icactest"] = function(arguments)
     local action = arguments:lower():match("^%s*(.-)%s*$")
     if action == "inject" then
@@ -216,7 +204,7 @@ function this.RunWritInvestigation()
     if context and context.key == "houseBank" then
         bags[#bags + 1] = context.bagId
     end
-    local contents = this.Scanning.GetBagContents(bags)
+    local contents = this.InventoryScanner.GetBagContents(bags)
     local byItemId, writs = {}, {}
     for _, item in ipairs(contents) do
         if GetItemLinkItemType(item.link) == ITEMTYPE_MASTER_WRIT then

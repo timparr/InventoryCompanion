@@ -23,6 +23,52 @@ Bold the investigation and decision labels so the type of work is easy to scan.
 |---|---|---|
 | Q1 | <Unanswered question> | **Investigation** / **Behavior decision** / **Logic/data-design decision:** <Specify the evidence or choice needed, including a sequence where necessary, not the blocking phase.> |
 
+## Scope Creep Check
+
+List every existing Lua file expected to change, including tests. Distinguish
+the planned edit from responsibilities added or removed: changing an existing
+behavior, such as updating a schema-version value, does not by itself change
+the file's role. Write `None` when the edit remains within its current role.
+Mark whether its responsibilities change and briefly describe additions,
+removals or transfers. List new Lua paths separately, including rename
+destinations, and identify their origin. Keep all three tables aligned with
+the implementation tasks and revisit them if scope or file ownership changes.
+
+For the existing-file tables:
+
+- **.lua file:** the current file path; show the destination as well if renamed.
+- **Existing responsibilities:** what the file already does, based on the
+  current implementation.
+- **Planned changes:** the edits this work requires, including changes within
+  existing responsibilities.
+- **Responsibilities added or removed:** roles the file gains, loses or
+  transfers; `None` if its role is unchanged.
+- **Changed scope:** `Yes` with a brief description of the role change, or
+  `No` if its responsibilities remain the same.
+
+For new Lua files, **.lua file** is the new path, **Origin** identifies a new
+module or its rename source, and **Intended responsibilities** describes
+its planned role. Include rename destinations here as well as their existing
+source files in the tables above.
+
+### Changed scope
+
+| .lua file | Existing responsibilities | Planned changes | Responsibilities added or removed | Changed scope |
+|---|---|---|---|---|
+| <path> | <Current role> | <Edit required by this work> | <Responsibilities added or removed> | Yes: <Scope change> |
+
+### No change in scope
+
+| .lua file | Existing responsibilities | Planned changes | Responsibilities added or removed | Changed scope |
+|---|---|---|---|---|
+| <path> | <Current role> | <Edit within current role> | None | No |
+
+### New Lua files
+
+| .lua file | Origin | Intended responsibilities |
+|---|---|---|
+| <new path> | <New module or rename from existing path> | <Role required by this work> |
+
 Use the [feature development process](../FeatureDevelopment.md). Keep this plan
 aligned with the spec during discussion, but do not silently change requirements.
 When copied into the feature folder, change this process link to
@@ -73,6 +119,22 @@ and downgrade protection, or link to their detailed contracts below.>
 internal fail-fast assumptions; external failures, cleanup/rollback, and
 preservation. Refer to the SavedVariables section rather than repeating its
 structure. Mark irrelevant sections N/A with a reason.>
+
+## New textures
+
+Record whether this work adds texture paths. If none are added, write `N/A`.
+For each new texture, record whether it should be offered in the group icon
+picker and whether Summary Panel normalization applies. Do not add unrelated UI
+textures to the picker or bounds table merely because this section exists.
+For applicable paths, record actual catalog and generated-bounds status, source
+DDS availability, and in-game visual verification; leave unfinished work
+`PENDING`. Follow the [texture instructions](../../DevDocs/README.md).
+When copying this template into a feature folder, rebase that link to
+`../../README.md`.
+
+| Texture path | Picker catalog | Summary bounds | Source DDS / generator | In-game appearance |
+|---|---|---|---|---|
+| <Path or N/A> | <Category and status / N/A> | <Status / N/A> | <Source and result / N/A> | PENDING / N/A |
 
 ## Implementation tasks
 

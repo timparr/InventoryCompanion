@@ -33,7 +33,7 @@ as details are settled.
 | D5 | Global panel visibility | Hide or show panels normally visible outside scenes. | One account-wide **Hide All Panels** toggle in top-level settings, also toggled by a hotkey. Either control can restore hidden panels; individual panel settings stay unchanged. |
 
 Group summaries and the Debug Panel are separate:
-[group-summary spec](<../../Work In Progress/GroupSummaries/001 GroupSummaries - Specification.md>)
+[group-summary spec](<../GroupSummaries/001 GroupSummaries - Specification.md>)
 and [Debug Panel spec](<../../Work In Progress/DebugPanel/001 DebugPanel - Specification.md>).
 C1 and F8 are not part of this feature set.
 

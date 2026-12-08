@@ -3,6 +3,11 @@
 		<Control name="InventoryCompanion_ItemTrackerRow_Multi_Template" virtual="true" mouseEnabled="true">           
             <Dimensions x="320" y="22" />
             <Controls>
+                <Texture name="$(parent)Divider" color="FFFFFF" alpha="0.18" mouseEnabled="false" hidden="true">
+                    <Dimensions y="1" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)" relativePoint="TOPLEFT" offsetY="-1" />
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)" relativePoint="TOPRIGHT" offsetY="-1" />
+                </Texture>
                 <!-- Visual Expand Indicator (not clickable on its own) -->
                 <Texture name="$(parent)ExpandIcon" mouseEnabled="false">
                     <Dimensions x="18" y="18" />

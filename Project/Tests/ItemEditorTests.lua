@@ -91,7 +91,7 @@ this.UpdateEditorLayout = function() end
 this.UpdateEventRegistry = function() registryUpdates = registryUpdates + 1 end
 this.RefreshItemTrackerPanel = function() trackerRefreshes = trackerRefreshes + 1 end
 this.GetTrackedItemCount = function() return 0 end
-this.Scanning = { GetBagContents = function(bags, predicate)
+this.InventoryScanner = { GetBagContents = function(bags, predicate)
     local result = {}
     for _, item in ipairs(inventory) do
         if predicate(item) then table.insert(result, item) end
@@ -506,6 +506,29 @@ function this.GetItemEditorTests()
             assert(display.notifyChat == choice[2] and display.notifyHud == choice[3] and display.group)
             assert(InventoryCompanion_ItemRowOptions.hidden)
         end
+    end)
+
+    Add("Item editor chooses all three group display modes", function()
+        local oldVersion = this.SettingsVersion
+        local ok, failure = pcall(function()
+            this.SettingsVersion = 17
+            this.InvalidateRuleCache()
+            this.RefreshTrackedItemsEditor()
+            Handler(1, "Grouping")()
+            Equal(Option(3).text, "Heading only", "Heading-only choice is offered")
+            SetOption(3)
+            Equal(this.GetRuntimeRules().default.display.displayMode, "headingOnly", "Heading-only mode is saved")
+            Equal(Detail(1, "Grouping").text, "Heading only", "Heading-only mode is displayed")
+            Handler(1, "Grouping")()
+            SetOption(2)
+            Equal(this.GetRuntimeRules().default.display.displayMode, "ungrouped", "Ungrouped mode is saved")
+            Handler(1, "Grouping")()
+            SetOption(1)
+            Equal(this.GetRuntimeRules().default.display.displayMode, "grouped", "Grouped mode is restored")
+        end)
+        this.SettingsVersion = oldVersion
+        this.InvalidateRuleCache()
+        assert(ok, failure)
     end)
 
     Add("Item editor choices promote an untracked item only when changed", function()

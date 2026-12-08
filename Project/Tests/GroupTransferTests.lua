@@ -64,7 +64,7 @@ local function CreateGroupTransferEnvironment()
             assert(rule == env.rule and bag and slot ~= nil, "Matcher needs runtime rule and slot")
             return link ~= "nonmatch"
         end,
-        Scanning = {
+        InventoryScanner = {
             GetBagContents = function(bags)
                 env.scans = env.scans + 1
                 env.scanCursors[#env.scanCursors + 1] = env.cursor

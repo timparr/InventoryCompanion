@@ -8,21 +8,23 @@ Inventory Companion is an Elder Scrolls Online addon for inventory transfers, it
 [*]In ESO, open [B]Settings > Add-Ons > Inventory Companion[/B] to change addon options.
 [*]Open [B]Tracking[/B] under [B]Manage[/B] in the addon settings, or open [B]Manage Tracking[/B] from the tracker panel's right-click menu, its edit icon, or the key assigned to [B]Show/Hide Tracking Settings[/B] under [B]Settings > Controls > Keybindings > Inventory Companion[/B].
 [*]Assign [B]Show/Hide Item Tracking Panel[/B] in the same keybindings section to toggle the tracker HUD. This changes the same saved visibility setting as [B]Show Tracked Items Panel[/B]; the panel can still appear temporarily while editing or interacting with items.
-[*]Use [B]Tracking[/B], [B]Currencies[/B], [B]Groups[/B] and [B]AutoCategory[/B] to switch editor views. Grouping, Show In and Notify column headings identify the clickable tracking summaries. Right-click the tracker HUD for quick display options.
+[*]Use [B]Tracking[/B], [B]Summary[/B], [B]Groups[/B] and [B]AutoCategory[/B] to switch editor views. Grouping, Show In and Notify column headings identify the clickable tracking summaries. Right-click the tracker HUD for quick display options.
 [/LIST]
 
 [SIZE="4"][B]Show currency and inventory resources[/B][/SIZE]
 
 [LIST=1]
-[*]Open the [B]Currencies[/B] editor from [B]Manage Tracking[/B] or the addon settings. Click a split currency's [B]Show[/B] to choose its character and bank balances; click an account-wide currency or space row's [B]Show[/B] to toggle it directly.
-[*]Rows with Show None are grouped under [B]Not shown[/B] when the editor opens. A changed row stays in its current group during that visit; use its [B]-[/B] or [B]+[/B] to move it between groups without changing its preferences. Reopening regroups the rows.
-[*]Select shown rows and use their arrows or the movement toolbar to reorder them. Hold Shift to select multiple rows. [B]Select block[/B] expands selected runs of currencies or capacity rows, and [B]Clear[/B] clears the selection.
-[*]In [B]Currency Summary Panel[/B] settings, [B]Show Empty Currencies[/B] keeps currencies with a zero balance in the panel. Turn it off to show only currencies with a positive balance in at least one selected location.
-[*]In [B]Currency Summary Panel[/B] settings, [B]Show Currency Summary Panel[/B] controls the selected profile's panel without changing its resources or notifications. [B]Grid Columns[/B] changes its columns without changing resource order; the maximum reflects resources available at logon/reload.
-[*]Drag the currency panel to move it. Right-click it to toggle whether zero-balance currencies are shown.
+[*]Open the [B]Summary[/B] editor from [B]Manage Tracking[/B] or the addon settings. Click a split currency's [B]Show[/B] to choose its character and bank balances; click an account-wide currency or space row's [B]Show[/B] to toggle it directly.
+[*]Choose a group at the bottom and select [B]Bag[/B], [B]Bank[/B] or [B]Both[/B] under Show. Bank includes the standard bank, subscriber bank and craft bag. Both shows separate bank and bag counts, identified by icons, as do character and bank currency balances. Each matching group counts items independently. Set a group to None to remove it; its row remains available until the editor closes.
+[*]In [B]Groups[/B], uncheck [B]Inventory Companion chooses[/B] to select a group icon and color for the Summary and Item Tracker. Browse icons by category or use All; the picker includes ESO textures from FCO ItemSaver without requiring it. The picker can reset the color; cancel discards its changes. Automatic selection retains your manual choice for when you switch back.
+[*]Currency and capacity rows with Show None are grouped under [B]Not shown[/B] when the editor opens. A changed resource row stays in its current group during that visit; use its [B]-[/B] or [B]+[/B] to move it without changing its preferences. Reopening regroups the rows.
+[*]Select shown rows and use their arrows or the movement toolbar to reorder them. Hold Shift to select multiple rows. [B]Select block[/B] expands selected runs of the same kind, and [B]Clear[/B] clears the selection.
+[*]In [B]Summary Panel[/B] settings, [B]Show Empty Entries[/B] keeps zero-balance currencies and empty groups in the panel.
+[*][B]Show Summary Panel[/B] controls the selected profile's panel without changing its entries or notifications. [B]Grid Columns[/B] changes its columns without changing entry order.
+[*]Drag the Summary Panel to move it. Right-click it to toggle empty entries.
 [/LIST]
 
-The Currency Summary Panel and [B]Standalone Progress Bars[/B] are independent. The progress-bar settings let you show or hide a separate bar for backpack space, bank space, or a supported capped currency. Drag a bar to reposition it. Its advanced settings control warning and danger thresholds and the normal bar color; shared alert colors control warning and danger colors.
+The Summary Panel and [B]Standalone Progress Bars[/B] are independent. The progress-bar settings let you show or hide a separate bar for backpack space, bank space, or a supported capped currency. Drag a bar to reposition it. Its advanced settings control warning and danger thresholds and the normal bar color; shared alert colors control warning and danger colors.
 
 [B]First installation:[/B] Backpack and bank progress bars start visible. The tracker shows Motifs and Crafting Recipes without alerts; Rare Mats and Harvested Materials alert in chat and on the HUD without showing in the tracker. Gold alerts in chat only. Character and bank gold and character Tel Var are selected; zero-balance currencies and empty tracked items are hidden, and the tracker shows up to five rows. Existing profiles are not reset to these choices.
 
@@ -41,7 +43,7 @@ There are two different kinds of Notify settings:
 
 [LIST]
 [*][B]Item or group Notify:[/B] In the tracked-items editor, click [B]Notify[/B] and choose HUD, Chat, Both, or None for backpack/craft-bag gains. The menu closes after selection. The detail beneath Notify shows the current choice; None uses the normal inactive coloring. An item can notify without being displayed, even when the tracker panel is hidden. Individually tracked items and matching groups combine their destination requests into one notification per gain. Use the [B]Notify[/B] filter to find entries with either destination enabled.
-[*][B]Currency or capacity Notify:[/B] In the [B]Currencies[/B] editor, click [B]Notify[/B] to select Chat, HUD, both, or neither for each currency or space row. Notifications work even if the row or currency panel is hidden. A combined backpack/bank transfer goes once to each destination selected by either affected row. These settings are separate from item and group notifications.
+[*][B]Currency or capacity Notify:[/B] In the [B]Summary[/B] editor, click [B]Notify[/B] to select Chat, HUD, both, or neither for each currency or space row. Notifications work even if the row or Summary Panel is hidden. A combined backpack/bank transfer goes once to each destination selected by either affected row. These settings are separate from item and group notifications.
 [/LIST]
 
 The item editor's [B]Show[/B], [B]Notify[/B], [B]Inactive[/B], and [B]Untracked[/B] filters control which entries are listed for editing; they do not themselves enable or disable alerts. Click the label or checkbox to toggle a filter. [B]Untracked[/B] adds currently carried or banked items to the editor so they can be added to your tracked list.
@@ -111,7 +113,7 @@ Order changes apply to AutoCategory immediately.
 
 AutoCategory failures are recorded automatically when diagnostic logging is enabled. When recovery is needed, [B]Log error[/B] records the failure, traceback and available diagnostic context even when background logging is off. It does not retry synchronization or change your settings. Feedback beside the recovery controls and in chat confirms recording or reports an unavailable diagnostic log. Run [B]/reloadui[/B] or log out to write the recorded error to the installation's SavedVariables file.
 
-[B]Undo changes[/B] appears on Tracking, Currencies, Groups and AutoCategory only while changes differ from that panel's opening state. It restores that visit's baseline; manually reversing edits also hides the button. Closing the panel, changing panels or opening Main Settings discards its in-memory baseline. Reopening starts a new visit. Currency undo restores currency and capacity editor choices, not unrelated settings. AutoCategory undo restores only the current context and order mode, plus the context's inclusion choices shared by both modes; it does not rewind the opposite order or other contexts. If a required native category has disappeared, undo reports the problem without a partial restore.
+[B]Undo changes[/B] appears on Tracking, Summary, Groups and AutoCategory only while changes differ from that panel's opening state. It restores that visit's baseline; manually reversing edits also hides the button. Closing the panel, changing panels or opening Main Settings discards its in-memory baseline. Reopening starts a new visit. Summary undo restores Summary choices, not unrelated group icon settings. AutoCategory undo restores only the current context and order mode, plus the context's inclusion choices shared by both modes; it does not rewind the opposite order or other contexts. If a required native category has disappeared, undo reports the problem without a partial restore.
 
 The recovery panel retains attempted recovery and a last-resort [B]Reset integration[/B]. Reset warns that the previous arrangement and native exclusions will be replaced, then asks for the starting arrangement. Cancelling either dialog preserves the current configuration. Confirming rebuilds the arrangement and clears native exclusions and remembered positions, while preserving groups, items, per-area IC inclusion choices and inactive profiles.
 
@@ -187,7 +189,7 @@ Guild banks also offer partial deposit and withdrawal options when your permissi
 [SIZE="4"][B]Adjust tracker and transfer settings[/B][/SIZE]
 
 [LIST]
-[*]In [B]Item Tracker Panel[/B] settings, [B]Show Tracked Items Panel[/B] is the master visibility switch. [B]Tracker Group Threshold[/B] determines when group headers are used; below the threshold, visible entries are shown as a flat alphabetized list. [B]Multiline Item Names[/B] and [B]Show Empty Tracked Items[/B] adjust the display.
+[*]In [B]Item Tracker Panel[/B] settings, [B]Show Tracked Items Panel[/B] is the master visibility switch. [B]Tracker Group Threshold[/B] determines when ordinary group headers are used; below the threshold, visible entries are shown as a flat alphabetized list. Groups set to [B]Heading only[/B] in Tracking always appear first as compact headers. [B]Multiline Item Names[/B] and [B]Show Empty Tracked Items[/B] adjust the display.
 [*][B]Item Transfer Delay (ms)[/B] controls spacing between queued bank transfers. Lower values may make transfers faster but can risk an ESO disconnect; keep the value conservative.
 [*]In [B]Standalone Progress Bars[/B], each resource can be shown independently and has advanced threshold/color settings.
 [/LIST]

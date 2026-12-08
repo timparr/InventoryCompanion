@@ -606,7 +606,7 @@ FinishSharedTransfer = function(work, canScan, refresh)
     local failed, unconfirmed = work.failedCount, work.unconfirmedCount
     local contents
     if work.submittedCount > 0 and canScan then
-        contents = this.Scanning.GetBagContents({ BAG_BACKPACK, work.bagId })
+        contents = this.InventoryScanner.GetBagContents({ BAG_BACKPACK, work.bagId })
         local unsettled = work.settleTimedOut or work.cancelled and work.lastSubmittedMs
             and GetGameTimeMilliseconds() < TransferReadyAt(work)
         local remaining = {}
@@ -755,7 +755,7 @@ end
 
 local function MapBagContentsByName(bagId)   
     local slotMap = {}
-    local contents = this.Scanning.GetBagContents({ bagId })
+    local contents = this.InventoryScanner.GetBagContents({ bagId })
 
     d(string.format("[IC Debug] MapBagContentsByName scanning bag ID: %d (Total items found: %d)", bagId, #contents))
 
@@ -1060,7 +1060,7 @@ function this.CollectGroupTransferCandidates(profile, ruleKey, direction, contex
     if not rule then return {}, 0 end
     local sourceBags, targetBag = GetTransferBags(direction, context)
     local candidates, seen, total = {}, {}, 0
-    for _, item in ipairs(this.Scanning.GetBagContents(sourceBags)) do
+    for _, item in ipairs(this.InventoryScanner.GetBagContents(sourceBags)) do
         local slotKey = tostring(item.bagId) .. ":" .. tostring(item.slotIndex)
         if not seen[slotKey] then
             local candidate = GroupTransferCandidate(rule, direction, targetBag, item)
@@ -1207,7 +1207,7 @@ local function FinishGroupTransfer(operation, reason)
         else
             bags[#bags + 1] = operation.context.bagId
         end
-        contents = this.Scanning.GetBagContents(bags)
+        contents = this.InventoryScanner.GetBagContents(bags)
         local remaining = {}
         for _, item in ipairs(contents) do
             local uniqueId = GetTransferUniqueId(item.bagId, item.slotIndex)

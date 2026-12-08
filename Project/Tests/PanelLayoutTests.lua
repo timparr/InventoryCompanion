@@ -1,6 +1,6 @@
 local function Load()
     InventoryCompanion = {
-        state = {}, Utils = {}, accountWide = { hideAllPanels = false }, SetVisibilityTickerNeeded = function() end,
+        SettingsVersion = 16, state = {}, Utils = {}, accountWide = { hideAllPanels = false }, SetVisibilityTickerNeeded = function() end,
         StartTrackerMarkerPolling = function() end,
     }
     IsShiftKeyDown = function() return true end
@@ -88,6 +88,26 @@ end
 
 function GetPanelLayoutTests()
     return {
+        {
+            name = "Summary group alone keeps the panel visible through layout updates",
+            run = function()
+                local addon, layout, state = Fixture(nil)
+                addon.SettingsVersion = 17
+                ZO_CompassFrame.hidden = false
+                local groupVisible, updates = true, 0
+                addon.HasVisibleSummaryGroups = function() return groupVisible end
+                addon.TrackingSnapshot = { UpdateConsumers = function() updates = updates + 1 end }
+                layout.CompleteInitialization()
+                assert(not state.currency.hidden and updates > 0)
+                groupVisible = false
+                layout.UpdateVisibility()
+                assert(state.currency.hidden)
+                groupVisible = true
+                addon.accountWide.hideAllPanels = true
+                layout.UpdateVisibility()
+                assert(state.currency.hidden)
+            end,
+        },
         {
             name = "Global hide overrides preview without changing individual panel settings",
             run = function()

@@ -1,14 +1,14 @@
 # Group Summaries: feature spec
 
-Status: APPROVED - implementation plan and coding remain separate gates
-TODO item: [D11, Group Summaries](../../../Tasks/TODO.md)
+Status: COMPLETE - accepted by Tim on 2026-12-08; archived feature record
+TODO item: D11, Group Summaries; see [completed work](../CompletedWork.md)
 Owner: @Tim-P
 Updated: 2026-12-05
-Implementation plan: [Provisional implementation plan](<002 GroupSummaries - Implementation Plan.md>)
+Implementation record: [Implementation plan](<002 GroupSummaries - Implementation Plan.md>)
 
 ## Overview / proposed changelog text
 
-This describes approved behavior, not a claim that it has shipped.
+This describes delivered behavior. Publication is a separate process.
 
 - **Compact group summaries.** Choose groups to show as a single header-only
   row on the Item Tracker or as a single value on the Summary Panel.
@@ -20,10 +20,10 @@ Follow the [feature development process](../../../Processes/FeatureDevelopment.m
 ## Scope and non-goals
 
 - Add a fixed, header-only Item Tracker row for any chosen group.
-- Add a fixed, single-value Summary Panel entry for any chosen
+- Add a fixed, single-cell Summary Panel entry for any chosen
   group.
 - This work is separate from the smaller
-  [Quieter Panels and Quick Controls](<../../Archive/QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
+  [Quieter Panels and Quick Controls](<../QuieterPanelsAndQuickControls/001 QuieterPanelsAndQuickControls - Specification.md>)
   feature set.
 
 ## User experience and behavior
@@ -40,21 +40,24 @@ names. A subtle divider separates them from the regular tracker entries below;
 the background remains the same. The two lists are sorted independently, with
 the regular entries retaining their existing sorting behavior.
 
-The Summary Panel shows one value for the chosen group. A group can use
-both summary options.
+The Summary Panel shows one cell for the chosen group, with separate bank and
+bag counts when Both is selected. A group can use both summary options.
 
 Counts are quantities of individual items, not stack counts or numbers of
 distinct item types. Groups can overlap: each group counts its own matching
 items independently, including items also counted by other groups.
 Bag means the backpack. Bank includes the standard bank, ESO Plus subscriber
-bank and craft bag. Both combines the bag and bank counts.
+bank and craft bag. Both displays the bank and bag counts separately, bank first.
 
 The existing Currency Summary Panel is renamed **Summary Panel**. Its
 **Currencies** editor tab becomes **Summary**, with the title **Manage
 Summary**. Update user-facing settings labels and documentation accordingly;
 retain existing settings, panel positions and behavior.
 
-The Summary editor would have a group dropdown at the bottom and a **Show**
+Group and currency entries with separate locations show bank and bag icons;
+account-wide currencies remain unmarked.
+
+The Summary editor has a group dropdown at the bottom and a **Show**
 button aligned with the existing Show column. The dropdown offers groups not
 already shown. To add a group, the user selects **Bank**, **Bag**, or **Both**
 through Show; that choice determines where its count comes from. Existing currencies
@@ -103,51 +106,29 @@ currency-item behavior where applicable.
 
 ### Summary Panel group identification
 
-Group summaries show an icon and value in one cell, without a short name. Each
+Group summaries show an icon and count or counts in one cell, without a short name. Each
 group has icon settings configured in the Groups editor. The user can either
 let IC choose an icon based on the group's content or select an icon and color
-themselves. Automatic selection, updates and defaults follow existing behavior.
-Other panels retain their existing icon behavior. Existing panel cells show
+themselves. Automatic selection, updates and defaults follow existing behavior;
+switching to automatic retains the manual selection for later. The chosen icon
+and color are also used for tracker group headings when manual mode is active.
+Existing panel cells show
 their full resource name on hover; full group-name identification on hover is
 recommended.
 
 Tim wants the icon selection to cover common inventory concepts: scrolls and
 writs, materials, maps, stolen items, junk, potions, provisions, gear, crafted
 writ items, treasures, fenceable items, launderable items, and quest items.
-Tim accepted all 90 icons in the deduplicated tint-test comparison as the
-initial available set, including the hand, junk, fence and, for now, the red
-stolen marker. This consists of all 78 Armory icons
-`EsoUI/Art/Armory/BuildIcons/buildIcon_1.dds` through `buildIcon_78.dds`,
-plus these additional textures (numbers refer to the combined comparison):
+Tim initially accepted 90 icons, then reviewed an expanded categorized catalog
+of 283 unique ESO textures. The [wash-up](<003 GroupSummaries - Post-Implementation Wash-Up.md>)
+and [category record](<004 GroupSummaries - Icon Categories.csv>) preserve that
+review and the choices made. An earlier offline tint simulation is not an ESO
+rendering test; comprehensive in-game tint and small-size legibility checks
+remain unrecorded.
 
-- 79: `EsoUI/Art/Currency/currency_writvoucher_64.dds`
-- 80: `EsoUI/Art/Campaign/Gamepad/gp_bonusicon_scrolls.dds`
-- 82: `EsoUI/Art/Crafting/provisioner_indexicon_meat_up.dds`
-- 83: `EsoUI/Art/Inventory/Gamepad/gp_inventory_icon_consumables.dds`
-- 87: `EsoUI/Art/Inventory/Gamepad/gp_inventory_icon_weapons.dds`
-- 88: `EsoUI/Art/Inventory/inventory_stolenitem_icon.dds`
-- 91: `EsoUI/Art/Inventory/inventory_tabicon_craftbag_up.dds`
-- 92: `EsoUI/Art/Inventory/inventory_tabicon_junk_up.dds`
-- 95: `EsoUI/Art/TradingHouse/tradinghouse_potions_potionsolvent_up.dds`
-- 96: `EsoUI/Art/TradingHouse/tradinghouse_trophy_treasure_map_up.dds`
-- 97: `EsoUI/Art/Vendor/vendor_tabicon_fence_up.dds`
-- 98: `EsoUI/Art/WritAdvisor/advisor_tabicon_equip_up.dds`
-
-Earlier selections of the gamepad quest and stolen icons were represented in
-the deduplicated comparison by Armory icon 50 and the larger stolen marker 88,
-respectively. These are visual alternatives, not verified identical textures.
-Additional icons may still be needed to cover the concepts above.
-
-An offline RGB-multiplication tint simulation of the 90 retained comparison
-icons showed that the mostly white Armory icons take red, green and blue well.
-The red stolen-item marker remains red or becomes dark rather than turning
-green or blue. This is not an ESO rendering test; actual in-game tinting and
-small-size legibility remain to be verified. Tim agreed that the selection is
-enough for now and requested an in-game tint test of the icons, including
-the stolen marker; do not assume the simulation predicts ESO's actual result.
-
-For a selected icon, one picker form contains a scrollable grid of available
-icons, a color selector, and a result box showing the selection at panel size.
+For a selected icon, one picker form contains a category menu, a scrollable grid
+of available icons, a color selector, and a result box showing the selection at
+panel size. All is selected initially; other categories are alphabetical.
 Changing the color recolors the whole grid and result box so the user can
 compare icons in that color. Opening the picker retains the current icon
 selection, allowing a color-only change without choosing the icon again.
@@ -233,7 +214,7 @@ plan for an illustrative saved-variable layout and compatibility assessment.
 - Each summary counts individual items rather than stacks or distinct item
   types. An item matching multiple groups contributes to each group's count.
 - Bag counts use the backpack; bank counts include the standard bank, ESO Plus
-  subscriber bank and craft bag. Both combines bag and bank counts.
+  subscriber bank and craft bag. Both displays separate bank and bag counts.
 - A group can be added from the Summary editor and ordered alongside
   currencies and capacity entries, with Bank, Bag, Both and None Show choices
   and no Notify control.
@@ -244,12 +225,12 @@ plan for an illustrative saved-variable layout and compatibility assessment.
 - Setting an added group to None removes it from the panel and keeps its row
   temporarily available in the editor; closing the editor forgets it. Unshown
   currencies and their notification settings remain available.
-- A group summary uses one cell with an icon and value, without a short name;
+- A group summary uses one cell with an icon and count or counts, without a short name;
   in the Groups editor the user can select an icon and color or let IC choose
   an icon based on the group's content. Removing its Summary Panel entry
   preserves those group settings.
 - Automatic icon selection, updates and defaults follow existing behavior;
-  other panels retain their existing icon behavior.
+  manually selected icons and colors also appear on tracker group headings.
 - In-game testing checks icon tinting and legibility at panel size, including
   the stolen marker, and records the actual results.
 - The icon picker displays a scrollable grid recolored by its color selector,
@@ -312,8 +293,12 @@ implementation plan without changing the approved behavior.
 
 - Product discussion agreement: approved by Tim, 2026-12-05
 - Explicit spec approval: approved by Tim, 2026-12-05
-- Feature acceptance: PENDING
-- Actual acceptance evidence and disclosed limitations: PENDING
+- Feature acceptance: Tim requested completion, archive and merge on 2026-12-08.
+- Evidence and limitations: Tim confirmed the picker drag fix and reviewed the
+  icon-size grid. The [wash-up](<003 GroupSummaries - Post-Implementation Wash-Up.md>)
+  retains actual results and unperformed checks; this acceptance does not claim
+  those checks passed. Actual older-schema backup migration remains required
+  for release UAT.
 
 Spec approval does not authorize coding. Plan approval and a separate GO to code
 remain required.

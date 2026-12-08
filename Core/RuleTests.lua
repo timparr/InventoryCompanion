@@ -22,7 +22,7 @@ function this.GetRuleTests()
             name = name,
             run = function()
                 local accountWide, character, baseline = this.accountWide, this.character, this.preLoadedRulesets
-                local scanning, utils = this.Scanning, this.Utils
+                local scanning, utils = this.InventoryScanner, this.Utils
                 local transferSuppression = this.IsItemTransferNotificationSuppressed
                 this.IsItemTransferNotificationSuppressed = function() return false end
                 local globalNames = {
@@ -50,7 +50,7 @@ function this.GetRuleTests()
                 this.ValidateSavedRuleProfiles()
                 local ok, err = pcall(run)
                 this.accountWide, this.character, this.preLoadedRulesets = accountWide, character, baseline
-                this.Scanning, this.Utils = scanning, utils
+                this.InventoryScanner, this.Utils = scanning, utils
                 this.IsItemTransferNotificationSuppressed = transferSuppression
                 for _, entry in ipairs(globals) do _G[entry.key] = entry.value end
                 this.InvalidateRuleCache()
@@ -361,7 +361,7 @@ function this.GetRuleTests()
         GetItemLink = function() return "a" end
         GetItemLinkName = function(link) return link end
         IsESOPlusSubscriber = function() return false end
-        this.Scanning = { GetBagContents = function() return { { itemId = 10, count = 5 } } end }
+        this.InventoryScanner = { GetBagContents = function() return { { itemId = 10, count = 5 } } end }
         local sent = {}
         this.Utils = {
             FormatBigNumber = tostring,
@@ -674,7 +674,7 @@ function this.GetRuleTests()
         _G.IsESOPlusSubscriber = function() return false end
         local entries = { { bagId = BAG_BACKPACK, slotIndex = 0, itemId = 987654321,
             link = "item", icon = "icon", count = 2 } }
-        this.Scanning = { GetBagContents = function() return entries end }
+        this.InventoryScanner = { GetBagContents = function() return entries end }
         local warnings = 0
         this.Utils = {
             FormatBigNumber = tostring,
@@ -707,7 +707,7 @@ function this.GetRuleTests()
 
     Add("Group-first scanning counts matching stacks independently by rule and location", function()
         _G.BAG_BACKPACK, _G.BAG_BANK = 1, 2
-        local originalName, originalScanning = _G.GetItemLinkName, this.Scanning
+        local originalName, originalScanning = _G.GetItemLinkName, this.InventoryScanner
         _G.GetItemLinkName = function(link) return link end
         local contentsByBag = {
             [BAG_BACKPACK] = {
@@ -719,7 +719,7 @@ function this.GetRuleTests()
                     link = "beta", icon = "beta-icon", count = 3 },
             },
         }
-        this.Scanning = {
+        this.InventoryScanner = {
             GetBagContents = function(bagIds)
                 local contents = {}
                 for _, bagId in ipairs(bagIds) do
@@ -764,7 +764,7 @@ function this.GetRuleTests()
         List(snapshotWithoutGroupBookkeeping.ruleIndex.custom, snapshot.ruleIndex.custom,
             "Comparison scan custom rule index")
 
-        _G.GetItemLinkName, this.Scanning = originalName, originalScanning
+        _G.GetItemLinkName, this.InventoryScanner = originalName, originalScanning
     end)
 
     Add("Exclusion suffix narrows only its own group", function()
@@ -772,7 +772,7 @@ function this.GetRuleTests()
         _G.GetItemLinkName = function(link) return link == "item" and "Target +1" or nil end
         local entries = { { bagId = BAG_BACKPACK, slotIndex = 0, itemId = 987654321,
             link = "item", icon = "icon", count = 1 } }
-        this.Scanning = { GetBagContents = function() return entries end }
+        this.InventoryScanner = { GetBagContents = function() return entries end }
 
         local suffix = this.constants.RULE_PATTERN_EXCLUSION_SUFFIX
         this.UpdateRulePatterns("default", { "Target*", "Target +1" .. suffix })
@@ -919,7 +919,7 @@ function this.GetRuleTests()
             entries[index] = { bagId = BAG_BACKPACK, slotIndex = index, itemId = 990000 + index,
                 link = "Synthetic Item " .. index, icon = "icon", count = 1 }
         end
-        this.Scanning = { GetBagContents = function() return entries end }
+        this.InventoryScanner = { GetBagContents = function() return entries end }
         local warnings = 0
         this.Utils = { FormatBigNumber = tostring, UserWarning = function() warnings = warnings + 1 end }
         this.preLoadedRulesets = {}

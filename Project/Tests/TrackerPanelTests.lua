@@ -2,8 +2,8 @@ local this = InventoryCompanion
 local controls, pooled = {}, {}
 local counters, fixture
 local trackerTestDefaults = this.defaultsAccount
-local productionGetBagContents = this.Scanning.GetBagContents
-local productionReadSlot = this.Scanning.ReadSlot
+local productionGetBagContents = this.InventoryScanner.GetBagContents
+local productionReadSlot = this.InventoryScanner.ReadSlot
 local productionGetMasterItemList = this.GetMasterItemList
 local productionHandleTrackedItemInventoryUpdate = this.HandleTrackedItemInventoryUpdate
 local function NewAutoCategoryOrder()
@@ -99,7 +99,7 @@ function CreateControlFromVirtual(prefix, parent, _, index)
     counters.creations = counters.creations + 1
     local row = Control(prefix .. index, parent, 320, 22)
     row.isRow = true
-    for _, suffix in ipairs({ "ExpandIcon", "Icon", "Name", "Count" }) do
+    for _, suffix in ipairs({ "Divider", "ExpandIcon", "Icon", "Name", "Count" }) do
         local child = Control(row.name .. suffix, row, suffix == "Count" and 0 or 18, 22)
         if suffix == "Count" then child:SetAnchor(TOPRIGHT, row, TOPRIGHT, -4, 2) end
         row.children[#row.children + 1] = child
@@ -152,6 +152,7 @@ function GetItemLinkQuality() return 1 end
 function IsESOPlusSubscriber() return false end
 function ZO_ClearTable(values) for key in pairs(values) do values[key] = nil end end
 this.Utils = { FormatBigNumber = tostring }
+this.RefreshCurrencyPanel = function() end
 
 local realSetRuleFlag = this.SetRuleFlag
 this.SetRuleFlag = function(...)
@@ -183,7 +184,7 @@ local function Setup(sizes, budget, expanded, wrapped, length)
         slotRecords = { [BAG_BACKPACK] = {}, [BAG_BANK] = {}, [BAG_SUBSCRIBER_BANK] = {} },
         slotCount = { [BAG_BACKPACK] = 0, [BAG_BANK] = 0, [BAG_SUBSCRIBER_BANK] = 0 } }
     this.IsItemTransferNotificationSuppressed = function() return fixture.quietTransfer == true end
-    this.Scanning.GetBagContents = function(bagIdList, selectFunc, checkpoint)
+    this.InventoryScanner.GetBagContents = function(bagIdList, selectFunc, checkpoint)
         if not fixture.suppressScanCount then counters.scans = counters.scans + 1 end
         local contents = {}
         for _, bagId in ipairs(bagIdList) do
@@ -209,7 +210,7 @@ local function Setup(sizes, budget, expanded, wrapped, length)
         end
         return contents
     end
-    this.Scanning.ReadSlot = function(bagId, slotIndex)
+    this.InventoryScanner.ReadSlot = function(bagId, slotIndex)
         local record = fixture.slotRecords[bagId] and fixture.slotRecords[bagId][slotIndex]
         local item = record and fixture.items[record.itemId]
         local count = item and (bagId == BAG_BACKPACK and item.bagCount
@@ -270,7 +271,7 @@ local function Setup(sizes, budget, expanded, wrapped, length)
             snapshot.groups[name] = { items = fixture.groupItems[name] or {} }
         end
         fixture.suppressScanCount = true
-        local _, slotIndex = this.PreparedScanning.GetPreparedMasterItemList(trackedItems, activeRules, bagIdList)
+        local _, slotIndex = this.TrackingSnapshot.GetPreparedMasterItemList(trackedItems, activeRules, bagIdList)
         fixture.suppressScanCount = false
         return snapshot, slotIndex
     end
@@ -327,15 +328,45 @@ local function Click(name)
     end
     error("Missing group header: " .. name)
 end
-local function Equal(actual, expected)
-    assert(actual == expected, tostring(actual) .. " ~= " .. tostring(expected))
+local function Equal(actual, expected, message)
+    assert(actual == expected, (message and message .. ": " or "")
+        .. tostring(actual) .. " ~= " .. tostring(expected))
+end
+
+local function EventListenerDiagnostic()
+    local marker = assert(TrackerInGameTestSource:find(
+        'name = "Event listener transitions and refresh debounce"', 1, true))
+    local first = assert(TrackerInGameTestSource:find("run = function()", marker, true))
+        + #"run = function()"
+    local last = assert(TrackerInGameTestSource:find("                end,\n            },\n        }", first, true))
+    return assert(loadstring("local this = InventoryCompanion\n"
+        .. "return function(syntheticOriginal, Check, CheckEqual, CountEntries)\n"
+        .. TrackerInGameTestSource:sub(first, last - 1) .. "\nend"))()
+end
+
+local function CountEntries(entries)
+    local count = 0
+    for _ in pairs(entries) do count = count + 1 end
+    return count
+end
+
+local function SameValues(left, right)
+    if type(left) ~= type(right) then return false end
+    if type(left) ~= "table" then return left == right end
+    for key, value in pairs(left) do
+        if not SameValues(value, right[key]) then return false end
+    end
+    for key in pairs(right) do
+        if left[key] == nil then return false end
+    end
+    return true
 end
 
 local function WithTrackerRefreshClock(run)
     local oldClock, oldCallLater, oldRemoveCallLater = GetGameTimeMilliseconds, zo_callLater, zo_removeCallLater
     local oldSample, oldEvaluate = this.DiagnosticLog.Sample, this.EvaluateTrackerSlot
-    local oldContents = this.Scanning.GetBagContents
-    local clock, serial, pending = 0, 0, {}
+    local oldContents = this.InventoryScanner.GetBagContents
+    local clock, serial, pending = -333, 0, {}
     GetGameTimeMilliseconds = function() return clock end
     function zo_callLater(callback, delay)
         serial = serial + 1
@@ -363,7 +394,7 @@ local function WithTrackerRefreshClock(run)
     local ok, err = pcall(run, Advance, pending)
     GetGameTimeMilliseconds, zo_callLater, zo_removeCallLater = oldClock, oldCallLater, oldRemoveCallLater
     this.DiagnosticLog.Sample, this.EvaluateTrackerSlot = oldSample, oldEvaluate
-    this.Scanning.GetBagContents = oldContents
+    this.InventoryScanner.GetBagContents = oldContents
     assert(ok, err)
 end
 
@@ -394,12 +425,12 @@ local function WithTrackerInventoryTrace(run)
     this.Utils.UserError = function(chat, hud) alerts[#alerts + 1] = { chat = chat, hud = hud } end
     GetItemId = function(bagId, slot)
         assert(enabled, "Disabled diagnostics must not make extra raw slot reads")
-        local item = this.Scanning.ReadSlot(bagId, slot)
+        local item = this.InventoryScanner.ReadSlot(bagId, slot)
         return item and item.itemId or 0
     end
     GetSlotStackSize = function(bagId, slot)
         assert(enabled, "Disabled diagnostics must not make extra raw stack reads")
-        local item = this.Scanning.ReadSlot(bagId, slot)
+        local item = this.InventoryScanner.ReadSlot(bagId, slot)
         return item and item.count or 0
     end
     local ok, err = pcall(run, mismatches, function(value)
@@ -413,6 +444,926 @@ end
 function this.GetTrackerPanelTests()
     local tests = {}
     local function Add(name, run) tests[#tests + 1] = { name = name, run = run } end
+
+    Add("Tracker heading-only groups sort before regular entries across grouping thresholds", function()
+        Setup({ 2, 1, 1 }, 20, true)
+        local oldVersion = this.SettingsVersion
+        local ok, failure = pcall(function()
+            this.SettingsVersion = 17
+            this.preLoadedRulesets.group1.displayName = "Zulu"
+            this.preLoadedRulesets.group2.displayName = "Alpha"
+            this.accountWide.trackedRules.group1 = { display = { displayMode = "headingOnly" } }
+            this.accountWide.trackedRules.group2 = { display = { displayMode = "headingOnly" } }
+            this.InvalidateRuleCache()
+            this.GetPanelSettings("Tracker").trackerGroupThreshold = 50
+            local rows, rules, snapshot = this.GetTrackerDisplayList()
+            assert(#rows == 3 and rows[1].ruleName == "group2" and rows[2].ruleName == "group1")
+            assert(rows[1].isHeadingOnly and rows[2].isHeadingOnly and rows[3].startsRegularSection)
+            assert(not rows[3].isGroup and not rows[3].isGroupMember)
+            this.RenderTrackerSnapshot(snapshot, rules, this.GetActiveTrackedItems(), false)
+            local visible = VisibleRows()
+            assert(GetControl(visible[1], "ExpandIcon").hidden and GetControl(visible[2], "ExpandIcon").hidden)
+            assert(GetControl(visible[1], "Divider").hidden and not GetControl(visible[3], "Divider").hidden)
+            visible[1].handlers.OnMouseDown(visible[1], MOUSE_BUTTON_INDEX_LEFT)
+            assert(this.GetRuntimeRules().group2.display.isExpanded == true)
+            this.GetPanelSettings("Tracker").trackerGroupThreshold = 1
+            rows = this.BuildTrackerDisplayListForPerformanceTest(snapshot, rules, this.GetActiveTrackedItems(), false)
+            assert(rows[1].ruleName == "group2" and rows[2].ruleName == "group1")
+            assert(rows[3].ruleName == "group3" and rows[3].startsRegularSection)
+            assert(rows[4].parentGroup == "group3")
+            local model = this.BuildTrackerLayoutModelForPerformanceTest(rows, rules)
+            assert(model.groups.group1 == nil and model.groups.group2 == nil and model.groups.group3)
+        end)
+        this.SettingsVersion = oldVersion
+        this.InvalidateRuleCache()
+        assert(ok, failure)
+    end)
+
+    Add("Tracker group icons use manual colors and restore automatic row colors", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 2, 1 }, 20, true)
+            local oldVersion = this.SettingsVersion
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                this.accountWide.trackedRules.group1 = { display = { displayMode = "headingOnly" } }
+                this.InvalidateRuleCache()
+                this.SetRuleIcon("group1", "heading.dds", { 0.2, 0.3, 0.4, 1 })
+                this.SetRuleIcon("group2", "group.dds", { 0.5, 0.6, 0.7, 1 })
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                local visible = VisibleRows()
+                Equal(GetControl(visible[1], "Icon").texture, "heading.dds")
+                Equal(table.concat(GetControl(visible[1], "Icon").color, ","), "0.2,0.3,0.4,1")
+                Equal(GetControl(visible[2], "Icon").texture, "group.dds")
+                Equal(table.concat(GetControl(visible[2], "Icon").color, ","), "0.5,0.6,0.7,1")
+                Equal(table.concat(GetControl(visible[3], "Icon").color, ","), "1,1,1,1")
+
+                this.SetRuleIconAutomatic("group1", true)
+                this.SetRuleIconAutomatic("group2", true)
+                if not this.TrackingSnapshot.GetSnapshot() then this.TrackingSnapshot.RequestRefresh() end
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                visible = VisibleRows()
+                Equal(GetControl(visible[1], "Icon").texture, "icon")
+                Equal(table.concat(GetControl(visible[1], "Icon").color, ","), "1,1,1,1")
+                Equal(GetControl(visible[2], "Icon").texture, "icon")
+                Equal(table.concat(GetControl(visible[2], "Icon").color, ","), "1,1,1,1")
+                this.SetRuleIconAutomatic("group1", false)
+                if not this.TrackingSnapshot.GetSnapshot() then this.TrackingSnapshot.RequestRefresh() end
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                Equal(GetControl(VisibleRows()[1], "Icon").texture, "heading.dds")
+                Equal(table.concat(GetControl(VisibleRows()[1], "Icon").color, ","), "0.2,0.3,0.4,1")
+
+                this.SetRuleIcon("group1", "heading.dds", nil)
+                this.TrackingSnapshot.RequestRefresh()
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                Equal(table.concat(GetControl(VisibleRows()[1], "Icon").color, ","), "1,1,1,1")
+                this.SetRuleIcon("group2", "group.dds", { 0.5, 0.6, 0.7, 1 })
+                this.TrackingSnapshot.RequestRefresh()
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                Equal(table.concat(GetControl(VisibleRows()[2], "Icon").color, ","), "0.5,0.6,0.7,1")
+                this.GetPanelSettings("Tracker").trackerGroupThreshold = 2
+                this.RefreshItemTrackerPanel("settings")
+                local flattenedIcon = GetControl(VisibleRows()[2], "Icon")
+                Equal(flattenedIcon.texture, "icon")
+                Equal(table.concat(flattenedIcon.color, ","), "1,1,1,1")
+            end)
+            this.SettingsVersion = oldVersion
+            this.InvalidateRuleCache()
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Tracker manual icons retain overflow warnings", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 201 }, 20, false)
+            local oldVersion = this.SettingsVersion
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                this.SetRuleIcon("group1", "group.dds", { 0.2, 0.3, 0.4, 1 })
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                local icon = GetControl(VisibleRows()[1], "Icon")
+                Equal(icon.texture, "/esoui/art/buttons/info_up.dds")
+                Equal(table.concat(icon.color, ","), "1,0.75,0,1")
+            end)
+            this.SettingsVersion = oldVersion
+            this.InvalidateRuleCache()
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Tracker miscellaneous group uses the selected icon and automatic bag icon", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 1 }, 20, false)
+            local oldVersion = this.SettingsVersion
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                local itemId = fixture.index.group1[1]
+                this.accountWide.trackedItems[itemId] = {
+                    link = fixture.items[itemId].link, display = { showBackpack = true },
+                }
+                this.UpdateRuleFlag("group1", "group", false)
+                this.SetRuleIcon("miscellaneous", "misc.dds", { 0.2, 0.3, 0.4, 1 })
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                local icon = GetControl(VisibleRows()[1], "Icon")
+                Equal(VisibleRows()[1].itemData.ruleName, "miscellaneous")
+                Equal(icon.texture, "misc.dds")
+                Equal(table.concat(icon.color, ","), "0.2,0.3,0.4,1")
+                this.SetRuleIconAutomatic("miscellaneous", true)
+                this.TrackingSnapshot.RequestRefresh()
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                icon = GetControl(VisibleRows()[1], "Icon")
+                Equal(icon.texture, "EsoUI/Art/Tooltips/icon_bag.dds")
+                Equal(table.concat(icon.color, ","), "1,1,1,1")
+            end)
+            this.SettingsVersion = oldVersion
+            this.InvalidateRuleCache()
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Tracker icon refresh preserves pending expansion and uses current rules", function()
+        for _, pendingKind in ipairs({ "scan", "incremental" }) do
+            WithTrackerRefreshClock(function(advance)
+                Setup({ 2, 2 }, 20, false)
+                local oldVersion = this.SettingsVersion
+                local ok, failure = pcall(function()
+                    this.SettingsVersion = 17
+                    this.RefreshItemTrackerPanel()
+                    advance(0)
+                    this.TrackingSnapshot.state.lastInventoryRenderAt = GetGameTimeMilliseconds()
+                    if pendingKind == "scan" then
+                        this.TrackingSnapshot.RequestRefresh()
+                    else
+                        this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                    end
+                    advance(0)
+                    assert(this.TrackingSnapshot.state.pendingTrackerRender
+                        or this.TrackingSnapshot.state.pendingIncrementalRender)
+                    Click("group1")
+                    this.SetRuleIcon("group1", "updated.dds", { 0.2, 0.3, 0.4, 1 })
+                    assert(not this.TrackingSnapshot.GetSnapshot())
+                    this.TrackingSnapshot.RequestRefresh()
+                    this.RefreshItemTrackerPanel()
+                    this.TrackingSnapshot.UpdateConsumers()
+                    advance(333)
+                    assert(Expanded("group1"), "Pending expansion must survive the icon refresh")
+                    local icon = GetControl(VisibleRows()[1], "Icon")
+                    Equal(icon.texture, "updated.dds")
+                    Equal(table.concat(icon.color, ","), "0.2,0.3,0.4,1")
+                end)
+                this.SettingsVersion = oldVersion
+                this.InvalidateRuleCache()
+                assert(ok, failure)
+            end)
+        end
+    end)
+
+    Add("Shared tracker renders completed snapshots and preserves expansion on updates", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 2 }, 20, true)
+            local oldVersion, oldRefresh, oldLast =
+                this.SettingsVersion, this.RefreshCurrencyPanel, this.TrackingSnapshot.state.lastInventoryRenderAt
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                this.RefreshCurrencyPanel = function() end
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                assert(#VisibleRows() == 3 and Expanded("group1"))
+                local scans = counters.scans
+                Click("group1")
+                advance(0)
+                assert(#VisibleRows() == 1 and not Expanded("group1"))
+                assert(counters.scans == scans, "A layout-only collapse must reuse the snapshot")
+                fixture.items[fixture.index.group1[1]].bagCount = 5
+                this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                advance(333)
+                assert(#VisibleRows() == 1 and not Expanded("group1"))
+                assert(RenderedGroupCount("group1") == 6)
+            end)
+            this.SettingsVersion, this.RefreshCurrencyPanel, this.TrackingSnapshot.state.lastInventoryRenderAt =
+                oldVersion, oldRefresh, oldLast
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Shared tracker retains the explicitly expanded group after a full-update rerun", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 3, 3, 3 }, 9, false)
+            local oldVersion, oldRefresh = this.SettingsVersion, this.RefreshCurrencyPanel
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                this.RefreshCurrencyPanel = function() end
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                Click("group1")
+                advance(0)
+                Click("group2")
+                advance(0)
+                this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                Click("group3")
+                this.TrackingSnapshot.NoteFullInventoryUpdate()
+                advance(0)
+                assert(not Expanded("group1") and not Expanded("group2") and Expanded("group3"),
+                    "The explicitly expanded group must remain open")
+            end)
+            this.SettingsVersion, this.RefreshCurrencyPanel = oldVersion, oldRefresh
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Shared tracker retains deferred expansion when a pending render is replaced", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 3, 3, 3 }, 9, false)
+            local oldVersion, oldRefresh, oldLast =
+                this.SettingsVersion, this.RefreshCurrencyPanel, this.TrackingSnapshot.state.lastInventoryRenderAt
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                this.RefreshCurrencyPanel = function() end
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                Click("group1")
+                Click("group2")
+                this.TrackingSnapshot.RequestRefresh()
+                advance(0)
+                assert(this.TrackingSnapshot.state.pendingTrackerRender)
+                Click("group3")
+                this.TrackingSnapshot.NoteFullInventoryUpdate()
+                advance(333)
+                assert(not Expanded("group1") and not Expanded("group2") and Expanded("group3"),
+                    "Replacing a pending render must retain the explicitly expanded group")
+            end)
+            this.SettingsVersion, this.RefreshCurrencyPanel, this.TrackingSnapshot.state.lastInventoryRenderAt =
+                oldVersion, oldRefresh, oldLast
+            assert(ok, failure)
+        end)
+    end)
+
+    for _, pendingKind in ipairs({ "scan", "incremental" }) do
+        Add("Shared tracker applies row-limit changes during a pending " .. pendingKind .. " render", function()
+            WithTrackerRefreshClock(function(advance)
+                Setup({ 2, 2 }, 5, true)
+                local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+                local ok, failure = pcall(function()
+                    this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                    this.RefreshItemTrackerPanel()
+                    advance(0)
+                    assert(not Expanded("group1") and not Expanded("group2"))
+                    this.TrackingSnapshot.state.lastInventoryRenderAt = GetGameTimeMilliseconds()
+                    if pendingKind == "scan" then
+                        this.TrackingSnapshot.RequestRefresh()
+                    else
+                        this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                    end
+                    advance(0)
+                    assert(this.TrackingSnapshot.state.pendingTrackerRender
+                        or this.TrackingSnapshot.state.pendingIncrementalRender)
+                    this.GetPanelSettings("Tracker").trackerMaxRows = 6
+                    this.RefreshItemTrackerPanel("settings")
+                    this.TrackingSnapshot.NoteFullInventoryUpdate()
+                    advance(333)
+                    assert(Expanded("group1") and Expanded("group2"),
+                        "A pending settings change must restore preferred groups when they fit")
+                end)
+                this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+                assert(ok, failure)
+            end)
+        end)
+    end
+
+    for _, budget in ipairs({ 10, 5 }) do
+        Add("Shared tracker preserves expansion before pending row-limit change to " .. budget, function()
+            WithTrackerRefreshClock(function(advance)
+                Setup({ 3, 3, 3 }, 9, false)
+                local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+                local ok, failure = pcall(function()
+                    this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                    this.RefreshItemTrackerPanel()
+                    advance(0)
+                    Click("group1")
+                    Click("group2")
+                    this.TrackingSnapshot.state.lastInventoryRenderAt = GetGameTimeMilliseconds()
+                    this.TrackingSnapshot.RequestRefresh()
+                    advance(0)
+                    assert(this.TrackingSnapshot.state.pendingTrackerRender)
+                    Click("group3")
+                    this.GetPanelSettings("Tracker").trackerMaxRows = budget
+                    this.RefreshItemTrackerPanel("settings")
+                    this.TrackingSnapshot.NoteFullInventoryUpdate()
+                    advance(333)
+                    assert(not Expanded("group1") and not Expanded("group2"))
+                    assert(Expanded("group3") == (budget == 10),
+                        "The setting must apply after the explicit expansion")
+                end)
+                this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+                assert(ok, failure)
+            end)
+        end)
+    end
+
+    Add("Shared tracker applies pending settings before a later expansion", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 3, 3, 3 }, 9, true)
+            local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+            local ok, failure = pcall(function()
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                assert(not Expanded("group1") and not Expanded("group2") and not Expanded("group3"))
+                this.TrackingSnapshot.state.lastInventoryRenderAt = GetGameTimeMilliseconds()
+                this.TrackingSnapshot.RequestRefresh()
+                advance(0)
+                assert(this.TrackingSnapshot.state.pendingTrackerRender)
+                this.GetPanelSettings("Tracker").trackerMaxRows = 12
+                this.RefreshItemTrackerPanel("settings")
+                Click("group3")
+                advance(333)
+                assert(Expanded("group1") and Expanded("group2") and Expanded("group3"),
+                    "The settings change must be applied before the expansion")
+            end)
+            this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Shared tracker applies intermediate pending row-limit changes in order", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 3, 3, 3 }, 9, false)
+            local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+            local ok, failure = pcall(function()
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                Click("group1")
+                Click("group2")
+                this.TrackingSnapshot.state.lastInventoryRenderAt = GetGameTimeMilliseconds()
+                this.TrackingSnapshot.RequestRefresh()
+                advance(0)
+                assert(this.TrackingSnapshot.state.pendingTrackerRender)
+                Click("group3")
+                this.GetPanelSettings("Tracker").trackerMaxRows = 5
+                this.RefreshItemTrackerPanel("settings")
+                this.GetPanelSettings("Tracker").trackerMaxRows = 10
+                this.RefreshItemTrackerPanel("settings")
+                advance(333)
+                assert(not Expanded("group1") and not Expanded("group2") and not Expanded("group3"),
+                    "The intermediate smaller budget must collapse the expanded group")
+            end)
+            this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Shared tracker retains multiple layout actions while a slot update is queued", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 3, 3, 3 }, 9, false)
+            local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+            local ok, failure = pcall(function()
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                Click("group1")
+                Click("group2")
+                this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                Click("group3")
+                this.GetPanelSettings("Tracker").trackerMaxRows = 10
+                this.RefreshItemTrackerPanel("settings")
+                advance(333)
+                assert(not Expanded("group1") and not Expanded("group2") and Expanded("group3"),
+                    "Queued slot work must retain both expansion and settings actions")
+            end)
+            this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+            assert(ok, failure)
+        end)
+    end)
+
+    for _, pendingRender in ipairs({ false, true }) do
+        Add("Shared tracker preserves expansion during " .. (pendingRender and "a throttled incremental render"
+            or "queued incremental slot updates") .. " without rescanning", function()
+            WithTrackerRefreshClock(function(advance)
+                Setup({ 3, 3, 3 }, 9, false)
+                local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+                local ok, failure = pcall(function()
+                    this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                    this.RefreshItemTrackerPanel()
+                    advance(0)
+                    Click("group1")
+                    Click("group2")
+                    assert(Expanded("group1") and Expanded("group2"))
+                    local itemId = fixture.index.group1[1]
+                    if pendingRender then
+                        fixture.items[itemId].bagCount = 2
+                        this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                        advance(0)
+                        advance(100)
+                    end
+                    local scans = counters.scans
+                    fixture.items[itemId].bagCount = 5
+                    this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                    if pendingRender then
+                        advance(100)
+                        assert(this.TrackingSnapshot.state.pendingIncrementalRender)
+                    else
+                        assert(this.TrackingSnapshot.state.slotUpdateScheduled)
+                    end
+                    Click("group3")
+                    fixture.items[itemId].bagCount = 7
+                    this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                    advance(333)
+                    assert(counters.scans == scans, "A layout change and slot updates must not rescan")
+                    assert(not Expanded("group1") and not Expanded("group2") and Expanded("group3"),
+                        "The explicitly expanded group must win the row budget")
+                    assert(RenderedGroupCount("group1") == 9, "The latest inventory count must be rendered")
+                end)
+                this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+                assert(ok, failure)
+            end)
+        end)
+    end
+
+    for _, inFlight in ipairs({ false, true }) do
+        Add("Shared tracker preserves deferred expansion across replacement "
+            .. (inFlight and "in-flight bank-context" or "queued") .. " refresh", function()
+            WithTrackerRefreshClock(function(advance)
+                Setup({ 3, 3, 3 }, 9, false)
+                local oldBank, oldContents = IsBankOpen, this.InventoryScanner.GetBagContents
+                local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+                local ok, failure = pcall(function()
+                    local bankOpen = false
+                    IsBankOpen = function() return bankOpen end
+                    this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                    this.RefreshItemTrackerPanel()
+                    advance(0)
+                    Click("group1")
+                    Click("group2")
+                    if inFlight then
+                        local first = true
+                        this.InventoryScanner.GetBagContents = function(...)
+                            if first then first = false; coroutine.yield() end
+                            return oldContents(...)
+                        end
+                        this.TrackingSnapshot.RequestRefresh()
+                        advance(0)
+                        assert(this.TrackingSnapshot.state.slicedTrackerJob)
+                    else
+                        fixture.items[fixture.index.group1[1]].bagCount = 5
+                        this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                        assert(this.TrackingSnapshot.state.slotUpdateScheduled)
+                    end
+                    Click("group3")
+                    if inFlight then bankOpen = true end
+                    this.TrackingSnapshot.RequestRefresh()
+                    advance(333)
+                    assert(not Expanded("group1") and not Expanded("group2") and Expanded("group3"),
+                        "A replacement scan must preserve the explicit expansion")
+                    if not inFlight then
+                        assert(RenderedGroupCount("group1") == 7, "Replacement scan must retain the latest count")
+                    end
+                end)
+                IsBankOpen, this.InventoryScanner.GetBagContents = oldBank, oldContents
+                this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+                assert(ok, failure)
+            end)
+        end)
+    end
+
+    Add("Shared tracker drops deferred expansion when the profile changes before replacement", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 3, 3, 3 }, 9, false)
+            local oldContext, oldRender = this.GetTrackerContext, this.RenderTrackerSnapshot
+            local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+            local ok, failure = pcall(function()
+                local profile = {}
+                this.GetTrackerContext = function() return profile, 1 end
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                Click("group1")
+                Click("group2")
+                this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                Click("group3")
+                profile = {}
+                local reason, target
+                this.RenderTrackerSnapshot = function(snapshot, rules, items, showEmpty, renderReason, renderTarget, ...)
+                    reason, target = renderReason, renderTarget
+                    return oldRender(snapshot, rules, items, showEmpty, renderReason, renderTarget, ...)
+                end
+                this.TrackingSnapshot.RequestRefresh()
+                advance(333)
+                assert(reason == "inventory" and target == nil,
+                    "A new profile must not receive the old profile's expansion target")
+            end)
+            this.GetTrackerContext, this.RenderTrackerSnapshot = oldContext, oldRender
+            this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Shared tracker expansion of a large group does not rescan inventory", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 5000 }, 20, false)
+            local oldVersion, oldRefresh = this.SettingsVersion, this.RefreshCurrencyPanel
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                this.RefreshCurrencyPanel = function() end
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                local scans = counters.scans
+                Click("group1")
+                advance(0)
+                assert(counters.scans == scans, "Expanding a large group must not rescan")
+                assert(Expanded("group1") and #VisibleRows() == 2,
+                    "The expanded large group must show its overflow row")
+            end)
+            this.SettingsVersion, this.RefreshCurrencyPanel = oldVersion, oldRefresh
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Shared tracker layout changes reuse an in-flight scan", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 2 }, 20, false)
+            local oldVersion, oldRefresh, oldContents, oldLast =
+                this.SettingsVersion, this.RefreshCurrencyPanel, this.InventoryScanner.GetBagContents,
+                this.TrackingSnapshot.state.lastInventoryRenderAt
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                this.RefreshCurrencyPanel = function() end
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                this.RefreshItemTrackerPanel()
+                advance(0)
+                local first = true
+                this.InventoryScanner.GetBagContents = function(...)
+                    if first then first = false; coroutine.yield() end
+                    return oldContents(...)
+                end
+                this.TrackingSnapshot.RequestRefresh()
+                advance(0)
+                local job = assert(this.TrackingSnapshot.state.slicedTrackerJob)
+                Click("group1")
+                assert(this.TrackingSnapshot.state.slicedTrackerJob == job,
+                    "A layout-only change must not restart an in-flight scan")
+                advance(333)
+                assert(Expanded("group1"), "The completed scan must render the latest layout")
+            end)
+            this.SettingsVersion, this.RefreshCurrencyPanel, this.InventoryScanner.GetBagContents,
+                this.TrackingSnapshot.state.lastInventoryRenderAt = oldVersion, oldRefresh, oldContents, oldLast
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Shared snapshots update a Summary-only consumer and stop when it is removed", function()
+        WithTrackerRefreshClock(function(Advance)
+            Setup({ 1 }, 20, true)
+            local oldVersion, oldRefresh, oldLast =
+                this.SettingsVersion, this.RefreshCurrencyPanel, this.TrackingSnapshot.state.lastInventoryRenderAt
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                this.GetPanelSettings("Tracker").showTrackedItemsPanel = false
+                this.accountWide.trackedRules.group1 = { summary = { show = "both" } }
+                this.InvalidateRuleCache()
+                local refreshes = 0
+                this.RefreshCurrencyPanel = function() refreshes = refreshes + 1 end
+                this.TrackingSnapshot.RequestRefresh()
+                assert(this.TrackingSnapshot.GetSnapshot() == nil)
+                Advance(0)
+                local snapshot = assert(this.TrackingSnapshot.GetSnapshot())
+                local itemId = fixture.index.group1[1]
+                assert(snapshot.items[itemId].bagCount == 1)
+                assert(refreshes == 1)
+                fixture.items[itemId].bagCount = 5
+                this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                assert(this.TrackingSnapshot.GetSnapshot() == nil)
+                Advance(333)
+                snapshot = assert(this.TrackingSnapshot.GetSnapshot())
+                assert(snapshot.items[itemId].bagCount == 5 and refreshes == 2)
+                this.accountWide.trackedRules.group1.summary = nil
+                this.InvalidateRuleCache()
+                this.TrackingSnapshot.UpdateConsumers()
+                assert(not this.TrackingSnapshot.HasConsumers() and this.TrackingSnapshot.GetSnapshot() == nil)
+            end)
+            this.SettingsVersion, this.RefreshCurrencyPanel, this.TrackingSnapshot.state.lastInventoryRenderAt =
+                oldVersion, oldRefresh, oldLast
+            assert(ok, failure)
+        end)
+    end)
+
+    for _, phase in ipairs({ "completed", "sliced", "pending" }) do
+        Add("Shared tracker discovers newly tracked unmatched inventory during " .. phase .. " scan state", function()
+            WithTrackerRefreshClock(function(advance)
+                Setup({ 1 }, 20, true)
+                local oldContents = this.InventoryScanner.GetBagContents
+                local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+                local ok, failure = pcall(function()
+                    local itemId = fixture.index.group1[1]
+                    local item = fixture.items[itemId]
+                    fixture.names[item.link], item.bagCount = "Unmatched item", 4
+                    this.preLoadedRulesets.miscellaneous.display.isExpanded = true
+                    this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                    this.RefreshItemTrackerPanel()
+                    advance(-333)
+                    if phase == "sliced" then
+                        local first = true
+                        this.InventoryScanner.GetBagContents = function(...)
+                            if first then first = false; coroutine.yield() end
+                            return oldContents(...)
+                        end
+                        this.TrackingSnapshot.RequestRefresh()
+                        advance(-333)
+                        assert(this.TrackingSnapshot.state.slicedTrackerJob)
+                    elseif phase == "pending" then
+                        this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                        advance(0)
+                        advance(100)
+                        this.TrackingSnapshot.RequestRefresh()
+                        advance(100)
+                        assert(this.TrackingSnapshot.state.pendingTrackerRender)
+                    end
+                    this.GetActiveTrackedItems()[itemId] = {
+                        link = item.link, icon = item.icon, display = { showBackpack = true },
+                    }
+                    this.RefreshItemTrackerPanel("settings")
+                    advance(1000)
+                    local snapshot = assert(this.TrackingSnapshot.GetSnapshot())
+                    assert(snapshot.items[itemId] and snapshot.items[itemId].bagCount == 4,
+                        "A newly tracked item must show its actual inventory quantity")
+                    assert(RenderedGroupCount("miscellaneous") == 4,
+                        "The tracker must render the newly tracked unmatched item")
+                end)
+                this.InventoryScanner.GetBagContents = oldContents
+                this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+                assert(ok, failure)
+            end)
+        end)
+    end
+
+    Add("Shared tracker counts unmatched stacks of a newly tracked item already present in a group", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 1 }, 20, true)
+            local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+            local ok, failure = pcall(function()
+                local itemId = fixture.index.group1[1]
+                local item = fixture.items[itemId]
+                item.bagCount = 4
+                fixture.extraSources = {
+                    { bagId = BAG_BACKPACK, slotIndex = 1001, itemId = itemId,
+                        link = "Unmatched stack", icon = "icon", count = 7, maxCount = 200 },
+                }
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                this.RefreshItemTrackerPanel()
+                advance(-333)
+                local snapshot = assert(this.TrackingSnapshot.GetSnapshot())
+                assert(snapshot.items[itemId] and snapshot.items[itemId].bagCount == 4,
+                    "The initial group snapshot must exclude the unmatched stack")
+                this.GetActiveTrackedItems()[itemId] = {
+                    link = item.link, icon = item.icon, display = { showBackpack = true },
+                }
+                this.RefreshItemTrackerPanel("settings")
+                advance(1000)
+                snapshot = assert(this.TrackingSnapshot.GetSnapshot())
+                assert(snapshot.items[itemId].bagCount == 11,
+                    "The tracked total must include both matching and unmatched stacks")
+            end)
+            this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Shared tracker uses current show-empty setting when a pending scan publishes", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 1 }, 20, true)
+            local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+            local ok, failure = pcall(function()
+                local itemId = fixture.index.group1[1]
+                fixture.items[itemId].bagCount = 0
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                this.RefreshItemTrackerPanel()
+                advance(-333)
+                this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                advance(0)
+                advance(100)
+                this.TrackingSnapshot.RequestRefresh()
+                advance(100)
+                assert(this.TrackingSnapshot.state.pendingTrackerRender)
+                this.GetPanelSettings("Tracker").showEmptyTrackedItems = true
+                this.RefreshItemTrackerPanel("settings")
+                advance(333)
+                assert(Expanded("group1") and #VisibleRows() == 2,
+                    "Pending publication must use the current show-empty setting")
+            end)
+            this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("FCO availability monitoring remains active without snapshot consumers", function()
+        Setup({ 1 }, 20, false)
+        local oldVersion, oldManager = this.SettingsVersion, EVENT_MANAGER
+        local oldSignature, oldReady = this.FCOItemSaver.GetAvailabilitySignature, this.FCOItemSaver.IsReady
+        local oldRequest, oldEvents = this.TrackingSnapshot.RequestRefresh, this.UpdateEventRegistry
+        local oldGroups, oldAutoEditor, oldAvailability =
+            this.RefreshGroupsEditor, this.RefreshAutoCategoryEditor, this.AutoCategoryIntegration.OnFCOAvailabilityChanged
+        local registered, signature, refreshes, eventUpdates = nil, "unavailable", 0, 0
+        EVENT_MANAGER = {
+            RegisterForUpdate = function(_, _, _, callback) registered = callback end,
+            UnregisterForUpdate = function() registered = nil end,
+        }
+        local ok, failure = pcall(function()
+            this.SettingsVersion = 17
+            this.accountWide.fcoIntegrationState = "enabled"
+            this.GetPanelSettings("Tracker").showTrackedItemsPanel = false
+            InventoryCompanion_ItemTrackerFloat:SetHidden(true)
+            this.FCOItemSaver.GetAvailabilitySignature = function() return signature end
+            this.TrackingSnapshot.UpdateConsumers()
+            assert(not this.TrackingSnapshot.HasConsumers() and registered == this.PollTrackerMarkers,
+                "FCO availability monitoring must remain active with both panels disabled")
+            this.TrackingSnapshot.RequestRefresh = function() refreshes = refreshes + 1 end
+            this.UpdateEventRegistry = function() eventUpdates = eventUpdates + 1 end
+            this.RefreshGroupsEditor, this.RefreshAutoCategoryEditor = function() end, function() end
+            this.AutoCategoryIntegration.OnFCOAvailabilityChanged = function() end
+            this.FCOItemSaver.IsReady = function() return false end
+            signature = "available"
+            registered()
+            assert(refreshes == 1 and eventUpdates == 1,
+                "FCO availability changes must reevaluate inventory listeners")
+            this.StopTrackerMarkerPolling()
+        end)
+        this.SettingsVersion, EVENT_MANAGER = oldVersion, oldManager
+        this.FCOItemSaver.GetAvailabilitySignature, this.FCOItemSaver.IsReady = oldSignature, oldReady
+        this.TrackingSnapshot.RequestRefresh, this.UpdateEventRegistry = oldRequest, oldEvents
+        this.RefreshGroupsEditor, this.RefreshAutoCategoryEditor, this.AutoCategoryIntegration.OnFCOAvailabilityChanged =
+            oldGroups, oldAutoEditor, oldAvailability
+        assert(ok, failure)
+    end)
+
+    Add("Shared snapshots do not publish a scan superseded by a full inventory update", function()
+        WithTrackerRefreshClock(function(Advance)
+            Setup({ 1 }, 20, true)
+            local oldVersion, oldRefresh, oldLast =
+                this.SettingsVersion, this.RefreshCurrencyPanel, this.TrackingSnapshot.state.lastInventoryRenderAt
+            local oldContents = this.InventoryScanner.GetBagContents
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                this.GetPanelSettings("Tracker").showTrackedItemsPanel = false
+                this.accountWide.trackedRules.group1 = { summary = { show = "both" } }
+                this.InvalidateRuleCache()
+                local first, observed = true, {}
+                this.RefreshCurrencyPanel = function()
+                    local snapshot = assert(this.TrackingSnapshot.GetSnapshot())
+                    observed[#observed + 1] = snapshot.items[fixture.index.group1[1]].bagCount
+                end
+                this.InventoryScanner.GetBagContents = function(...)
+                    local contents = oldContents(...)
+                    if first then first = false; coroutine.yield() end
+                    return contents
+                end
+                this.TrackingSnapshot.RequestRefresh()
+                Advance(-333)
+                fixture.items[fixture.index.group1[1]].bagCount = 8
+                this.TrackingSnapshot.NoteFullInventoryUpdate()
+                assert(this.TrackingSnapshot.GetSnapshot() == nil)
+                Advance(-323)
+                assert(#observed == 1 and observed[1] == 8,
+                    "Only the complete rerun may be published after a full update")
+                this.GetPanelSettings("Currency").showCurrencyPanel = false
+                this.TrackingSnapshot.UpdateConsumers()
+            end)
+            this.SettingsVersion, this.RefreshCurrencyPanel, this.TrackingSnapshot.state.lastInventoryRenderAt =
+                oldVersion, oldRefresh, oldLast
+            this.InventoryScanner.GetBagContents = oldContents
+            assert(ok, failure)
+        end)
+    end)
+
+    Add("Shared snapshots discard a yielded scan after a profile change", function()
+        WithTrackerRefreshClock(function(advance)
+            Setup({ 1 }, 20, true)
+            local oldVersion, oldContext, oldContents, oldRender, oldRefresh, oldLast =
+                this.SettingsVersion, this.GetTrackerContext, this.InventoryScanner.GetBagContents,
+                this.RenderTrackerSnapshot, this.RefreshCurrencyPanel, this.TrackingSnapshot.state.lastInventoryRenderAt
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                local profile, first, publications = {}, true, 0
+                this.GetTrackerContext = function() return profile, 1 end
+                this.InventoryScanner.GetBagContents = function(...)
+                    if first then first = false; coroutine.yield() end
+                    return oldContents(...)
+                end
+                this.RenderTrackerSnapshot = function() publications = publications + 1 end
+                this.RefreshCurrencyPanel = function() end
+                this.TrackingSnapshot.RequestRefresh()
+                advance(-333)
+                assert(this.TrackingSnapshot.GetSnapshot() == nil and publications == 0)
+                profile = {}
+                advance(-323)
+                assert(publications == 1 and this.TrackingSnapshot.GetSnapshot() ~= nil,
+                    "Only the new profile's complete snapshot may be published")
+                this.GetPanelSettings("Tracker").showTrackedItemsPanel = false
+                this.TrackingSnapshot.UpdateConsumers()
+            end)
+            this.SettingsVersion, this.GetTrackerContext, this.InventoryScanner.GetBagContents,
+                this.RenderTrackerSnapshot, this.RefreshCurrencyPanel, this.TrackingSnapshot.state.lastInventoryRenderAt =
+                oldVersion, oldContext, oldContents, oldRender, oldRefresh, oldLast
+            assert(ok, failure)
+        end)
+    end)
+
+    for _, contextChange in ipairs({ "profile", "rules", "bank" }) do
+        Add("Shared snapshots reject a throttled publication after " .. contextChange .. " changes", function()
+            WithTrackerRefreshClock(function(advance)
+                Setup({ 1 }, 20, true)
+                local oldContext, oldBank, oldRender = this.GetTrackerContext, IsBankOpen, this.RenderTrackerSnapshot
+                local oldLast = this.TrackingSnapshot.state.lastInventoryRenderAt
+                local ok, failure = pcall(function()
+                    local profile, bankOpen = {}, false
+                    this.GetTrackerContext = function() return profile, 1 end
+                    IsBankOpen = function() return bankOpen end
+                    this.TrackingSnapshot.state.lastInventoryRenderAt = nil
+                    this.RefreshItemTrackerPanel()
+                    advance(-333)
+                    local itemId = fixture.index.group1[1]
+                    fixture.items[itemId].bagCount = 2
+                    this.TrackingSnapshot.QueueSlotUpdate(BAG_BACKPACK, 0)
+                    advance(0)
+                    advance(100)
+                    this.TrackingSnapshot.RequestRefresh()
+                    advance(100)
+                    assert(this.TrackingSnapshot.state.pendingTrackerRender,
+                        "A completed scan must be awaiting the throttle deadline")
+                    local publications = {}
+                    this.RenderTrackerSnapshot = function(snapshot, ...)
+                        publications[#publications + 1] = snapshot.items[itemId].bagCount
+                        return oldRender(snapshot, ...)
+                    end
+                    fixture.items[itemId].bagCount = 9
+                    if contextChange == "profile" then profile = {}
+                    elseif contextChange == "rules" then this.InvalidateRuleCache()
+                    else bankOpen = true end
+                    this.TrackingSnapshot.UpdateConsumers()
+                    advance(1000)
+                    assert(#publications == 1 and publications[1] == 9,
+                        "Only a fresh scan for the new context may render")
+                    assert(this.TrackingSnapshot.GetSnapshot().items[itemId].bagCount == 9)
+                end)
+                this.GetTrackerContext, IsBankOpen, this.RenderTrackerSnapshot = oldContext, oldBank, oldRender
+                this.TrackingSnapshot.state.lastInventoryRenderAt = oldLast
+                assert(ok, failure)
+            end)
+        end)
+    end
+
+    Add("Shared snapshots rescan on bank and subscription changes without duplicate scans", function()
+        WithTrackerRefreshClock(function(Advance)
+            Setup({ 1 }, 20, true)
+            local oldVersion, oldRefresh, oldRender, oldBank, oldSubscriber =
+                this.SettingsVersion, this.RefreshCurrencyPanel, this.RenderTrackerSnapshot, IsBankOpen, IsESOPlusSubscriber
+            local ok, failure = pcall(function()
+                this.SettingsVersion = 17
+                this.accountWide.trackedRules.group1 = { summary = { show = "both" } }
+                this.InvalidateRuleCache()
+                local bankOpen, subscriber, trackerRefreshes, summaryRefreshes = false, false, 0, 0
+                IsBankOpen = function() return bankOpen end
+                IsESOPlusSubscriber = function() return subscriber end
+                this.RenderTrackerSnapshot = function() trackerRefreshes = trackerRefreshes + 1 end
+                this.RefreshCurrencyPanel = function() summaryRefreshes = summaryRefreshes + 1 end
+                local readsPerScan = #this.GetTrackerBagIdList()
+                this.TrackingSnapshot.RequestRefresh()
+                Advance(333)
+                assert(counters.scans == readsPerScan and trackerRefreshes == 1 and summaryRefreshes == 1,
+                    string.format("scans=%d tracker=%d summary=%d", counters.scans, trackerRefreshes, summaryRefreshes))
+                this.TrackingSnapshot.UpdateConsumers()
+                Advance(333)
+                assert(counters.scans == readsPerScan, "Unchanged consumers must reuse their shared snapshot")
+                bankOpen = true
+                assert(this.TrackingSnapshot.GetSnapshot() == nil)
+                this.TrackingSnapshot.UpdateConsumers()
+                Advance(666)
+                assert(counters.scans == 2 * readsPerScan and trackerRefreshes == 2 and summaryRefreshes == 2)
+                subscriber = true
+                assert(this.TrackingSnapshot.GetSnapshot() == nil)
+                this.TrackingSnapshot.UpdateConsumers()
+                Advance(999)
+                assert(counters.scans == 3 * readsPerScan + 1 and trackerRefreshes == 3 and summaryRefreshes == 3)
+                this.GetPanelSettings("Tracker").showTrackedItemsPanel = false
+                this.GetPanelSettings("Currency").showCurrencyPanel = false
+                this.TrackingSnapshot.UpdateConsumers()
+            end)
+            this.SettingsVersion, this.RefreshCurrencyPanel, this.RenderTrackerSnapshot, IsBankOpen, IsESOPlusSubscriber =
+                oldVersion, oldRefresh, oldRender, oldBank, oldSubscriber
+            assert(ok, failure)
+        end)
+    end)
 
     Add("Item and group transfer notifications advance muted count caches and resume accurately", function()
         Setup({ 1 }, 20, true)
@@ -456,6 +1407,16 @@ function this.GetTrackerPanelTests()
         assert(ok, err)
     end)
 
+    Add("Acceptance F16 diagnostics pass with shared snapshots enabled", function()
+        Setup({ 1 }, 20, true)
+        local oldVersion = this.SettingsVersion
+        this.SettingsVersion = 17
+        local lines = this.RunTrackerAcceptanceTests()
+        this.SettingsVersion = oldVersion
+        assert(#lines >= 4)
+        for _, line in ipairs(lines) do assert(line:find("^PASS Acceptance F16:"), line) end
+    end)
+
     Add("Acceptance F16 checks restore pending live tracker work on success and injected failure", function()
         WithTrackerRefreshClock(function(advance, pending)
             Setup({ 1 }, 20, true)
@@ -465,12 +1426,20 @@ function this.GetTrackerPanelTests()
             assert(key and timer, "Expected a pending live tracker timer")
             local clock, later, remove, log, account = GetGameTimeMilliseconds, zo_callLater,
                 zo_removeCallLater, this.DiagnosticLog, this.accountWide
-            local contents, scanner = this.Scanning.GetBagContents, this.GetMasterItemListForPreparedMatchingDiagnostics
+            local contents, scanner = this.InventoryScanner.GetBagContents, this.GetMasterItemListForPreparedMatchingDiagnostics
+            local state = this.TrackingSnapshot.state
+            local oldLayout, oldTracked = state.pendingSlotLayout, state.snapshotTrackedItems
+            local liveLayout = { layoutReason = "expand", layoutTarget = "group1" }
+            local liveTracked = { [123] = true }
+            state.pendingSlotLayout = liveLayout
+            state.snapshotTrackedItems = liveTracked
             local function verify()
                 assert(pending[key] == timer and GetGameTimeMilliseconds == clock
                     and zo_callLater == later and zo_removeCallLater == remove)
                 assert(this.DiagnosticLog == log and this.accountWide == account
-                    and this.Scanning.GetBagContents == contents)
+                    and this.InventoryScanner.GetBagContents == contents)
+                assert(state.pendingSlotLayout == liveLayout, "Pending live layout must be restored by reference")
+                assert(state.snapshotTrackedItems == liveTracked, "Tracked-item metadata must be restored by reference")
             end
             local lines = this.RunTrackerAcceptanceTests()
             assert(#lines >= 4)
@@ -492,6 +1461,7 @@ function this.GetTrackerPanelTests()
             end
             assert(failed, "Injected tracker failure must be reported")
             verify()
+            state.pendingSlotLayout, state.snapshotTrackedItems = oldLayout, oldTracked
             advance(1000)
             assert(pending[key] == nil and RenderedGroupCount("group1") ~= nil,
                 "Original tracker timer must still execute")
@@ -503,7 +1473,7 @@ function this.GetTrackerPanelTests()
         this.RefreshItemTrackerPanel()
         Equal(#VisibleRows(), 6)
         assert(Expanded("group1") and Expanded("group2"))
-        Equal(counters.scans, 1)
+        Equal(counters.scans, #this.GetTrackerBagIdList())
         Equal(counters.writes, 0)
         this.RefreshItemTrackerPanel()
         Equal(counters.writes, 0)
@@ -799,12 +1769,12 @@ function this.GetTrackerPanelTests()
             local visible = VisibleRows()
             Equal(#visible, size > 200 and 2 or size + 1)
             if size <= 200 then
-                Equal(counters.scans, scans + 1)
+                Equal(counters.scans, scans, "Expansion must reuse the shared snapshot")
                 Equal(counters.rowLayouts - layouts, #visible)
                 Equal(counters.measurements, measurements)
             end
             Equal(GetControl(visible[1], "Count").text,
-                "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t " .. size
+                "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t " .. (size * 4)
                 .. "  |t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t " .. size)
             if size > 200 then
                 Equal(GetControl(visible[2], "Name").text,
@@ -937,7 +1907,7 @@ function this.GetTrackerPanelTests()
         Equal(#VisibleRows(), 2)
 
         local singletonId = fixture.index.group1[1]
-        fixture.items[singletonId].bagCount, fixture.items[singletonId].bankCount = 0, 0
+        fixture.items[singletonId].bagCount = 0
         this.RefreshItemTrackerPanel("inventory")
         Equal(#VisibleRows(), 1)
         assert(GetControl(VisibleRows()[1], "Name").text:find("No tracked items", 1, true))
@@ -954,16 +1924,19 @@ function this.GetTrackerPanelTests()
         first.bagCount, first.bankCount = 2, 5
         fixture.items[itemId].link = first.link
         fixture.items[itemId].bagCount, fixture.items[itemId].bankCount = 2, 5
+        for _, bagId in ipairs({ BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK }) do
+            fixture.slotRecords[bagId][0].link = first.link
+        end
         fixture.index.group2[1] = itemId
         fixture.groupItems.group2[itemId] = {
-            itemId = itemId, link = "Sealed Writ Variant", icon = "icon", bagCount = 1, bankCount = 6,
+            itemId = itemId, link = "Writ Variant", icon = "icon", bagCount = 1, bankCount = 6,
         }
         this.preLoadedRulesets.group1.patterns = { "Sealed Writ" }
-        this.preLoadedRulesets.group2.patterns = { "Sealed Writ Variant" }
+        this.preLoadedRulesets.group2.patterns = { "Writ Variant" }
         fixture.extraSources = {
-            { bagId = BAG_BACKPACK, slotIndex = 1001, itemId = itemId, link = "Sealed Writ Variant",
+            { bagId = BAG_BACKPACK, slotIndex = 1001, itemId = itemId, link = "Writ Variant",
                 icon = "icon", count = 1, maxCount = 200 },
-            { bagId = BAG_BANK, slotIndex = 1001, itemId = itemId, link = "Sealed Writ Variant",
+            { bagId = BAG_BANK, slotIndex = 1001, itemId = itemId, link = "Writ Variant",
                 icon = "icon", count = 6, maxCount = 200 },
         }
         this.UpdateRuleFlag("group1", "group", false)
@@ -980,20 +1953,20 @@ function this.GetTrackerPanelTests()
         Equal(#visible, 3)
         Equal(GetControl(visible[1], "Name").text, "miscellaneous")
         local miscCount = GetControl(visible[1], "Count").text
-        assert(miscCount == "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 3  |t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 2"
-            or miscCount == "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 5  |t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 1",
-            "The Miscellaneous header uses one first-source count and never adds duplicate sources")
+        assert(miscCount == "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 10  |t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 2"
+            or miscCount == "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 6  |t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 1",
+            "The Miscellaneous header uses one first-source count and never adds duplicate sources: " .. miscCount)
         Equal(GetControl(visible[2], "Name").text, "[group1]:Sealed Writ")
         Equal(GetControl(visible[2], "Count").text,
-            "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 3  |t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 2")
-        Equal(GetControl(visible[3], "Name").text, "[g...]:Sealed Writ Variant")
+            "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 10  |t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 2")
+        Equal(GetControl(visible[3], "Name").text, "[group2]:Writ Variant")
         Equal(GetControl(visible[3], "Count").text,
-            "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 5  |t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 1")
+            "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 6  |t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 1")
         assert(visible[2].itemData.rowIdentity ~= visible[3].itemData.rowIdentity,
             "Duplicate source rows need distinct identities")
 
         this.UpdateRuleFlag("group2", "showBackpack", false)
-        fixture.groupItems.group2[itemId].bankCount = 1
+        fixture.extraSources[2].count = 0
         this.RefreshItemTrackerPanel()
         local remainingRows = VisibleRows()
         local remainingNames = {}
@@ -1002,7 +1975,7 @@ function this.GetTrackerPanelTests()
         Equal(GetControl(remainingRows[1], "Name").text, "miscellaneous")
         Equal(GetControl(remainingRows[2], "Name").text, "[group1]:Sealed Writ")
         this.UpdateRuleFlag("group2", "showBackpack", true)
-        fixture.groupItems.group2[itemId].bankCount = 6
+        fixture.extraSources[2].count = 6
         this.RefreshItemTrackerPanel()
         visible = VisibleRows()
 
@@ -1036,14 +2009,12 @@ function this.GetTrackerPanelTests()
             (retainedPrefix and string.rep("é", #retainedPrefix / #"é") == retainedPrefix),
             "Source-name truncation preserves UTF-8 character boundaries: " .. unicodeLabel)
 
-        first.bagCount, first.bankCount = 2, 5
-        fixture.groupItems.group2[itemId].bagCount = 2
-        fixture.groupItems.group2[itemId].bankCount = 5
+        fixture.extraSources[1].count, fixture.extraSources[2].count = 2, 10
         this.RefreshItemTrackerPanel("inventory")
         visible = VisibleRows()
         Equal(#visible, 1)
         local deduplicatedName = GetControl(visible[1], "Name").text
-        assert(deduplicatedName == "Sealed Writ" or deduplicatedName == "Sealed Writ Variant",
+        assert(deduplicatedName == "Sealed Writ" or deduplicatedName == "Writ Variant",
             "Equal source counts deduplicate using the first encountered link")
     end)
 
@@ -1194,7 +2165,7 @@ function this.GetTrackerPanelTests()
         local creations = counters.creations
         counters.scans, counters.rowLayouts, counters.measurements, counters.writes = 0, 0, 0, 0
         this.RefreshItemTrackerPanel()
-        Equal(counters.scans, 1)
+        Equal(counters.scans, 0, "A layout refresh must reuse the shared snapshot")
         Equal(counters.creations, creations)
         Equal(counters.rowLayouts, #VisibleRows())
         assert(counters.measurements <= 90 + #VisibleRows(), "One candidate measurement pass and one final pass")
@@ -1257,6 +2228,14 @@ function this.GetTrackerPanelTests()
 
     Add("Tracker uses the actual inventory debounce queue for a multi-category burst", function()
         Setup({ 2, 2 }, 6, true)
+        local oldManager, oldLater, oldRemove = EVENT_MANAGER, zo_callLater, zo_removeCallLater
+        local methodNames = { "HasVisibleProgressBars", "HasVisibleCapacityResources",
+            "HasCapacityNotifications", "HasCurrencyResourcesToTrack", "HasCurrencyNotifications",
+            "HasVisibleCurrencyProgressBars", "HasVisibleCappedCurrencyResources",
+            "HasVisibleCappedProgressBars", "IsProgressBarVisible", "IsCapacityResourceVisible",
+            "HandleTrackedItemInventoryUpdate", "UpdateEventRegistry" }
+        local oldMethods = {}
+        for _, name in ipairs(methodNames) do oldMethods[name] = this[name] end
         this.RefreshItemTrackerPanel()
         EVENT_OPEN_BANK, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, EVENT_CURRENCY_UPDATE = 1, 2, 3
         EVENT_CURRENCY_CAPS_CHANGED, EVENT_INVENTORY_BAG_CAPACITY_CHANGED = 4, 5
@@ -1274,10 +2253,7 @@ function this.GetTrackerPanelTests()
             return serial
         end
         function zo_removeCallLater(handle) pending[handle] = nil end
-        for _, name in ipairs({ "HasVisibleProgressBars", "HasVisibleCapacityResources",
-            "HasCapacityNotifications", "HasCurrencyResourcesToTrack", "HasCurrencyNotifications", "HasVisibleCurrencyProgressBars",
-            "HasVisibleCappedCurrencyResources", "HasVisibleCappedProgressBars",
-            "IsProgressBarVisible", "IsCapacityResourceVisible" }) do
+        for _, name in ipairs(methodNames) do
             this[name] = function() return false end
         end
         this.HandleTrackedItemInventoryUpdate = function() end
@@ -1307,13 +2283,15 @@ function this.GetTrackerPanelTests()
         render()
         assert(next(pending) == nil)
         assert(not Expanded("group1") and not Expanded("group2"))
+        EVENT_MANAGER, zo_callLater, zo_removeCallLater = oldManager, oldLater, oldRemove
+        for _, name in ipairs(methodNames) do this[name] = oldMethods[name] end
     end)
 
     for _, operation in ipairs({ "withdrawal", "split" }) do
         local isSplit = operation == "split"
         Add("Tracker FCO notifications preserve " .. operation .. " updates without another action", function()
             Setup({ 1 }, 20, true)
-            local globalNames = { "EVENT_MANAGER", "zo_callLater", "zo_removeCallLater",
+            local globalNames = { "EVENT_MANAGER", "SCENE_MANAGER", "zo_callLater", "zo_removeCallLater",
                 "GetItemId", "GetItemLink", "GetSlotStackSize", "GetItemLinkIcon", "GetBagSize",
                 "IsBankOpen", "FCOIS", "FCOIS_CON_ICON_DECONSTRUCTION", "FCOIS_CON_ICON_SELL",
                 "FCOIS_CON_ICON_SELL_AT_GUILDSTORE" }
@@ -1326,7 +2304,7 @@ function this.GetTrackerPanelTests()
             local globals, methods = {}, {}
             for _, name in ipairs(globalNames) do globals[name] = _G[name] end
             for _, name in ipairs(methodNames) do methods[name] = this[name] end
-            local oldReadSlot, oldGetBagContents = this.Scanning.ReadSlot, this.Scanning.GetBagContents
+            local oldReadSlot, oldGetBagContents = this.InventoryScanner.ReadSlot, this.InventoryScanner.GetBagContents
             local oldWarning, warnings = this.Utils.UserWarning, {}
             local oldLogging = this.DiagnosticLog.IsEnabled
             local ok, err = pcall(function()
@@ -1350,8 +2328,12 @@ function this.GetTrackerPanelTests()
                 function GetItemLinkIcon() return "icon" end
                 function GetBagSize(bagId) return fixture.slotCount[bagId] end
                 function IsBankOpen() return true end
+                SCENE_MANAGER = { GetCurrentScene = function()
+                    return { GetName = function() return "inventory" end }
+                end }
+                EVENT_MANAGER = { RegisterForUpdate = function() end, UnregisterForUpdate = function() end }
                 this.DiagnosticLog.IsEnabled = function() return true end
-                this.Scanning.ReadSlot, this.Scanning.GetBagContents = productionReadSlot, productionGetBagContents
+                this.InventoryScanner.ReadSlot, this.InventoryScanner.GetBagContents = productionReadSlot, productionGetBagContents
                 this.GetMasterItemList = productionGetMasterItemList
                 FCOIS_CON_ICON_DECONSTRUCTION, FCOIS_CON_ICON_SELL, FCOIS_CON_ICON_SELL_AT_GUILDSTORE = 1, 2, 3
                 FCOIS = {
@@ -1397,6 +2379,8 @@ function this.GetTrackerPanelTests()
                     RegisterForEvent = function(_, name, _, handler) registered[name] = handler end,
                     UnregisterForEvent = function() end,
                     AddFilterForEvent = function() end,
+                    RegisterForUpdate = function() end,
+                    UnregisterForUpdate = function() end,
                 }
                 for _, name in ipairs(methodNames) do this[name] = function() return false end end
                 local received = {}
@@ -1449,9 +2433,10 @@ function this.GetTrackerPanelTests()
                 Equal(text, "|t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t " .. count)
                 if isSplit then Equal(#warnings, 0, "An unmarked split destination must not notify") end
             end)
+            this.StopTrackerMarkerPolling()
             for _, name in ipairs(globalNames) do _G[name] = globals[name] end
             for _, name in ipairs(methodNames) do this[name] = methods[name] end
-            this.Scanning.ReadSlot, this.Scanning.GetBagContents = oldReadSlot, oldGetBagContents
+            this.InventoryScanner.ReadSlot, this.InventoryScanner.GetBagContents = oldReadSlot, oldGetBagContents
             this.Utils.UserWarning = oldWarning
             this.DiagnosticLog.IsEnabled = oldLogging
             assert(ok, err)
@@ -1462,6 +2447,7 @@ function this.GetTrackerPanelTests()
         WithTrackerRefreshClock(function(Advance, pending)
             Setup({ 1 }, 20, true)
             this.RefreshItemTrackerPanel()
+            Advance(-333)
             local itemId = fixture.index.group1[1]
             local evaluated, renders = 0, {}
             local evaluate = this.EvaluateTrackerSlot
@@ -1529,7 +2515,7 @@ function this.GetTrackerPanelTests()
             Advance(5000)
             Equal(#renders, 10, "An idle tracker must not keep redrawing")
             assert(next(pending) == nil)
-            Equal(counters.scans, 1, "Throttling display work must not introduce full rescans")
+            Equal(counters.scans, #this.GetTrackerBagIdList(), "Throttling display work must not introduce full rescans")
         end)
     end)
 
@@ -1537,6 +2523,7 @@ function this.GetTrackerPanelTests()
         WithTrackerRefreshClock(function(Advance)
             Setup({ 1 }, 20, true)
             this.RefreshItemTrackerPanel()
+            Advance(-333)
             local itemId = fixture.index.group1[1]
             local incremental, full = 0, 0
             this.DiagnosticLog.Sample = function(kind, sample)
@@ -1572,6 +2559,7 @@ function this.GetTrackerPanelTests()
         WithTrackerRefreshClock(function(Advance)
             Setup({ 1 }, 20, true)
             this.RefreshItemTrackerPanel()
+            Advance(-333)
             fixture.items[fixture.index.group1[1]].bagCount = 5
             this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
             Advance(0)
@@ -1593,11 +2581,12 @@ function this.GetTrackerPanelTests()
         WithTrackerRefreshClock(function(Advance)
             Setup({ 1 }, 20, true)
             this.RefreshItemTrackerPanel()
+            Advance(-333)
             fixture.items[fixture.index.group1[1]].bagCount = 2
             this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
             Advance(0)
-            local contents, yielded = this.Scanning.GetBagContents, false
-            this.Scanning.GetBagContents = function(bagIds, selectFunc, checkpoint)
+            local contents, yielded = this.InventoryScanner.GetBagContents, false
+            this.InventoryScanner.GetBagContents = function(bagIds, selectFunc, checkpoint)
                 if checkpoint and not yielded then
                     yielded = true
                     coroutine.yield()
@@ -1616,7 +2605,7 @@ function this.GetTrackerPanelTests()
             Advance(333)
             Equal(RenderedGroupCount("group1"), 5)
             local remainingYields = 40
-            this.Scanning.GetBagContents = function(bagIds, selectFunc, checkpoint)
+            this.InventoryScanner.GetBagContents = function(bagIds, selectFunc, checkpoint)
                 while remainingYields > 0 do
                     remainingYields = remainingYields - 1
                     coroutine.yield()
@@ -1640,6 +2629,7 @@ function this.GetTrackerPanelTests()
         WithTrackerRefreshClock(function(Advance, pending)
             Setup({ 1 }, 20, true)
             this.RefreshItemTrackerPanel()
+            Advance(-333)
             local itemId = fixture.index.group1[1]
             fixture.items[itemId].bagCount = 2
             this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
@@ -1650,15 +2640,21 @@ function this.GetTrackerPanelTests()
             fixture.items[itemId].bagCount = 3
             this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
             Advance(100)
+            Equal(RenderedGroupCount("group1"), 2, "Explicit refresh starts a new redraw interval")
+            Advance(432)
+            Equal(RenderedGroupCount("group1"), 2)
+            Advance(433)
             Equal(RenderedGroupCount("group1"), 3)
             assert(next(pending) == nil)
         end)
     end)
 
     Add("Tracker synchronous render callbacks retain a reentrant slot update", function()
-        WithTrackerRefreshClock(function()
+        WithTrackerRefreshClock(function(Advance)
             Setup({ 1 }, 20, true)
             this.RefreshItemTrackerPanel()
+            Advance(-333)
+            Advance(0)
             zo_callLater = function(callback) callback() end
             local itemId = fixture.index.group1[1]
             local counts = {}
@@ -1686,6 +2682,7 @@ function this.GetTrackerPanelTests()
             WithTrackerRefreshClock(function(Advance, pending)
                 Setup({ 1 }, 20, true)
                 this.RefreshItemTrackerPanel()
+                Advance(-333)
                 local renders = 0
                 this.DiagnosticLog.Sample = function(kind, sample)
                     if kind == "trackerRefresh" and sample.reason == "incremental" then renders = renders + 1 end
@@ -1720,7 +2717,13 @@ function this.GetTrackerPanelTests()
                 end
                 staleCallback()
                 Advance(1500)
-                Equal(renders, 0, "Obsolete inventory renders must not overwrite the newer view")
+                if refreshReason == "settings" then
+                    Equal(renders, 1, "A settings refresh reuses the pending shared render")
+                    staleCallback()
+                    Equal(renders, 1, "The completed callback must not render twice")
+                else
+                    Equal(renders, 0, "Obsolete inventory renders must not overwrite the newer view")
+                end
                 if refreshReason == "hidden" then
                     assert(InventoryCompanion_ItemTrackerFloat:IsHidden())
                 elseif refreshReason == "rules" then
@@ -1734,10 +2737,63 @@ function this.GetTrackerPanelTests()
         end)
     end
 
+    Add("Summary-only consumer refreshes on bank and ESO Plus context events", function()
+        Setup({ 1 }, 20, false)
+        local previousManager, previousVersion = EVENT_MANAGER, this.SettingsVersion
+        local previousClose, previousTrial, previousRefresh =
+            EVENT_CLOSE_BANK, EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED, this.TrackingSnapshot.RequestRefresh
+        local previousRegistry = this.UpdateEventRegistry
+        EVENT_OPEN_BANK, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, EVENT_CURRENCY_UPDATE = 1, 2, 3
+        EVENT_CURRENCY_CAPS_CHANGED, EVENT_INVENTORY_BAG_CAPACITY_CHANGED = 4, 5
+        EVENT_INVENTORY_BANK_CAPACITY_CHANGED, EVENT_PLAYER_ACTIVATED = 6, 7
+        EVENT_INVENTORY_FULL_UPDATE, EVENT_CLOSE_BANK, REGISTER_FILTER_BAG_ID = 8, 9, 1
+        EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED = 10
+        local registered, refreshes = {}, 0
+        EVENT_MANAGER = {
+            RegisterForEvent = function(_, name, _, handler) registered[name] = handler end,
+            UnregisterForEvent = function() end,
+            AddFilterForEvent = function() end,
+        }
+        local previous = {}
+        for _, name in ipairs({ "HasVisibleProgressBars", "HasVisibleCapacityResources",
+            "HasCapacityNotifications", "HasCurrencyResourcesToTrack", "HasCurrencyNotifications",
+            "HasVisibleCurrencyProgressBars", "HasVisibleCappedCurrencyResources",
+            "HasVisibleCappedProgressBars", "IsProgressBarVisible", "IsCapacityResourceVisible" }) do
+            previous[name] = this[name]
+            this[name] = function() return false end
+        end
+        local ok, failure = pcall(function()
+            this.SettingsVersion = 17
+            this.accountWide.autoMergeChests = false
+            this.GetPanelSettings("Tracker").showTrackedItemsPanel = false
+            this.accountWide.trackedRules.group1 = { summary = { show = "both" } }
+            this.InvalidateRuleCache()
+            this.TrackingSnapshot.RequestRefresh = function() refreshes = refreshes + 1 end
+            assert(loadstring(TrackerEventSource))()
+            this.UpdateEventRegistry()
+            assert(registered[this.Name .. "_Event_OpenBank"])(EVENT_OPEN_BANK, 0)
+            assert(registered[this.Name .. "_Event_CloseBank"])(EVENT_CLOSE_BANK)
+            assert(registered[this.Name .. "_Event_ESOPlusStatusChanged"])(EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED)
+            assert(refreshes == 3, "Context changes must refresh a Summary-only snapshot")
+        end)
+        for name, value in pairs(previous) do this[name] = value end
+        EVENT_MANAGER, EVENT_CLOSE_BANK, EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED, this.SettingsVersion =
+            previousManager, previousClose, previousTrial, previousVersion
+        this.TrackingSnapshot.RequestRefresh, this.UpdateEventRegistry = previousRefresh, previousRegistry
+        assert(ok, failure)
+    end)
+
     Add("Full inventory update listener is registered, coalesces sliced refreshes, and preserves tracker layout", function()
         Setup({ 2 }, 20, false)
         local previousManager = EVENT_MANAGER
         local previousCallLater, previousRemoveCallLater = zo_callLater, zo_removeCallLater
+        local methodNames = { "HasVisibleProgressBars", "HasVisibleCapacityResources",
+            "HasCapacityNotifications", "HasCurrencyResourcesToTrack", "HasCurrencyNotifications",
+            "HasVisibleCurrencyProgressBars", "HasVisibleCappedCurrencyResources",
+            "HasVisibleCappedProgressBars", "IsProgressBarVisible", "IsCapacityResourceVisible",
+            "HandleTrackedItemInventoryUpdate", "UpdateEventRegistry" }
+        local oldMethods = {}
+        for _, name in ipairs(methodNames) do oldMethods[name] = this[name] end
         this.RefreshItemTrackerPanel()
         Click("group1")
         EVENT_OPEN_BANK, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, EVENT_CURRENCY_UPDATE = 1, 2, 3
@@ -1784,8 +2840,9 @@ function this.GetTrackerPanelTests()
         RunOneCallback()
         Equal(counters.rowLayouts, rowsBefore, "Sliced scan must defer rendering until completion")
         RunOneCallback()
-        assert(counters.rowLayouts > rowsBefore)
+        Equal(counters.rowLayouts, rowsBefore, "A superseded scan must not publish")
         while next(pending) do RunOneCallback() end
+        assert(counters.rowLayouts > rowsBefore)
         Equal(counters.scans, scansBefore + 6, "Two full updates during one job must coalesce into one top-up")
         assert(Expanded("group1") and #VisibleRows() > 1,
             "The coalesced refresh must retain the user's expanded view")
@@ -1795,10 +2852,21 @@ function this.GetTrackerPanelTests()
         Equal(counters.scans, hiddenScans, "Hidden tracker must ignore full-inventory updates")
         EVENT_MANAGER = previousManager
         zo_callLater, zo_removeCallLater = previousCallLater, previousRemoveCallLater
+        for _, name in ipairs(methodNames) do this[name] = oldMethods[name] end
     end)
 
     Add("Event listeners retain shared consumers, apply distinct bag filters, and cancel stale delayed refreshes", function()
         Setup({}, 20, false)
+        local previousClose, previousTrial = EVENT_CLOSE_BANK, EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED
+        local methodNames = { "HasVisibleProgressBars", "HasVisibleCapacityResources", "HasCapacityNotifications",
+            "HasTrackedItemNotifications", "HasCurrencyResourcesToTrack", "HasVisibleCurrencyProgressBars",
+            "HasCurrencyNotifications", "HasVisibleCappedCurrencyResources", "HasVisibleCappedProgressBars",
+            "IsProgressBarVisible", "IsCapacityResourceVisible", "HasVisibleCurrencyResources",
+            "IsCurrencyResourceVisible", "IsCurrencyProgressBarVisible", "NotifyCurrencyChange",
+            "RefreshCurrencyPanel", "RefreshResourceProgressBars", "RefreshProgressBarResourceDiscovery",
+            "HandleTrackedItemInventoryUpdate", "NoteTrackerFullInventoryUpdate", "UpdateEventRegistry" }
+        local oldMethods = {}
+        for _, name in ipairs(methodNames) do oldMethods[name] = this[name] end
         local previousManager = EVENT_MANAGER
         local previousCallLater, previousRemoveCallLater = zo_callLater, zo_removeCallLater
         this.accountWide.autoMergeChests = false
@@ -1807,6 +2875,7 @@ function this.GetTrackerPanelTests()
         EVENT_CURRENCY_CAPS_CHANGED, EVENT_INVENTORY_BAG_CAPACITY_CHANGED = 204, 205
         EVENT_INVENTORY_BANK_CAPACITY_CHANGED, EVENT_PLAYER_ACTIVATED = 206, 207
         EVENT_INVENTORY_FULL_UPDATE, REGISTER_FILTER_BAG_ID = 208, 1
+        EVENT_CLOSE_BANK, EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED = 209, 210
         local demand = {}
         local registrations, unregistrations, filters = {}, {}, {}
         EVENT_MANAGER = {
@@ -1983,30 +3052,239 @@ function this.GetTrackerPanelTests()
                 tostring(staleHandle), tostring(pending[staleHandle] ~= nil),
                 tostring(removedHandles[staleHandle] == true), nextHandle))
         Equal(CountListeners(), 1)
-        local marker = assert(TrackerInGameTestSource:find(
-            'name = "Event listener transitions and refresh debounce"', 1, true))
-        local first = assert(TrackerInGameTestSource:find("run = function()", marker, true))
-            + #"run = function()"
-        local last = assert(TrackerInGameTestSource:find("                end,\n            },\n        }", first, true))
-        local diagnostic = assert(loadstring("local this = InventoryCompanion\n"
-            .. "return function(syntheticOriginal, Check, CheckEqual, CountEntries)\n"
-            .. TrackerInGameTestSource:sub(first, last - 1) .. "\nend"))()
-        diagnostic({ accountWide = this.accountWide, character = this.character }, assert, Equal, function(entries)
-            local count = 0
-            for _ in pairs(entries) do count = count + 1 end
-            return count
-        end)
-        Equal(CountListeners(), 1, "The in-game diagnostic must restore the original event ownership")
+        local diagnostic = EventListenerDiagnostic()
+        local ok, failure = pcall(diagnostic, {
+            accountWide = this.accountWide, character = this.character, preLoadedRulesets = this.preLoadedRulesets,
+        }, assert, Equal, CountEntries)
+        local restoredListeners = CountListeners()
         this.NoteTrackerFullInventoryUpdate = previousFullUpdate
         EVENT_MANAGER = previousManager
+        EVENT_CLOSE_BANK, EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED = previousClose, previousTrial
         zo_callLater, zo_removeCallLater = previousCallLater, previousRemoveCallLater
+        for _, name in ipairs(methodNames) do this[name] = oldMethods[name] end
+        assert(ok, failure)
+        Equal(restoredListeners, 1, "The in-game diagnostic must restore the original event ownership")
     end)
+
+    Add("Event diagnostic restores live listeners with live baselines without mutating overrides", function()
+        Setup({ 1 }, 20, false)
+        local oldAccount, oldCharacter, realBaselines = this.accountWide, this.character, this.preLoadedRulesets
+        local oldRealName = realBaselines.group1.displayName
+        local oldManager, oldLater, oldRemove = EVENT_MANAGER, zo_callLater, zo_removeCallLater
+        local globals = { "EVENT_OPEN_BANK", "EVENT_CLOSE_BANK", "EVENT_INVENTORY_SINGLE_SLOT_UPDATE",
+            "EVENT_CURRENCY_UPDATE", "EVENT_CURRENCY_CAPS_CHANGED", "EVENT_INVENTORY_BAG_CAPACITY_CHANGED",
+            "EVENT_INVENTORY_BANK_CAPACITY_CHANGED", "EVENT_PLAYER_ACTIVATED", "EVENT_INVENTORY_FULL_UPDATE",
+            "EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED", "REGISTER_FILTER_BAG_ID" }
+        local oldGlobals = {}
+        for _, name in ipairs(globals) do oldGlobals[name] = _G[name] end
+        local methods = { "HasVisibleProgressBars", "HasVisibleCapacityResources", "HasCapacityNotifications",
+            "HasTrackedItemNotifications", "HasCurrencyResourcesToTrack", "HasVisibleCurrencyProgressBars",
+            "HasCurrencyNotifications", "HasVisibleCappedCurrencyResources", "HasVisibleCappedProgressBars",
+            "IsProgressBarVisible", "IsCapacityResourceVisible", "UpdateEventRegistry", "SetVisibilityTickerNeeded" }
+        local oldMethods = {}
+        for _, name in ipairs(methods) do oldMethods[name] = this[name] end
+        local ok, failure = pcall(function()
+            local liveAccount = this.CopySavedValue(oldAccount)
+            local liveCharacter = this.CopySavedValue(oldCharacter)
+            local syntheticAccount = this.CopySavedValue(oldAccount)
+            local syntheticCharacter = this.CopySavedValue(oldCharacter)
+            local syntheticBaselines = this.CopySavedValue(realBaselines)
+            realBaselines.group1.displayName = "Real group"
+            syntheticBaselines.group1.displayName = "Synthetic group"
+            syntheticBaselines.group1.display.isExpanded = true
+            liveAccount.PanelSettings.Tracker.showTrackedItemsPanel = false
+            liveAccount.PanelSettings.Currency.showCurrencyPanel = true
+            liveAccount.trackedRules.group1 = {
+                display = { isExpanded = true },
+                summary = { show = "both" },
+            }
+            local liveBefore = this.CopySavedValue(liveAccount)
+            syntheticAccount.PanelSettings.Tracker.showTrackedItemsPanel = false
+            syntheticAccount.PanelSettings.Currency.showCurrencyPanel = false
+            local override = liveAccount.trackedRules.group1
+            this.accountWide, this.character, this.preLoadedRulesets =
+                syntheticAccount, syntheticCharacter, syntheticBaselines
+            this.InvalidateRuleCache()
+            EVENT_OPEN_BANK, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, EVENT_CURRENCY_UPDATE = 1, 2, 3
+            EVENT_CURRENCY_CAPS_CHANGED, EVENT_INVENTORY_BAG_CAPACITY_CHANGED = 4, 5
+            EVENT_INVENTORY_BANK_CAPACITY_CHANGED, EVENT_PLAYER_ACTIVATED = 6, 7
+            EVENT_INVENTORY_FULL_UPDATE, EVENT_CLOSE_BANK, EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED = 8, 9, 10
+            REGISTER_FILTER_BAG_ID = 1
+            local registrations = {}
+            EVENT_MANAGER = {
+                RegisterForEvent = function(_, name, eventCode)
+                    registrations[name] = eventCode
+                    return true
+                end,
+                UnregisterForEvent = function(_, name)
+                    registrations[name] = nil
+                    return true
+                end,
+                AddFilterForEvent = function() return true end,
+            }
+            for _, name in ipairs(methods) do
+                if name ~= "UpdateEventRegistry" and name ~= "SetVisibilityTickerNeeded" then
+                    this[name] = function() return false end
+                end
+            end
+            assert(loadstring(TrackerEventSource))()
+            local updateRegistry = this.UpdateEventRegistry
+            local liveBaseline, liveConsumer, liveName, restoredOverride
+            this.UpdateEventRegistry = function()
+                updateRegistry()
+                if this.accountWide.PanelSettings.Currency.showCurrencyPanel == true then
+                    liveBaseline = this.preLoadedRulesets
+                    liveConsumer = this.TrackingSnapshot.HasSummaryConsumer()
+                    liveName = this.GetRuntimeRules().group1.displayName
+                    restoredOverride = this.accountWide.trackedRules.group1
+                end
+            end
+            this.UpdateEventRegistry()
+            EventListenerDiagnostic()({
+                accountWide = liveAccount, character = liveCharacter, preLoadedRulesets = realBaselines,
+            }, assert, Equal, CountEntries)
+            assert(liveBaseline == realBaselines and liveConsumer and liveName == "Real group",
+                "Live listener restoration must use the live rules and Summary consumer: "
+                    .. tostring(liveBaseline == realBaselines) .. "/" .. tostring(liveConsumer) .. "/" .. tostring(liveName))
+            assert(liveAccount.trackedRules.group1 == override and override.display.isExpanded == true
+                and override.summary.show == "both", "Live saved override must remain unchanged")
+            assert(SameValues(liveAccount, liveBefore), "The complete live account data must remain unchanged")
+            assert(restoredOverride and restoredOverride.display and restoredOverride.display.isExpanded == true,
+                "Listener restoration must not normalize the override against synthetic defaults")
+            assert(registrations[this.Name .. "_Event_FullInventoryUpdate"] == EVENT_INVENTORY_FULL_UPDATE
+                and registrations[this.Name .. "_Event_SlotUpdate_Backpack"] == EVENT_INVENTORY_SINGLE_SLOT_UPDATE,
+                "The restored Summary-only consumer must own its inventory listeners")
+            assert(this.accountWide == syntheticAccount and this.character == syntheticCharacter
+                and this.preLoadedRulesets == syntheticBaselines, "Synthetic state must be restored")
+            assert(this.GetRuntimeRules().group1.displayName == "Synthetic group",
+                "Restored rule cache must use synthetic baselines")
+        end)
+        this.accountWide, this.character, this.preLoadedRulesets = oldAccount, oldCharacter, realBaselines
+        realBaselines.group1.displayName = oldRealName
+        this.InvalidateRuleCache()
+        EVENT_MANAGER, zo_callLater, zo_removeCallLater = oldManager, oldLater, oldRemove
+        for _, name in ipairs(globals) do _G[name] = oldGlobals[name] end
+        for _, name in ipairs(methods) do this[name] = oldMethods[name] end
+        assert(ok, failure)
+    end)
+
+    for _, failureMode in ipairs({ "false return", "exception" }) do
+        Add("Event diagnostic removes an unfiltered listener after filter " .. failureMode, function()
+            Setup({ 1 }, 20, false)
+            local oldAccount, oldCharacter, realBaselines = this.accountWide, this.character, this.preLoadedRulesets
+            local oldManager, oldLater, oldRemove = EVENT_MANAGER, zo_callLater, zo_removeCallLater
+            local globals = { "EVENT_OPEN_BANK", "EVENT_CLOSE_BANK", "EVENT_INVENTORY_SINGLE_SLOT_UPDATE",
+                "EVENT_CURRENCY_UPDATE", "EVENT_CURRENCY_CAPS_CHANGED", "EVENT_INVENTORY_BAG_CAPACITY_CHANGED",
+                "EVENT_INVENTORY_BANK_CAPACITY_CHANGED", "EVENT_PLAYER_ACTIVATED", "EVENT_INVENTORY_FULL_UPDATE",
+                "EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED", "REGISTER_FILTER_BAG_ID" }
+            local oldGlobals = {}
+            for _, name in ipairs(globals) do oldGlobals[name] = _G[name] end
+            local methods = { "HasVisibleProgressBars", "HasVisibleCapacityResources", "HasCapacityNotifications",
+                "HasTrackedItemNotifications", "HasCurrencyResourcesToTrack", "HasVisibleCurrencyProgressBars",
+                "HasCurrencyNotifications", "HasVisibleCappedCurrencyResources", "HasVisibleCappedProgressBars",
+                "IsProgressBarVisible", "IsCapacityResourceVisible", "HandleTrackedItemInventoryUpdate",
+                "QueueTrackerSlotUpdate", "RefreshItemTrackerPanel", "RefreshCurrencyPanel",
+                "RefreshResourceProgressBars", "UpdateEventRegistry", "SetVisibilityTickerNeeded" }
+            local oldMethods = {}
+            for _, name in ipairs(methods) do oldMethods[name] = this[name] end
+            local ok, failure = pcall(function()
+                local liveAccount = this.CopySavedValue(oldAccount)
+                local liveCharacter = this.CopySavedValue(oldCharacter)
+                local syntheticAccount = this.CopySavedValue(oldAccount)
+                local syntheticCharacter = this.CopySavedValue(oldCharacter)
+                local syntheticBaselines = this.CopySavedValue(realBaselines)
+                syntheticBaselines.group1.displayName = "Synthetic group"
+                liveAccount.autoMergeChests, syntheticAccount.autoMergeChests = false, false
+                liveAccount.PanelSettings.Tracker.showTrackedItemsPanel = false
+                syntheticAccount.PanelSettings.Tracker.showTrackedItemsPanel = false
+                liveAccount.PanelSettings.Currency.showCurrencyPanel = false
+                syntheticAccount.PanelSettings.Currency.showCurrencyPanel = false
+                liveAccount.trackedRules.group1 = { display = { isExpanded = true } }
+                local liveOverride = liveAccount.trackedRules.group1
+                local liveBefore, syntheticBefore = this.CopySavedValue(liveAccount), this.CopySavedValue(syntheticAccount)
+                this.accountWide, this.character, this.preLoadedRulesets =
+                    syntheticAccount, syntheticCharacter, syntheticBaselines
+                this.InvalidateRuleCache()
+                EVENT_OPEN_BANK, EVENT_INVENTORY_SINGLE_SLOT_UPDATE, EVENT_CURRENCY_UPDATE = 1, 2, 3
+                EVENT_CURRENCY_CAPS_CHANGED, EVENT_INVENTORY_BAG_CAPACITY_CHANGED = 4, 5
+                EVENT_INVENTORY_BANK_CAPACITY_CHANGED, EVENT_PLAYER_ACTIVATED = 6, 7
+                EVENT_INVENTORY_FULL_UPDATE, EVENT_CLOSE_BANK, EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED = 8, 9, 10
+                REGISTER_FILTER_BAG_ID = 1
+                local registrations, removals, failedName = {}, {}, nil
+                local manager = {
+                    RegisterForEvent = function(_, name, eventCode)
+                        assert(registrations[name] == nil, "Duplicate event listener: " .. name)
+                        registrations[name] = eventCode
+                        return true
+                    end,
+                    UnregisterForEvent = function(_, name, eventCode)
+                        assert(registrations[name] == eventCode, "Unknown event listener: " .. name)
+                        registrations[name] = nil
+                        removals[name] = (removals[name] or 0) + 1
+                        return true
+                    end,
+                    AddFilterForEvent = function(_, name)
+                        assert(registrations[name], "Filter must follow registration")
+                        if not failedName then
+                            failedName = name
+                            if failureMode == "exception" then error("injected filter exception") end
+                            return false
+                        end
+                        return true
+                    end,
+                }
+                EVENT_MANAGER = manager
+                for _, name in ipairs(methods) do
+                    if name:find("^Has") or name:find("^Is") then this[name] = function() return false end end
+                end
+                assert(loadstring(TrackerEventSource))()
+                local updateRegistry, liveRestored = this.UpdateEventRegistry, false
+                this.UpdateEventRegistry = function()
+                    updateRegistry()
+                    if this.preLoadedRulesets == realBaselines then liveRestored = true end
+                end
+                local diagnosticMethods = {}
+                for _, name in ipairs(methods) do diagnosticMethods[name] = this[name] end
+                local laterBefore, removeBefore = zo_callLater, zo_removeCallLater
+                local diagnosticOk, diagnosticError = pcall(EventListenerDiagnostic(), {
+                    accountWide = liveAccount, character = liveCharacter, preLoadedRulesets = realBaselines,
+                }, assert, Equal, CountEntries)
+                assert(not diagnosticOk and tostring(diagnosticError):find(
+                    failureMode == "exception" and "injected filter exception" or "Event filter application failed",
+                    1, true), "The filter failure must be propagated")
+                assert(failedName and removals[failedName] == 1 and registrations[failedName] == nil,
+                    "The just-registered unfiltered listener must be removed")
+                assert(CountEntries(registrations) == 1
+                    and registrations[this.Name .. "_Event_PlayerActivated"] == EVENT_PLAYER_ACTIVATED,
+                    "Live listener ownership must be restored without orphaned listeners")
+                assert(liveRestored and liveAccount.trackedRules.group1 == liveOverride
+                    and liveOverride.display.isExpanded == true, "Live profile and baselines must be preserved")
+                assert(SameValues(liveAccount, liveBefore) and SameValues(syntheticAccount, syntheticBefore),
+                    "Both live and synthetic account data must remain unchanged")
+                assert(this.accountWide == syntheticAccount and this.character == syntheticCharacter
+                    and this.preLoadedRulesets == syntheticBaselines
+                    and this.GetRuntimeRules().group1.displayName == "Synthetic group",
+                    "Synthetic profile, baselines, and rule cache must be restored")
+                assert(EVENT_MANAGER == manager and zo_callLater == laterBefore and zo_removeCallLater == removeBefore,
+                    "Diagnostic event manager and scheduler must be restored")
+                for _, name in ipairs(methods) do
+                    assert(this[name] == diagnosticMethods[name], "Diagnostic method was not restored: " .. name)
+                end
+            end)
+            this.accountWide, this.character, this.preLoadedRulesets = oldAccount, oldCharacter, realBaselines
+            this.InvalidateRuleCache()
+            EVENT_MANAGER, zo_callLater, zo_removeCallLater = oldManager, oldLater, oldRemove
+            for _, name in ipairs(globals) do _G[name] = oldGlobals[name] end
+            for _, name in ipairs(methods) do this[name] = oldMethods[name] end
+            assert(ok, failure)
+        end)
+    end
 
     Add("Sliced prepared scan yields repeatedly and renders the synchronous scan result", function()
         Setup({ 24 }, 50, true)
         this.RefreshItemTrackerPanel()
         local rules, trackedItems = this.GetActiveTrackedRules(), this.GetActiveTrackedItems()
-        local expectedSnapshot = this.PreparedScanning.GetPreparedMasterItemList(
+        local expectedSnapshot = this.TrackingSnapshot.GetPreparedMasterItemList(
             trackedItems, rules, this.GetTrackerBagIdList())
         local expectedRows = this.BuildTrackerDisplayListForPerformanceTest(expectedSnapshot, rules,
             trackedItems, this.GetPanelSettings("Tracker").showEmptyTrackedItems)
@@ -2072,8 +3350,8 @@ function this.GetTrackerPanelTests()
 
     Add("Sparse virtual bag reads yield through production scanner and preserve occupied slots", function()
         local scanned = Setup({ 3 }, 20, true)
-        local originalReadSlot = this.Scanning.ReadSlot
-        this.Scanning.GetBagContents = productionGetBagContents
+        local originalReadSlot = this.InventoryScanner.ReadSlot
+        this.InventoryScanner.GetBagContents = productionGetBagContents
         function GetBagSize(bagId)
             assert(bagId == BAG_BACKPACK)
             return 3
@@ -2087,7 +3365,7 @@ function this.GetTrackerPanelTests()
             if slotIndex == nil then return 100000 end
             return virtualNext[slotIndex]
         end
-        this.Scanning.ReadSlot = function(bagId, slotIndex)
+        this.InventoryScanner.ReadSlot = function(bagId, slotIndex)
             if bagId ~= BAG_VIRTUAL then return originalReadSlot(bagId, slotIndex) end
             local itemId = virtualSlots[slotIndex]
             if itemId == nil then return nil end
@@ -2097,10 +3375,10 @@ function this.GetTrackerPanelTests()
         end
         local rules, trackedItems = this.GetActiveTrackedRules(), this.GetActiveTrackedItems()
         local bags = { BAG_BACKPACK, BAG_VIRTUAL }
-        local expected = this.PreparedScanning.GetPreparedMasterItemList(trackedItems, rules, bags)
+        local expected = this.TrackingSnapshot.GetPreparedMasterItemList(trackedItems, rules, bags)
         local checkpoints, yields = 0, 0
         local worker = coroutine.create(function()
-            return this.PreparedScanning.GetPreparedMasterItemList(trackedItems, rules, bags, {
+            return this.TrackingSnapshot.GetPreparedMasterItemList(trackedItems, rules, bags, {
                 checkpoint = function()
                     checkpoints = checkpoints + 1
                     if checkpoints % 5 == 0 then coroutine.yield() end
@@ -2225,6 +3503,7 @@ function this.GetTrackerPanelTests()
             WithTrackerInventoryTrace(function(mismatches)
                 Setup({ 1 }, 20, true)
                 this.RefreshItemTrackerPanel()
+                Advance(0)
                 for index = 1, 1200 do
                     this.NoteTrackerInventoryEvent("slot-event", BAG_BANK, 0,
                         index == 1 and "expired-history" or "reason=7 delta=-1 newItem=false")
@@ -2255,6 +3534,7 @@ function this.GetTrackerPanelTests()
             WithTrackerInventoryTrace(function(mismatches, SetLogging)
                 Setup({ 1 }, 20, true)
                 this.RefreshItemTrackerPanel()
+                Advance(0)
                 this.NoteTrackerInventoryEvent("old-session", BAG_BANK, 0)
                 SetLogging(false)
                 this.NoteTrackerInventoryEvent("disabled-session", BAG_BANK, 0)
@@ -2278,6 +3558,7 @@ function this.GetTrackerPanelTests()
             WithTrackerInventoryTrace(function(mismatches, _, events, alerts)
                 Setup({ 1 }, 20, true)
                 this.RefreshItemTrackerPanel()
+                Advance(0)
                 local itemId = fixture.index.group1[1]
                 fixture.items[itemId].bagCount = 2
                 this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
@@ -2295,7 +3576,7 @@ function this.GetTrackerPanelTests()
                 assert(text:find("item " .. itemId, 1, true), text)
                 assert(#events[1].details <= 100)
                 Equal(RenderedGroupCount("group1"), 1)
-                Equal(counters.scans, 1 + #this.GetTrackerBagIdList(), "Bulk classification must not add bag scans")
+                Equal(counters.scans, 2 * #this.GetTrackerBagIdList(), "Bulk classification must not add bag scans")
                 fixture.items[itemId].bagCount = 3
                 this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
                 Advance(1000)
@@ -2315,6 +3596,7 @@ function this.GetTrackerPanelTests()
             WithTrackerInventoryTrace(function(mismatches, SetLogging, events, alerts)
                 Setup({ 1 }, 20, true)
                 this.RefreshItemTrackerPanel()
+                Advance(0)
                 this.NoteTrackerFullInventoryUpdate()
                 Advance(1000)
                 Equal(#events, 1)
@@ -2327,7 +3609,7 @@ function this.GetTrackerPanelTests()
                 Advance(2000)
                 Equal(#events, 1)
                 Equal(#alerts, 0)
-                Equal(counters.scans, 1 + 2 * #this.GetTrackerBagIdList())
+                Equal(counters.scans, 3 * #this.GetTrackerBagIdList())
             end)
         end)
     end)
@@ -2337,6 +3619,7 @@ function this.GetTrackerPanelTests()
             WithTrackerInventoryTrace(function(mismatches, _, events, alerts)
                 Setup({ 1 }, 20, true)
                 this.RefreshItemTrackerPanel()
+                Advance(0)
                 local itemId = fixture.index.group1[1]
                 fixture.items[itemId].bagCount = 2
                 this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
@@ -2361,6 +3644,7 @@ function this.GetTrackerPanelTests()
                 Setup({ 1 }, 20, true)
                 this.GetMasterItemList = productionGetMasterItemList
                 this.RefreshItemTrackerPanel()
+                Advance(0)
                 local itemId = fixture.index.group1[1]
                 fixture.items[itemId].bagCount = 2
                 this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
@@ -2394,12 +3678,13 @@ function this.GetTrackerPanelTests()
             WithTrackerInventoryTrace(function(mismatches, _, events, alerts)
                 Setup({ 1 }, 20, true)
                 this.RefreshItemTrackerPanel()
+                Advance(0)
                 local itemId = fixture.index.group1[1]
                 fixture.items[itemId].bagCount = 2
                 this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
                 Advance(0)
-                local contents, yielded = this.Scanning.GetBagContents, false
-                this.Scanning.GetBagContents = function(bags, selectFunc, checkpoint)
+                local contents, yielded = this.InventoryScanner.GetBagContents, false
+                this.InventoryScanner.GetBagContents = function(bags, selectFunc, checkpoint)
                     if checkpoint and not yielded then
                         yielded = true
                         coroutine.yield()
@@ -2418,7 +3703,7 @@ function this.GetTrackerPanelTests()
                 Equal(events[1].kind, "trackerResync")
                 Equal(events[2].kind, "trackerResync")
                 Equal(RenderedGroupCount("group1"), 1)
-                Equal(counters.scans, 1 + 2 * #this.GetTrackerBagIdList(),
+                Equal(counters.scans, 3 * #this.GetTrackerBagIdList(),
                     "Only the existing interrupted scan and rerun should scan bags")
                 fixture.items[itemId].bagCount = 3
                 this.QueueTrackerSlotUpdate(BAG_BACKPACK, 0)
@@ -2701,7 +3986,28 @@ function this.GetTrackerPanelTests()
         end
         assert(reads == 8 + 60 + 1,
             "Polling must visit each indexed occupied slot once per pass plus the queued slot refresh; got " .. reads)
+        local oldVersion, oldCurrency, oldCurrencyRefresh =
+            this.SettingsVersion, InventoryCompanion_CurrencyFloat, this.RefreshCurrencyPanel
+        local ok, failure = pcall(function()
+            this.SettingsVersion = 17
+            this.accountWide.trackedRules.group1 = { summary = { show = "both" } }
+            this.InvalidateRuleCache()
+            this.GetPanelSettings("Tracker").showTrackedItemsPanel = false
+            InventoryCompanion_ItemTrackerFloat:SetHidden(true)
+            InventoryCompanion_CurrencyFloat = Control("summary", GuiRoot)
+            this.RefreshCurrencyPanel = function() end
+            this.TrackingSnapshot.RequestRefresh()
+            while next(pending) do RunOnePollSlice() end
+            local before = reads
+            this.PollTrackerMarkers()
+            assert(reads > before, "A visible Summary-only consumer must poll FCO markers")
+            while next(pending) do RunOnePollSlice() end
+        end)
+        this.SettingsVersion, InventoryCompanion_CurrencyFloat, this.RefreshCurrencyPanel =
+            oldVersion, oldCurrency, oldCurrencyRefresh
+        assert(ok, failure)
         adapter.TurnOff()
+        while next(pending) do RunOnePollSlice() end
         assert(registrations == 1 and unregistrations == 1)
         adapter.ReadSlotMarkerKey = readSlotMarkerKey
         this.QueueTrackerSlotUpdate = queueSlotUpdate
@@ -2768,7 +4074,7 @@ function this.GetTrackerPanelTests()
 
         local function Scan()
             queries = 0
-            local snapshot = this.PreparedScanning.GetPreparedMasterItemList(
+            local snapshot = this.TrackingSnapshot.GetPreparedMasterItemList(
                 this.GetActiveTrackedItems(), this.GetActiveTrackedRules(), { BAG_BACKPACK, BAG_BANK })
             return snapshot
         end
@@ -3021,17 +4327,51 @@ function this.GetTrackerPanelTests()
 
     Add("Tracker warmed synthetic refresh workloads stay within explicit limits", function()
         local results = {}
-        for _, workload in ipairs({ { 20, 100, 250 }, { 1000, 20, 1500 } }) do
-            Setup({ workload[1] }, 20, false, true, 80)
-            this.RefreshItemTrackerPanel()
-            local creations = counters.creations
-            local started = GetGameTimeMilliseconds()
-            for _ = 1, workload[2] do this.RefreshItemTrackerPanel("inventory") end
-            local elapsed = GetGameTimeMilliseconds() - started
-            assert(elapsed <= workload[3], "Tracker refresh timing limit exceeded: " .. elapsed)
-            Equal(counters.creations, creations)
-            results[#results + 1] = string.format("%d x %d items: %d/%d ms", workload[2], workload[1], elapsed, workload[3])
+        local oldLater, oldRemove = zo_callLater, zo_removeCallLater
+        local pending, serial = {}, 0
+        function zo_callLater(callback)
+            serial = serial + 1
+            pending[serial] = callback
+            return serial
         end
+        function zo_removeCallLater(handle) pending[handle] = nil end
+        local function drain()
+            local count = 0
+            while next(pending) do
+                local key
+                for candidate in pairs(pending) do
+                    if not key or candidate < key then key = candidate end
+                end
+                local callback = pending[key]
+                pending[key] = nil
+                callback()
+                count = count + 1
+                assert(count < 10000, "Tracker work did not finish")
+            end
+        end
+        local ok, failure = pcall(function()
+            for _, workload in ipairs({ { 20, 100, 250 }, { 1000, 20, 1500 } }) do
+                Setup({ workload[1] }, 20, false, true, 80)
+                this.RefreshItemTrackerPanel()
+                drain()
+                local creations, scans, layouts = counters.creations, counters.scans, counters.rowLayouts
+                local started = GetGameTimeMilliseconds()
+                for _ = 1, workload[2] do
+                    this.RefreshItemTrackerPanel("inventory")
+                    drain()
+                end
+                local elapsed = GetGameTimeMilliseconds() - started
+                Equal(counters.scans - scans, workload[2] * #this.GetTrackerBagIdList(),
+                    "Every workload iteration must finish a full scan")
+                assert(counters.rowLayouts - layouts >= workload[2], "Every scan must publish a rendered snapshot")
+                assert(this.TrackingSnapshot.GetSnapshot(), "The final scan must publish its snapshot")
+                assert(elapsed <= workload[3], "Tracker refresh timing limit exceeded: " .. elapsed)
+                Equal(counters.creations, creations)
+                results[#results + 1] = string.format("%d x %d items: %d/%d ms", workload[2], workload[1], elapsed, workload[3])
+            end
+        end)
+        zo_callLater, zo_removeCallLater = oldLater, oldRemove
+        assert(ok, failure)
         return table.concat(results, "; ")
     end)
     Add("Tracker keybinding changes saved visibility and updates inventory listeners immediately", function()
@@ -3049,7 +4389,7 @@ function this.GetTrackerPanelTests()
         this.ToggleItemTrackerPanel()
         assert(this.accountWide.PanelSettings.Tracker.showTrackedItemsPanel == true)
         assert(not InventoryCompanion_ItemTrackerFloat:IsHidden())
-        Equal(counters.scans, scans + 1)
+        Equal(counters.scans, scans + #this.GetTrackerBagIdList())
         Equal(updates, 2)
         this.accountWide.PanelSettings.Tracker.showTrackedItemsPanel = nil
         this.ToggleItemTrackerPanel()
@@ -3057,7 +4397,7 @@ function this.GetTrackerPanelTests()
         this.UpdateEventRegistry = registry
     end)
 
-    Add("Debug key runs tests even when the bank is open", function()
+    Add("Debug key runs the normal copied tests", function()
         local previous, previousReport = this.RunTests, this.ReportItemTransferDiagnostics
         local previousContext, previousInvestigation = this.GetItemTransferContext, this.AutoCategoryInvestigation
         local arguments, reported
@@ -3209,7 +4549,7 @@ function this.GetTrackerPanelTests()
             masterWrit = ITEMTYPE_MASTER_WRIT, parse = ZO_LinkHandler_ParseLink,
             description = GenerateMasterWritBaseText, quality = GetItemLinkQuality,
             level = GetItemLinkRequiredLevel, cp = GetItemLinkRequiredChampionPoints,
-            api = GetAPIVersion, scan = this.Scanning.GetBagContents,
+            api = GetAPIVersion, scan = this.InventoryScanner.GetBagContents,
             record = this.DiagnosticLog.RecordTestReport,
         }
         local normalRuns, reports, messages, errors, savedLines, dialog = 0, 0, {}, {}, nil, nil
@@ -3229,7 +4569,7 @@ function this.GetTrackerPanelTests()
         GetItemLinkQuality = function() return 4 end
         GetItemLinkRequiredLevel = function() return 50 end
         GetItemLinkRequiredChampionPoints = function() return 150 end
-        this.Scanning.GetBagContents = function(bags)
+        this.InventoryScanner.GetBagContents = function(bags)
             assert(bags[1] == BAG_BACKPACK and bags[2] == BAG_BANK and bags[3] == BAG_SUBSCRIBER_BANK)
             assert(bags[4] == 987)
             return {
@@ -3254,14 +4594,14 @@ function this.GetTrackerPanelTests()
         this.RunWritInvestigation()
         assert(#errors == 1 and errors[1]:find("log unavailable", 1, true))
 
-        this.Scanning.GetBagContents = function() error("simulated scan failure") end
+        this.InventoryScanner.GetBagContents = function() error("simulated scan failure") end
         local ok, failure = pcall(this.RunWritInvestigation)
         assert(not ok and tostring(failure):find("simulated scan failure", 1, true))
 
         this.RunTests, this.ReportItemTransferDiagnostics = previous.run, previous.report
         this.GetItemTransferContext, this.Utils.UserError = previous.context, previous.userError
         this.DiagnosticLog.RecordTestReport = previous.record
-        this.Scanning.GetBagContents, GetAPIVersion = previous.scan, previous.api
+        this.InventoryScanner.GetBagContents, GetAPIVersion = previous.scan, previous.api
         d, ZO_Dialogs_ShowDialog = previous.output, previous.dialog
         GetItemLinkItemType, ITEMTYPE_MASTER_WRIT, ZO_LinkHandler_ParseLink =
             previous.itemType, previous.masterWrit, previous.parse
@@ -3363,7 +4703,7 @@ function this.GetTrackerPanelTests()
         navigation.createFunc(navigationRow)
         WINDOW_MANAGER = previousWindowManager
         assert(created == 4)
-        for index, name in ipairs({ "Tracking", "Currencies", "Groups", "AutoCategory" }) do
+        for index, name in ipairs({ "Tracking", "Summary", "Groups", "AutoCategory" }) do
             local panelButton = navigationRow.panelButtons[index]
             assert(panelButton.text == name and panelButton.y == 0)
             assert(panelButton.x == (index - 1) * (panelButton.width + 8))
@@ -3600,11 +4940,11 @@ function this.GetTrackerPanelTests()
         this.UpdateRuleFlag("group1", "showBackpack", false)
         this.UpdateRuleFlag("group1", "showBank", true)
         this.RefreshItemTrackerPanel()
-        Equal(Count("group1"), "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 14")
-        Equal(GetControl(VisibleRows()[2], "Count").text, "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 7")
+        Equal(Count("group1"), "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 40")
+        Equal(GetControl(VisibleRows()[2], "Count").text, "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 20")
         this.UpdateRuleFlag("group1", "showBackpack", true)
         this.RefreshItemTrackerPanel()
-        Equal(Count("group1"), "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 14  |t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 6")
+        Equal(Count("group1"), "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 40  |t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 6")
         this.UpdateRuleFlag("group1", "showBank", false)
         this.RefreshItemTrackerPanel()
         Equal(Count("group1"), "|t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 6")
@@ -3621,16 +4961,16 @@ function this.GetTrackerPanelTests()
         this.UpdateRuleFlag("group1", "showBackpack", false)
         this.UpdateRuleFlag("group1", "showBank", true)
         this.RefreshItemTrackerPanel()
-        Equal(Count("miscellaneous"), "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 7")
+        Equal(Count("miscellaneous"), "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 20")
         Click("miscellaneous")
-        Equal(GetControl(VisibleRows()[2], "Count").text, "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 7")
+        Equal(GetControl(VisibleRows()[2], "Count").text, "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 20")
         this.accountWide.PanelSettings.Tracker.trackerGroupThreshold = 8
         this.RefreshItemTrackerPanel()
-        Equal(GetControl(VisibleRows()[1], "Count").text, "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 7")
+        Equal(GetControl(VisibleRows()[1], "Count").text, "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 20")
         this.UpdateRuleFlag("group1", "showBank", false)
         this.accountWide.trackedItems[id] = { display = { showBackpack = false, showBank = true } }
         this.RefreshItemTrackerPanel()
-        Equal(GetControl(VisibleRows()[1], "Count").text, "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 7")
+        Equal(GetControl(VisibleRows()[1], "Count").text, "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 20")
 
         Setup({ 2, 2 }, 20, true)
         for _, item in pairs(fixture.items) do item.bagCount, item.bankCount = 3, 10 end
@@ -3639,7 +4979,7 @@ function this.GetTrackerPanelTests()
         this.UpdateRuleFlag("group2", "showBackpack", true)
         this.UpdateRuleFlag("group2", "showBank", false)
         this.RefreshItemTrackerPanel()
-        Equal(Count("group1"), "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 14")
+        Equal(Count("group1"), "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t 40")
         Equal(Count("group2"), "|t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t 6")
         for _, row in ipairs(VisibleRows()) do
             assert(not GetControl(row, "Count").text:find("\\", 1, true), "Location icons replace the separator")

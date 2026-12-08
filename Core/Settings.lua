@@ -65,7 +65,7 @@ end
 local function CreatePanelNavigation(control)
     local entries = {
         { "Tracking", function() this.OpenEditItemsPanel() end },
-        { "Currencies", function() this.OpenCurrenciesPanel() end },
+        { "Summary", function() this.OpenCurrenciesPanel() end },
         { "Groups", function() this.OpenEditGroupsPanel() end },
         { "AutoCategory", function() this.OpenAutoCategoryPanel() end },
     }
@@ -276,7 +276,7 @@ local function GetStandaloneProgressBarControls()
         table.insert(controls, {
             type = "checkbox",
             name = "Show " .. resource.name .. " Bar",
-            tooltip = "Show this resource in its own movable progress bar. This is independent of the Currency Summary Panel.",
+            tooltip = "Show this resource in its own movable progress bar. This is independent of the Summary Panel.",
             getFunc = function()
                 return this.GetProgressBarSettings(resourceKey).showBar
             end,
@@ -402,7 +402,7 @@ function this.CreateSettingsPanel()
         {
             type = "checkbox",
             name = "Hide All Panels",
-            tooltip = "Hide the item tracker, currency summary, and standalone progress bars without changing their individual settings.",
+            tooltip = "Hide the item tracker, Summary Panel, and standalone progress bars without changing their individual settings.",
             getFunc = function() return this.accountWide.hideAllPanels end,
             setFunc = this.SetAllPanelsHidden,
             default = false,
@@ -536,8 +536,8 @@ function this.CreateSettingsPanel()
         },
         {
             type = "submenu",
-            name = "Currency Summary Panel",
-            tooltip = "Choose which currencies and capacity indicators appear in the Currency Summary Panel.",
+            name = "Summary Panel",
+            tooltip = "Choose which currencies, capacity indicators and groups appear in the Summary Panel.",
             controls = this.GetCurrencyPanelSettingsControls(),
         },
         {

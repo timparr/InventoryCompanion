@@ -549,7 +549,7 @@ local function RunBankItems(arguments)
 
     for _, bag in ipairs(bags) do
         if bag.id ~= BAG_SUBSCRIBER_BANK or IsESOPlusSubscriber() then
-            local contents = this.Scanning.GetBagContents({ bag.id })
+            local contents = this.InventoryScanner.GetBagContents({ bag.id })
             d(string.format(
                 "[InventoryCompanion bank items] %s: %d occupied slots; listing up to %d.",
                 bag.label,
@@ -778,7 +778,7 @@ local function RunTests(arguments)
     local bankOpenDuringLiveScan = IsBankOpen()
 
     local original = {
-        getBagContents = this.Scanning.GetBagContents,
+        getBagContents = this.InventoryScanner.GetBagContents,
         getItemLinkName = _G.GetItemLinkName,
     }
 
@@ -852,7 +852,7 @@ local function RunTests(arguments)
         local bagReads = 0
         for sample = 1, sampleCount do
             local sampleEntries, sampleBagReads = 0, 0
-            this.Scanning.GetBagContents = function(bagIds, selectFunc)
+            this.InventoryScanner.GetBagContents = function(bagIds, selectFunc)
                 sampleBagReads = sampleBagReads + 1
                 local contents = original.getBagContents(bagIds, selectFunc)
                 sampleEntries = sampleEntries + #contents
@@ -861,7 +861,7 @@ local function RunTests(arguments)
             local startedAt = GetGameTimeMilliseconds()
             local buildOk, displayList, _, snapshot, differentIds = pcall(this.GetTrackerDisplayList)
             samples[sample] = GetGameTimeMilliseconds() - startedAt
-            this.Scanning.GetBagContents = original.getBagContents
+            this.InventoryScanner.GetBagContents = original.getBagContents
             if not buildOk then error(displayList, 0) end
 
             local itemCount = 0
@@ -884,7 +884,7 @@ local function RunTests(arguments)
             bankOpenDuringLiveScan and "open" or "closed"
         )
     end)
-    this.Scanning.GetBagContents = original.getBagContents
+    this.InventoryScanner.GetBagContents = original.getBagContents
     if not trackerBuildOk then
         table.insert(results, "FAIL Real-inventory tracker-build probe: " .. tostring(trackerBuildError))
     end
@@ -933,7 +933,7 @@ local function RunTests(arguments)
         accountWide = this.accountWide,
         character = this.character,
         preLoadedRulesets = this.preLoadedRulesets,
-        getBagContents = this.Scanning.GetBagContents,
+        getBagContents = this.InventoryScanner.GetBagContents,
         getActiveTrackedItems = this.GetActiveTrackedItems,
         getActiveTrackedRules = this.GetActiveTrackedRules,
         getItemLinkName = _G.GetItemLinkName,
@@ -989,7 +989,7 @@ local function RunTests(arguments)
         this.PrepareProfilePreferences(this.accountWide)
         this.InitializeProgressBarResources()
         this.preLoadedRulesets = {}
-        this.Scanning.GetBagContents = function(bagIds, selectFunc)
+        this.InventoryScanner.GetBagContents = function(bagIds, selectFunc)
             local contents = {}
             for _, bagId in ipairs(bagIds) do
                 for _, itemData in ipairs(syntheticBags[bagId] or {}) do
@@ -1557,7 +1557,7 @@ local function RunTests(arguments)
             {
                 name = "Tracked item count respects backpack and craft-bag scope",
                 run = function()
-                    local savedGetBagContents = this.Scanning.GetBagContents
+                    local savedGetBagContents = this.InventoryScanner.GetBagContents
                     local savedIsESOPlusSubscriber = _G.IsESOPlusSubscriber
                     local ok, err = pcall(function()
                         local scanCalls = 0
@@ -1567,7 +1567,7 @@ local function RunTests(arguments)
                             { bagId = BAG_BACKPACK, itemId = 88, count = 50 },
                             { bagId = BAG_VIRTUAL, itemId = 77, count = 5 },
                         }
-                        this.Scanning.GetBagContents = function(bagIds, selectFunc)
+                        this.InventoryScanner.GetBagContents = function(bagIds, selectFunc)
                             scanCalls = scanCalls + 1
                             scannedBagIds = bagIds
                             local contents = {}
@@ -1601,7 +1601,7 @@ local function RunTests(arguments)
                         CheckEqual(this.GetTrackedItemCount(nil), 0, "Missing item ID should return zero")
                         CheckEqual(scanCalls, callsBeforeMissingId, "Missing item ID should not scan inventory")
                     end)
-                    this.Scanning.GetBagContents = savedGetBagContents
+                    this.InventoryScanner.GetBagContents = savedGetBagContents
                     _G.IsESOPlusSubscriber = savedIsESOPlusSubscriber
                     if not ok then error(err) end
                 end,
@@ -1856,7 +1856,9 @@ local function RunTests(arguments)
                         eventTestAccountWide[key] = value
                     end
                     local tracker = this.CopySavedValue(liveAccountWide.PanelSettings.Tracker)
-                    eventTestAccountWide.PanelSettings = { Tracker = tracker }
+                    eventTestAccountWide.PanelSettings = {
+                        Tracker = tracker, Currency = { showCurrencyPanel = false },
+                    }
 
                     local listenerState = {
                         visibleProgressBars = false,
@@ -1921,7 +1923,15 @@ local function RunTests(arguments)
                             filterType = filterType,
                             filterValue = filterValue,
                         })
-                        local applied = savedAddFilter(manager, eventId, eventCode, filterType, filterValue)
+                        local ok, applied = pcall(savedAddFilter, manager, eventId, eventCode, filterType, filterValue)
+                        if not ok or applied ~= true then
+                            local cleanupOk, removed = pcall(savedUnregister, manager, eventId, eventCode)
+                            if not cleanupOk or removed ~= true then
+                                error("Event filter failed for " .. eventId .. ": " .. tostring(applied)
+                                    .. "; listener cleanup failed: " .. tostring(removed))
+                            end
+                            if not ok then error(applied, 0) end
+                        end
                         Check(applied == true, "Event filter application failed for " .. eventId)
                         return applied
                     end
@@ -2048,8 +2058,14 @@ local function RunTests(arguments)
                         this.UpdateEventRegistry()
                         tracker.showTrackedItemsPanel = false
                         this.UpdateEventRegistry()
-                        CheckEqual(#unregistrationCalls, EVENT_INVENTORY_FULL_UPDATE and 1 or 0,
-                            "Hiding the tracker should release only its full-update listener while capacity retains slot updates")
+                        local snapshotListenerCount = (EVENT_INVENTORY_FULL_UPDATE and 1 or 0)
+                        if this.SettingsVersion >= 17 then
+                            snapshotListenerCount = snapshotListenerCount + 1
+                                + (EVENT_CLOSE_BANK and 1 or 0)
+                                + (EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED and 1 or 0)
+                        end
+                        CheckEqual(#unregistrationCalls, snapshotListenerCount,
+                            "Hiding the tracker should release snapshot listeners while capacity retains slot updates")
                         for _, call in ipairs(unregistrationCalls) do
                             Check(call.eventCode ~= EVENT_INVENTORY_SINGLE_SLOT_UPDATE,
                                 "Shared slot listeners must remain while capacity notifications need them")
@@ -2057,6 +2073,18 @@ local function RunTests(arguments)
                         if EVENT_INVENTORY_FULL_UPDATE then
                             Check(HasEventCall(unregistrationCalls, this.Name .. "_Event_FullInventoryUpdate"),
                                 "The tracker-only full-update listener must be released when the tracker is hidden")
+                        end
+                        if this.SettingsVersion >= 17 then
+                            Check(HasEventCall(unregistrationCalls, this.Name .. "_Event_OpenBank"),
+                                "The snapshot bank-open listener must be released when the tracker is hidden")
+                            if EVENT_CLOSE_BANK then
+                                Check(HasEventCall(unregistrationCalls, this.Name .. "_Event_CloseBank"),
+                                    "The snapshot bank-close listener must be released when the tracker is hidden")
+                            end
+                            if EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED then
+                                Check(HasEventCall(unregistrationCalls, this.Name .. "_Event_ESOPlusStatusChanged"),
+                                    "The snapshot trial-status listener must be released when the tracker is hidden")
+                            end
                         end
                         listenerState.capacityNotifications = false
 
@@ -2252,11 +2280,16 @@ local function RunTests(arguments)
                     this.RefreshResourceProgressBars = savedRefreshResourceProgressBars
                     zo_callLater = oldCallLater
                     zo_removeCallLater = oldRemoveCallLater
-                    this.accountWide = liveAccountWide
-                    this.character = syntheticOriginal.character
+                    this.accountWide = this.CopySavedValue(liveAccountWide)
+                    this.character = this.CopySavedValue(syntheticOriginal.character)
+                    local savedRulesets = this.preLoadedRulesets
+                    this.preLoadedRulesets = syntheticOriginal.preLoadedRulesets
+                    this.InvalidateRuleCache()
 
                     local restoreOk, restoreError = pcall(this.UpdateEventRegistry)
                     this.accountWide, this.character = savedAccountWide, savedCharacter
+                    this.preLoadedRulesets = savedRulesets
+                    this.InvalidateRuleCache()
                     if not restoreOk then
                         error("Failed to restore live event listeners: " .. tostring(restoreError))
                     end
@@ -2427,7 +2460,7 @@ local function RunTests(arguments)
     this.accountWide = syntheticOriginal.accountWide
     this.character = syntheticOriginal.character
     this.preLoadedRulesets = syntheticOriginal.preLoadedRulesets
-    this.Scanning.GetBagContents = syntheticOriginal.getBagContents
+    this.InventoryScanner.GetBagContents = syntheticOriginal.getBagContents
     this.GetActiveTrackedItems = syntheticOriginal.getActiveTrackedItems
     this.GetActiveTrackedRules = syntheticOriginal.getActiveTrackedRules
     _G.GetItemLinkName = syntheticOriginal.getItemLinkName

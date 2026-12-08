@@ -41,7 +41,7 @@ local function Environment(markerAvailable)
             GetAvailabilitySignature = function() return markerAvailable and "ready" or "off" end,
             ReadMarkers = function() return env.marker, { [5] = env.marker } end,
         },
-        Scanning = {
+        InventoryScanner = {
             GetBagContents = function(bags)
                 if bags[1] == BAG_BACKPACK then
                     return { { bagId = BAG_BACKPACK, slotIndex = 0, itemId = 101, link = "item", count = 1 } }

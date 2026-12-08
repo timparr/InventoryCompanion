@@ -289,7 +289,7 @@ function adapter.ReadMarkers(markerIds, bagId, slotIndex)
         assert(available, reason)
     end
     local marked, markers = FCOIS.IsMarked(bagId, slotIndex, markerIds)
-    if marked == nil and markers == nil and this.Scanning.ReadSlot(bagId, slotIndex) == nil then
+    if marked == nil and markers == nil and this.InventoryScanner.ReadSlot(bagId, slotIndex) == nil then
         markers = {}
         for _, markerId in ipairs(markerIds) do markers[markerId] = false end
         return false, markers
@@ -618,10 +618,6 @@ local function CollectProfileFCOCleanup(profile, path, cleanup, visited)
         end
     end
     cleanup[#cleanup + 1] = { profile = profile, keys = keys }
-    if profile.accountWideListBackup ~= nil then
-        this.ValidateAccountWideListBackup(profile.accountWideListBackup, path .. ".accountWideListBackup")
-        CollectProfileFCOCleanup(profile.accountWideListBackup, path .. ".accountWideListBackup", cleanup, visited)
-    end
 end
 
 local function RemoveProfileFCOData(profile, keys)
