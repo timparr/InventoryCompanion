@@ -248,8 +248,17 @@ temporary TTC view applies across all storage
 schemes. It has separate **Trash**, **Treasure**, and **No Data** categories,
 plus middle price bands covering the entire gap between the Trash maximum and
 Treasure minimum. All contexts use the same potential full-slot valuation.
-For nonnegative thresholds with Trash strictly below
-Treasure, the number of middle bands is:
+
+Acceptance covers at least the keyboard backpack and craft-bag tab, personal
+bank, house chest, guild bank, furniture vault, smithing, and universal
+deconstruction. Identify and test any other keyboard screens presenting an
+inventory item list, including trade or stores if applicable. For each, record
+keybind availability, toggling and restoration after moving away. If an
+identified screen cannot be supported by the existing AutoCategory path,
+stop for discussion rather than silently excluding it.
+
+For nonnegative thresholds with Trash strictly below Treasure, the number of
+middle bands is:
 
 ```text
 max(1, floor(log10(treasure / max(trash, 1))))
@@ -407,11 +416,17 @@ subsequent status. Explicit spec approval is still pending.
 **Independent scope re-review:** `ttc-spec-independent`, 2026-12-11. Reviewed
 spec SHA-256 `C64A9336B71D42912D969CDE2375FE4E188339818544295438872D095655D6DD`
 and plan SHA-256 `C0ADCCA1C33B92899E531EEA96EE8BB144FCD247771A93253B07316FA81E4A8C`.
-The reviewer found that "all keyboard inventory screens" lacks a definitive
-screen inventory for AC6: the plan lists candidate scenes and allows the map
-to expand. **PENDING:** resolve the screen-coverage boundary without silently
-excluding any of Tim's requested inventory screens, then re-review the result.
+The reviewer found that "all keyboard inventory screens" needed a repeatable
+acceptance procedure. In follow-up, the reviewer confirmed that a minimum
+screen list plus discovery preserves Tim's all-screen requirement without a
+new product decision. The procedure was added above.
 Projection preservation and unperformed tests remain implementation verification.
+
+**Focused scope re-review:** `ttc-spec-independent`, 2026-12-11. Reviewed
+spec SHA-256 `7E764A1FD6498FC2573C20D22C985B07618CFA253A3E79EA1FD8A3DF52327F83`
+and plan SHA-256 `A3329D3128530291C848EB4D28B43946DFD5607BA1190C161599C90C010BBD15`.
+The reviewer confirmed the procedure preserves keyboard-first all-screen
+coverage and resolved the finding; no blocking screen-coverage defect remains.
 
 ## Approvals and acceptance
 

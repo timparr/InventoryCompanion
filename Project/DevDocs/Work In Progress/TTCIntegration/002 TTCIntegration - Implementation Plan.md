@@ -456,11 +456,17 @@ or tests required before coding.
   | Keyboard `smithing`, `universalDeconstructionSceneKeyboard` | AC crafting IDs 880, 881 and 882 for the visible deconstruction/improvement list; do not assume ID 880 refreshes them all. |
 
   Verify actual initialization, visible-list selection and keybind capacity
-  for every mapped screen; extend the map if another supported inventory list
-  is found. Do not retain a stale strip group when scenes or modes change.
+  for every mapped screen; identify other keyboard screens presenting an
+  inventory item list and extend the map to cover them. Trade and stores are
+  not automatically excluded. If an identified screen cannot be supported by
+  the existing AutoCategory path, stop for discussion. Do not retain a stale
+  strip group when scenes or modes change.
 - **Verification:** mock scene/strip transitions, duplicate-registration and
-  availability tests; in-game exercise every agreed inventory screen and craft
-  bag, including entering/leaving scenes and toggling repeatedly.
+  availability tests; in game, cover at least the backpack, craft bag,
+  personal bank, house chest, guild bank, furniture vault, smithing and
+  universal deconstruction, and every additional identified keyboard
+  inventory screen. For each, record keybind availability, toggle and
+  restoration after moving away; exercise repeated toggling.
 
 ### Task 7: Documentation and end-to-end verification
 
