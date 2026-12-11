@@ -1,6 +1,6 @@
 # TTC integration: feature spec
 
-Status: DRAFT - not approved
+Status: APPROVED - implementation and acceptance pending
 TODO item: [D2. Tamriel Trade Centre (TTC) Integration](../../../Tasks/TODO.md)
 Owner: Copilot, with Tim
 Updated: 2026-12-11
@@ -9,7 +9,7 @@ Wash-up: [TTC integration wash-up](<003 TTCIntegration - Post-Implementation Was
 
 ## Overview / proposed changelog text
 
-Draft wording; the feature is not yet approved or implemented:
+Proposed wording; the feature is not yet implemented:
 
 - **Tamriel Trade Centre integration.** Use TTC pricing data in Inventory
   Companion to help identify valuable items. Configure shared TTC price
@@ -27,7 +27,7 @@ Draft wording; the feature is not yet approved or implemented:
   temporary TTC AutoCategory view with Trash, Treasure, No Data, and middle
   price bands.
 
-The details remain subject to the open questions and feature approval.
+Implementation and acceptance remain pending.
 
 ## Options and product decisions
 
@@ -79,7 +79,7 @@ Use the [feature development process](../../../Processes/FeatureDevelopment.md).
 ## Scope and non-goals
 
 - In scope: the TTC pricing, group filters and temporary AutoCategory view
-  described below, subject to the open questions and approval.
+  described below.
 - Out of scope: adding TTC price display, price sorting, or price-change
   alerts to the Item Tracker.
 - Gamepad support is outside initial scope, consistent with the existing
@@ -92,7 +92,7 @@ Use the [feature development process](../../../Processes/FeatureDevelopment.md).
 
 ## User experience and behavior
 
-Product discussion is not yet complete. The roadmap mentions a valuable-item
+The roadmap mentions a valuable-item
 threshold for chat notifications; existing group notification settings will
 be reused. Existing disabled placeholder labels and values are not defaults.
 
@@ -411,7 +411,7 @@ and plan SHA-256
 No new or blocking specification defects found. The reviewer confirmed D34,
 price validation and fallback, and AC1 are consistent. At that review, Q3, Q5,
 Q6 and scene mapping remained plan/design work; see the current plan for their
-subsequent status. Explicit spec approval is still pending.
+subsequent status; Tim later confirmed spec approval.
 
 **Independent scope re-review:** `ttc-spec-independent`, 2026-12-11. Reviewed
 spec SHA-256 `C64A9336B71D42912D969CDE2375FE4E188339818544295438872D095655D6DD`
@@ -430,8 +430,8 @@ coverage and resolved the finding; no blocking screen-coverage defect remains.
 
 ## Approvals and acceptance
 
-- Product discussion agreement: PENDING
-- Explicit spec approval: PENDING
+- Product discussion agreement: Tim confirmed, 2026-12-11.
+- Explicit spec approval: Tim confirmed his prior GO, 2026-12-11.
 - Feature acceptance: PENDING
 - Actual acceptance evidence and disclosed limitations: PENDING
 

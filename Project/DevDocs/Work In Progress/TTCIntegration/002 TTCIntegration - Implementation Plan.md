@@ -1,8 +1,8 @@
 # TTC integration: implementation plan
 
-Status: PROVISIONAL - not approved; coding not authorized
+Status: APPROVED by Tim; independent plan review passed
 TODO item: [D2. Tamriel Trade Centre (TTC) Integration](../../../Tasks/TODO.md)
-Spec: [TTC integration spec](<001 TTCIntegration - Specification.md>) - approval PENDING
+Spec: [TTC integration spec](<001 TTCIntegration - Specification.md>) - approved
 Wash-up: [TTC integration wash-up](<003 TTCIntegration - Post-Implementation Wash-Up.md>)
 Owner: Copilot, with Tim
 Updated: 2026-12-11
@@ -10,12 +10,12 @@ Updated: 2026-12-11
 This plan follows the [feature development process](../../../Processes/FeatureDevelopment.md).
 The spec is authoritative for product behavior. A preliminary independent review
 of the previous placeholder plan informed this draft; it is not the independent
-review of this completed plan or approval to code.
+review of this completed plan.
 
 For an implementing agent: use the [implementation tasks](#implementation-tasks)
 and their task-specific supporting material below them. The work overview and
 matching walkthrough explain the same design in plain English; they do not
-replace those details or authorize implementation. Historical review and
+replace those details. Historical review and
 superseded investigations are evidence, not implementation instructions.
 
 ## Open questions
@@ -36,7 +36,7 @@ separate investigation.
 ## Scope Creep Check
 
 Expected files are provisional; add or remove a file here when investigation
-changes ownership. No implementation is authorized by this list.
+changes ownership.
 
 ### Changed scope
 
@@ -417,6 +417,15 @@ or tests required before coding.
   normal AC/IC assignments -> invalidate AC item hashes and refresh visible
   contexts. Settings changes recompute and reproject the temporary bands.
   Restore before switching IC or AC profile or disabling either integration.
+  Install an AC `UpdateCurrentSavedVars` pre-hook to restore while
+  `AutoCategory.saved.bags` and `collapses` still refer to the departing
+  profile, before its existing post-hook reconciles the newly selected one.
+  Verify both account-to-character and character-to-account switches with
+  the view active, including no temporary entries in the profile left behind.
+  Observe `AutoCategory.Enabled` through the actual AC refresh invoked by its
+  toggle (including QuickMenu's captured toggle), plus a bounded availability
+  poll while the view or keybind is active for other external changes. On loss,
+  restore the view and refresh keybind availability; avoid recursive refresh.
   Invalidate `AC_hash` in active scroll entries and backing slot records
   before refresh. Use the existing AC integration and normal matching; do not
   install the previously explored matcher or collapse-handler overlays.
@@ -706,7 +715,7 @@ See the [texture instructions](../../README.md).
 
 | ID | Alternatives and trade-offs | Recommendation | Agreed choice and evidence |
 |---|---|---|---|
-| T5 | Four top-level TTC settings versus one integration table. | Group the account-wide TTC settings under `ttcIntegration`; FCO currently has only one top-level integration-state field. | PROPOSED 2026-12-11: Tim requested comparison with the FCO setup; plan approval PENDING. |
+| T5 | Four top-level TTC settings versus one integration table. | Group the account-wide TTC settings under `ttcIntegration`; FCO currently has only one top-level integration-state field. | Tim approved the plan on 2026-12-11. |
 
 The remaining settings and threshold contracts are in Task 4 and its Task 1 dependencies.
 
@@ -842,7 +851,7 @@ Evidence dated 2026-12-11 used installed addon source and isolated `lupa.lua51` 
 
 ### Verification and acceptance mapping
 
-The spec's criteria are draft and not approved. No verification result is
+The spec's criteria are approved. No verification result is
 claimed.
 
 | Spec criterion | Tasks | Offline verification | Required in-game evidence | Result |
@@ -878,15 +887,25 @@ the reviewed plan contained pending scope, migration and task sections.
 | Temporary view and all-screen keybind lacked safe lifecycle and restoration. | AC `ProjectAutoCategory` persists order; Quick Transfers uses only two scenes. | Tasks 5-6 cover projection, cleanup and keyboard-screen verification; gamepad is deferred under F14. |
 | External API, numeric boundaries and schema safety lacked contracts. | TTC lookup and `PrepareSavedVariables`. | Price validation and readiness are specified in Task 1; Q6 has a verified-backup policy while actual feature-data testing remains pending. |
 
-**Independent review of this rewritten plan:** PENDING, after the spec review,
-approval and remaining design investigation. Record reviewer, exact reviewed
-revision, findings, decisions and focused re-review here.
+**Independent review:** `ttc-plan-independent`, 2026-12-11. Reviewed spec
+SHA-256 `87B4664052D6B80FF28D3C6ACF7F9021DE4AE4A01E3D7C3440E0843B6CDCC21D`
+and plan SHA-256 `A3329D3128530291C848EB4D28B43946DFD5607BA1190C161599C90C010BBD15`.
+The reviewer found that the AC profile-change callback occurs after the
+profile switches, and that hooking the global toggle misses QuickMenu's
+captured function. Task 5 now specifies pre-switch restoration and an
+observer of AC's actual enabled state.
+
+**Focused re-review:** `ttc-plan-independent`, 2026-12-11. Reviewed spec
+SHA-256 `55F7824C015D29F9148E8C5DAF86C0A6E8C89D45FBC8F7FBA86BAD3DAA573C7C`
+and plan SHA-256 `F85CA40F931F335D95147DBC6C0C18A7D431000CBDB4D8D52375C54B8DB54CEA`.
+The reviewer confirmed both lifecycle corrections against installed AC
+source and found no remaining blockers.
 
 ### Approvals
 
-- Explicit spec approval and revision: PENDING
-- Explicit plan approval and revision: PENDING
-- Explicit GO to code: PENDING
+- Explicit spec approval: Tim confirmed his prior GO, 2026-12-11.
+- Explicit plan approval: Tim approved, 2026-12-11.
+- Explicit GO to code: Tim directed implementation after review, 2026-12-11.
 
 ### Implementation record and deviations
 

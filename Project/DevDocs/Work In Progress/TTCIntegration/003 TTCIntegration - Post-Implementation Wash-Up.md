@@ -13,8 +13,6 @@ post-implementation corrections here when identified.
 
 | ID | Pending step |
 |---|---|
-| P1 | Complete product discussion and obtain spec review and approval. |
-| P2 | Complete plan, independent plan review, approval, and separate GO to code. |
 | P3 | Implement and verify the agreed feature, then complete independent code review. |
 | P4 | Obtain approval for in-game acceptance testing, record results, and obtain feature acceptance. |
 | P5 | Complete feature closeout and archival under the feature process. |
@@ -25,4 +23,4 @@ None recorded.
 
 ## Process record
 
-No completed steps recorded.
+Spec and plan reviewed and approved; Tim gave GO to implement on 2026-12-11.
