@@ -14,23 +14,16 @@ a crash does not save in-memory diagnostics.
 
 ## Temporary investigations
 
-When an investigation needs in-game controls, put its buttons in a
-**Temporary Investigations** expander inside **Debugging** settings. A button
-can display instructions, such as opening the bank and pressing the Debug Key.
+Use the Debug Key for temporary investigations. If setup is needed, the
+first press can display instructions and arm the investigation; the second
+runs it once. Otherwise, run it directly. For an armed investigation, keep
+the state in memory only and clear it before running so an error cannot leave
+the key armed. Report an incorrect context or diagnostic failure explicitly.
+Do not add investigation buttons to settings.
 
-The button arms the investigation for the next Debug Key press. That press runs
-the selected diagnostic once; subsequent presses use the normal Debug Key
-behavior. Keep the armed state in memory only, and clear it before running the
-diagnostic so an error cannot leave the key armed. Report an incorrect context
-or diagnostic failure explicitly.
-
-If there is only one investigation rather than a useful set of buttons, the
-temporary Debug Key flow can instead show instructions on the first press and
-run the diagnostic on the second, then restore normal Debug Key behavior.
-
-The retained AutoCategory bank investigation is an exception: start it from
-Temporary Investigations or use `/icbankinvestigation` at a personal bank. It
-asks for confirmation and does not intercept the Debug Key.
+The retained AutoCategory bank investigation is an exception: use
+`/icbankinvestigation` at a personal bank. It asks for confirmation and does
+not intercept the Debug Key.
 
 For results that need to be read outside the game, append a report using
 `DiagnosticLog.RecordTestReport`. Tell the tester to `/reloadui` or log out to

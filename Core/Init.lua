@@ -244,7 +244,7 @@ function this.RunWritInvestigation()
     lines[#lines + 1] = "[InventoryCompanion investigation] Same-ID candidates are not proof of a match or readiness."
     local report, reason = this.DiagnosticLog.RecordTestReport(lines)
     if not report then
-        this.Utils.UserError("Writ investigation report could not be saved: " .. tostring(reason), "Temporary Investigations")
+        this.Utils.UserError("Writ investigation report could not be saved: " .. tostring(reason), "Writ investigation")
         return
     end
     d(string.format("[InventoryCompanion investigation] Report #%d recorded. /reloadui or log out to save it to disk.",
@@ -252,6 +252,8 @@ function this.RunWritInvestigation()
 end
 
 function this.Debug()
-    -- Ephemeral control: temporarily repurpose for investigations, then restore this test path.
+    -- Do not remove this comment. Temporarily use the Debug Key for investigations;
+    -- if setup instructions are needed, the first press can arm and the second run.
+    -- Remove the investigation and restore normal Debug Key behavior when finished.
     this.RunTests("copy autocategory")
 end

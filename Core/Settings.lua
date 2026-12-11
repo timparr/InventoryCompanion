@@ -619,16 +619,6 @@ function this.CreateSettingsPanel()
         { type = "button", name = "Clear Diagnostic Log",
             func = function() ZO_Dialogs_ShowDialog("InventoryCompanion_CONFIRM_CLEAR_DIAGNOSTICS") end,
             width = "full" },
-        { type = "submenu", name = "Temporary Investigations", controls = {
-            { type = "button", name = "AutoCategory bank investigation",
-                tooltip = "Open a personal bank to select an item for the confirmed bank investigation. You can also use /icbankinvestigation.",
-                func = function() this.AutoCategoryInvestigation.Run() end,
-                width = "full" },
-            { type = "button", name = "Master writ investigation",
-                tooltip = "Record a read-only master writ report. Open a house chest first to include it.",
-                func = function() this.RunWritInvestigation() end,
-                width = "full" },
-        } },
         { type = "button", name = "Add test FCO groups",
             tooltip = "Add three visible backpack-only test groups and place them first in this profile's AutoCategory lists. No change occurs until you confirm.",
             func = function()

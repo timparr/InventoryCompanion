@@ -4675,20 +4675,9 @@ function this.GetTrackerPanelTests()
         assert(explanationIndex < copyIndex, "Profile-copy explanation must precede the dropdown")
         assert(options[#options].name == "Debugging" and options[#options].type == "submenu",
             "Debugging must be the final expander")
-        local investigations
         for _, control in ipairs(debugging.controls) do
-            if control.name == "Temporary Investigations" then investigations = control end
+            assert(control.name ~= "Temporary Investigations", "Investigations must not be added to settings")
         end
-        local bankInvestigation
-        for _, control in ipairs(investigations.controls) do
-            if control.name == "AutoCategory bank investigation" then bankInvestigation = control end
-        end
-        local previousInvestigation = this.AutoCategoryInvestigation
-        local invoked = 0
-        this.AutoCategoryInvestigation = { Run = function() invoked = invoked + 1 end }
-        bankInvestigation.func()
-        assert(invoked == 1)
-        this.AutoCategoryInvestigation = previousInvestigation
         for index = integrationsIndex + 2, #options do
             assert(options[index].type == "submenu", "Only expanders may follow the integration introduction")
         end
