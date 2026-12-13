@@ -27,6 +27,58 @@ steps and retain their IDs and evidence at the bottom of the document. Use
 |---|---|
 | P1 | <Pending review, approval, test, acceptance or closeout step> |
 
+### Guided in-game checks
+
+Where practical, set up a temporary multi-press Debug Key investigation rather
+than asking the author to work through a long manual checklist. Each press
+verifies the previous action, records the actual result and gives the next
+instruction in both HUD and chat.
+Scan the author's available items to select suitable examples; name the item,
+quantity, source and destination instead of requiring a particular holding.
+
+Ask the author only for actions or observations the addon cannot perform
+programmatically. Automate supported setup, settings changes, mode switches,
+test execution and restoration through normal production APIs. Do not ask the
+author to do programmable work merely to advance the guide. Manual interaction
+is appropriate for reaching an NPC, protected actions unavailable to addons,
+and visual confirmation that cannot be established from runtime state.
+Complete non-interactive setup, "set this" and "record that" work on the first
+test press; do not spread it across unnecessary presses. Later presses should
+verify an environment action or visual observation that actually needs the author.
+
+Use an independent expected result, not the production matcher as its own
+oracle. Distinguish API matches, inventory row data and the author's visual
+confirmation. Wrong context should repeat instructions without advancing;
+unavailable cases remain pending, and actual mismatches fail explicitly.
+Label startup blockers/errors clearly and name only the checks that actually
+failed. Do not present failed prerequisites as next-step test instructions
+or keep repeating a generic setup message without recording the cause.
+Keep progress in memory, retain cumulative reports with the diagnostic logger,
+and state how to cancel, restore any changed settings/items, and save results.
+Obtain authorization before inventory moves or destructive cleanup; inability
+to automate safely leaves a check pending rather than bypassing safeguards.
+Back up before normal-profile changes, make recovery
+instructions available before each change, and do not claim a press alone
+proves an unobservable result. Automatically restore temporary settings on
+completion, cancellation and failure; report restoration errors explicitly.
+Remove the temporary harness afterwards.
+
+Keep stable check numbers in separate tables. Move only verified portions
+to Completed; leave unsuitable, destructive or separately gated checks at
+the end of Outstanding with the reason they need a different setup.
+
+#### Outstanding checks
+
+| # | Check | Next action or expected result |
+|---|---|---|
+| 1 | <Outstanding check> | <Guided step, or reason for deferral> |
+
+#### Completed checks
+
+| # | Check | Result and evidence |
+|---|---|---|
+| <number> | <Completed check or portion> | <Observed result and report reference> |
+
 ## Issue List
 
 ### <Issue or fix>

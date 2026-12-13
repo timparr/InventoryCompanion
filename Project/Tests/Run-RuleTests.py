@@ -282,6 +282,7 @@ for folder in ("Core", "Banking", "Tracking"):
         compile_lua(source, str(path.relative_to(root)))
 
 lua.execute((root / "Core\\Constants.lua").read_text(encoding="utf-8-sig"), name="Core\\Constants.lua")
+lua.execute((root / "Core\\TamrielTradeCentre.lua").read_text(encoding="utf-8-sig"), name="Core\\TamrielTradeCentre.lua")
 lua.execute("""
 InventoryCompanion.FCOItemSaver = {
     GetGroups = function() return {} end,
@@ -319,6 +320,7 @@ function ZO_ClearTable(values) for key in pairs(values) do values[key] = nil end
 for relative in ("Core\\Init.lua", "Tracking\\ItemFilters.lua", "Tracking\\ItemDatabase.lua", "Project\\Tests\\RulePersistenceTests.lua"):
     if relative == "Tracking\\ItemDatabase.lua":
         persistence_lua.execute((root / "Core\\Constants.lua").read_text(encoding="utf-8-sig"), name="Core\\Constants.lua")
+        persistence_lua.execute((root / "Core\\TamrielTradeCentre.lua").read_text(encoding="utf-8-sig"), name="Core\\TamrielTradeCentre.lua")
         persistence_lua.execute("""
         InventoryCompanion.FCOItemSaver = {
             GetGroups = function() return {} end,
@@ -353,6 +355,7 @@ saved_variables_lua.globals().PackagedReleaseInitSource = subprocess.check_outpu
     cwd=root,
 ).decode("utf-8-sig")
 saved_variables_lua.globals().SavedVariablesConstantsSource = (root / "Core\\Constants.lua").read_text(encoding="utf-8-sig")
+saved_variables_lua.globals().SavedVariablesTTCSource = (root / "Core\\TamrielTradeCentre.lua").read_text(encoding="utf-8-sig")
 saved_variables_lua.globals().SavedVariablesItemFiltersSource = (root / "Tracking\\ItemFilters.lua").read_text(encoding="utf-8-sig")
 saved_variables_lua.globals().SavedVariablesDatabaseSource = (root / "Tracking\\ItemDatabase.lua").read_text(encoding="utf-8-sig")
 saved_variables_lua.globals().SavedVariablesIntegrationSource = (
@@ -361,6 +364,17 @@ saved_variables_lua.globals().SavedVariablesIntegrationSource = (
 saved_variables_lua.globals().SavedVariablesFCOSource = (
     root / "Core\\FCOItemSaver.lua"
 ).read_text(encoding="utf-8-sig")
+# Unmodified same-schema DEV reader from immediately before TTC implementation.
+for field, relative in (
+    ("Schema17DevInitSource", "Core/Init.lua"),
+    ("Schema17DevConstantsSource", "Core/Constants.lua"),
+    ("Schema17DevFiltersSource", "Tracking/ItemFilters.lua"),
+    ("Schema17DevDatabaseSource", "Tracking/ItemDatabase.lua"),
+    ("Schema17DevIntegrationSource", "Tracking/AutoCategoryIntegration.lua"),
+):
+    saved_variables_lua.globals()[field] = subprocess.check_output(
+        ["git", "--no-pager", "show", f"db439fa7:{relative}"], cwd=root
+    ).decode("utf-8-sig")
 # Unmodified schema-16 DEV reader from the committed group-filter implementation.
 for field, relative in (
     ("Schema16DevInitSource", "Core/Init.lua"),
@@ -553,6 +567,7 @@ for relative in (
     "Core\\AutoCategoryInvestigation.lua",
     "Core\\Constants.lua",
     "Core\\FCOItemSaver.lua",
+    "Core\\TamrielTradeCentre.lua",
     "Core\\InventoryScanner.lua",
     "Tracking\\ItemFilters.lua",
     "Tracking\\ItemDatabase.lua",
@@ -576,6 +591,7 @@ item_editor_lua.execute('InventoryCompanion = { SettingsVersion = 16, Name = "In
 for relative in (
     "Core\\Constants.lua",
     "Core\\FCOItemSaver.lua",
+    "Core\\TamrielTradeCentre.lua",
     "Tracking\\ItemFilters.lua",
     "Tracking\\ItemDatabase.lua",
     "Tracking\\AutoCategoryIntegration.lua",
@@ -597,6 +613,7 @@ autocategory_lua.globals().AutoCategoryIntegrationSource = (
 for relative in (
     "Core\\Constants.lua",
     "Core\\FCOItemSaver.lua",
+    "Core\\TamrielTradeCentre.lua",
     "Tracking\\ItemFilters.lua",
     "Tracking\\ItemDatabase.lua",
     "Tracking\\AutoCategoryIntegration.lua",
@@ -610,9 +627,19 @@ fco_lua = LuaRuntime(unpack_returned_tuples=True)
 fco_lua.execute('InventoryCompanion = {}')
 for relative in ("Core\\Constants.lua", "Core\\FCOItemSaver.lua", "Project\\Tests\\FCOItemSaverTests.lua"):
     fco_lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
+ttc_lua = LuaRuntime(unpack_returned_tuples=True)
+ttc_lua.execute("InventoryCompanion = {}")
+for relative in ("Core\\Constants.lua", "Core\\TamrielTradeCentre.lua", "Project\\Tests\\TamrielTradeCentreTests.lua"):
+    ttc_lua.execute((root / relative).read_text(encoding="utf-8-sig"), name=relative)
+ttc_keybind_lua = LuaRuntime(unpack_returned_tuples=True)
+ttc_keybind_lua.globals().TTCViewKeybindSource = (
+    root / "Tracking\\TTCViewKeybind.lua"
+).read_text(encoding="utf-8-sig")
+ttc_keybind_lua.execute((root / "Project\\Tests\\TTCViewKeybindTests.lua").read_text(encoding="utf-8-sig"))
 prepared_scanning_lua = LuaRuntime(unpack_returned_tuples=True)
 prepared_scanning_lua.execute('InventoryCompanion = { SettingsVersion = 16, SettingsName = "InventoryCompanion_PreparedScanTests" }')
 prepared_scanning_lua.execute((root / "Core\\Constants.lua").read_text(encoding="utf-8-sig"), name="Core\\Constants.lua")
+prepared_scanning_lua.execute((root / "Core\\TamrielTradeCentre.lua").read_text(encoding="utf-8-sig"), name="Core\\TamrielTradeCentre.lua")
 prepared_scanning_lua.execute("""
 BAG_BACKPACK, BAG_VIRTUAL = 1, 4
 function GetItemLinkIcon() return "icon" end
@@ -635,9 +662,20 @@ scan_performance_lua.globals().ScanPerformanceSource = (root / "Core\\ScanPerfor
 scan_performance_lua.execute((root / "Project\\Tests\\ScanPerformanceTests.lua").read_text(encoding="utf-8-sig"))
 currency_grid_lua = LuaRuntime(unpack_returned_tuples=True)
 currency_grid_lua.globals().CurrencyGridSource = (root / "Tracking\\CurrencyPanel.lua").read_text(encoding="utf-8-sig")
+currency_grid_lua.globals().CurrencyInGameTestSource = (root / "Core\\Tests.lua").read_text(encoding="utf-8-sig")
 currency_grid_lua.globals().CurrencyEditorSource = (root / "Tracking\\EditPanelCurrenciesTab.lua").read_text(encoding="utf-8-sig")
 currency_grid_lua.globals().CurrencyEditorDatabaseSource = (root / "Tracking\\ItemDatabase.lua").read_text(encoding="utf-8-sig")
 currency_grid_lua.execute((root / "Project\\Tests\\CurrencyGridColumnsTests.lua").read_text(encoding="utf-8-sig"))
+ttc_guided_lua = LuaRuntime(unpack_returned_tuples=True)
+for field, relative in (
+    ("TTCGuidedSource", "Core\\TTCGuidedTests.lua"),
+    ("GuidedConstantsSource", "Core\\Constants.lua"),
+    ("GuidedAdapterSource", "Core\\TamrielTradeCentre.lua"),
+    ("GuidedFiltersSource", "Tracking\\ItemFilters.lua"),
+    ("GuidedDatabaseSource", "Tracking\\ItemDatabase.lua"),
+):
+    ttc_guided_lua.globals()[field] = (root / relative).read_text(encoding="utf-8-sig")
+ttc_guided_lua.execute((root / "Project\\Tests\\TTCGuidedTestsTests.lua").read_text(encoding="utf-8-sig"))
 icon_picker_lua = LuaRuntime(unpack_returned_tuples=True)
 icon_picker_lua.globals().IconPickerCatalogSource = (
     root / "Tracking\\IconPickerCatalog.lua"
@@ -670,7 +708,7 @@ acceptance_lua.globals().AcceptanceInGameTestSource = (root / "Core\\Tests.lua")
 acceptance_lua.globals().AcceptanceLoadCheckSource = (root / "Core\\LoadCheck.lua").read_text(encoding="utf-8-sig")
 for relative in (
     "Core\\Init.lua", "Core\\Constants.lua", "Core\\DiagnosticLog.lua",
-    "Core\\InventoryScanner.lua", "Core\\FCOItemSaver.lua", "Core\\AcceptanceTests.lua",
+    "Core\\InventoryScanner.lua", "Core\\FCOItemSaver.lua", "Core\\TamrielTradeCentre.lua", "Core\\AcceptanceTests.lua",
     "Tracking\\ItemFilters.lua", "Tracking\\ItemDatabase.lua", "Tracking\\TrackingSnapshot.lua",
     "Tracking\\AutoCategoryIntegration.lua", "Project\\Tests\\GroupEditorTests.lua",
     "Tracking\\EditPanelTabManager.lua", "Tracking\\EditPanelGroupsTab.lua",
@@ -692,6 +730,9 @@ if not args.item_editor_only:
         icon_picker_suite,
         notification_lua.globals().InventoryCompanion.GetItemNotificationTests(),
         fco_lua.globals().GetFCOItemSaverTests(),
+        ttc_lua.globals().GetTamrielTradeCentreTests(),
+        ttc_keybind_lua.globals().GetTTCViewKeybindTests(),
+        ttc_guided_lua.globals().GetTTCGuidedTests(),
         prepared_scanning_lua.globals().GetPreparedScanningTests(),
         lua.globals().InventoryCompanion.GetRuleTests(),
         lua.globals().InventoryCompanion.GetGroupEditorTests(),

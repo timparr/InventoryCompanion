@@ -11,8 +11,9 @@ local function Load()
     addon.GetPanelSettings = function() return settings end
     addon.GetRuntimeRules = function() return {} end
     local entries = {}
+    local getResourceEntries = addon.GetCurrencyPanelResourceEntries
     addon.GetCurrencyPanelResourceEntries = function() return entries end
-    return addon, settings, entries
+    return addon, settings, entries, getResourceEntries
 end
 
 local function Control(name)
@@ -46,8 +47,53 @@ local function Control(name)
     return control
 end
 
+local function ResourcePreferenceDiagnosticTest(version)
+    return {
+        name = "In-game currency resource diagnostic uses schema " .. version .. " ordering and restores settings",
+        run = function()
+            local names = { "CURRENCY_LOCATION_CHARACTER", "CURRENCY_LOCATION_BANK", "CURRENCY_LOCATION_ACCOUNT",
+                "BAG_BACKPACK", "BAG_BANK", "BAG_SUBSCRIBER_BANK",
+                "GetNumBagUsedSlots", "GetBagSize", "GetBagUseableSize" }
+            local previous = {}
+            for _, name in ipairs(names) do previous[name] = _G[name] end
+            local ok, err = pcall(function()
+                CURRENCY_LOCATION_CHARACTER, CURRENCY_LOCATION_BANK, CURRENCY_LOCATION_ACCOUNT = 1, 2, 3
+                BAG_BACKPACK, BAG_BANK, BAG_SUBSCRIBER_BANK = 1, 2, 3
+                GetNumBagUsedSlots = function() return 0 end
+                GetBagSize = function() return 100 end
+                GetBagUseableSize = function() return 0 end
+                local addon, settings, _, getResourceEntries = Load()
+                addon.SettingsVersion = version
+                addon.GetCurrencyPanelResourceEntries = getResourceEntries
+                addon.GetCurrencyList = function() return { 10 } end
+                addon.GetInfo = function() return { isAccountWide = false, canBeStoredInBank = true } end
+                addon.GetInfoAtLocation = function()
+                    return { name = "Gold", locationName = "location", amount = 0, keyboardTexture = "" }
+                end
+                local currencies, capacities = settings.currencyPreferences, settings.capacityPreferences
+                local marker = assert(CurrencyInGameTestSource:find(
+                    'name = "Currency panel resource preferences"', 1, true))
+                local first = assert(CurrencyInGameTestSource:find("run = function()", marker, true))
+                    + #"run = function()"
+                local last = assert(CurrencyInGameTestSource:find("                end,\n            },", first, true))
+                local run = assert(loadstring("local this = InventoryCompanion\n"
+                    .. "return function(Check, CheckEqual)\n"
+                    .. CurrencyInGameTestSource:sub(first, last - 1) .. "\nend"))()
+                run(assert, function(actual, expected, message) assert(actual == expected, message) end)
+                assert(settings.currencyPreferences == currencies and settings.capacityPreferences == capacities,
+                    "The diagnostic must restore the original preference tables")
+                assert(settings.summaryOrder == nil, "The diagnostic must restore its caller's Summary order")
+            end)
+            for _, name in ipairs(names) do _G[name] = previous[name] end
+            assert(ok, err)
+        end,
+    }
+end
+
 function GetCurrencyGridColumnsTests()
     return {
+        ResourcePreferenceDiagnosticTest(16),
+        ResourcePreferenceDiagnosticTest(17),
         {
             name = "Summary resource order preserves hidden and group slots while discovering currencies",
             run = function()

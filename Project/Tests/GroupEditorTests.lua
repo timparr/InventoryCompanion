@@ -53,7 +53,9 @@ function ZO_ComboBox_ObjectFromContainer(control)
         local combo = { items = {} }
         function combo:SetSortsItems() end
         function combo:ClearItems() self.items = {} end
-        function combo:CreateItemEntry(name, callback) return { name = name, callback = callback } end
+        function combo:CreateItemEntry(name, callback, enabled)
+            return { name = name, callback = callback, enabled = enabled ~= false }
+        end
         function combo:AddItem(entry) self.items[#self.items + 1] = entry end
         function combo:SetSelectedItem(name) self.selected = name end
         control.combo = combo
@@ -146,7 +148,7 @@ function this.GetGroupEditorTests()
     local tests = {}
     local function Add(name, run)
         table.insert(tests, { name = name, run = function()
-            this.accountWide = { trackedRules = {}, fcoIntegrationState = "off" }
+            this.accountWide = { trackedRules = {}, fcoIntegrationState = "off", ttcIntegration = { state = "off" } }
             this.character = { trackedRules = {}, useCharacterItemList = false }
             GetNumCharacters = function() return 2 end
             GetCharacterInfo = function(index) return ({ "Crafter", "Other" })[index] end
@@ -461,6 +463,33 @@ function this.GetGroupEditorTests()
         Click(controls["InventoryCompanion_GroupRow_2"])
         Click(controls["InventoryCompanion_GroupRow_1"])
         assert(FilterRow(1).hidden, "Leaving the group clears unsaved filter rows")
+    end)
+
+    Add("Group editor explains and disables unavailable TTC filter choices", function()
+        local previousPrice = TamrielTradeCentrePrice
+        Click(Right("BtnAddFilter"))
+        local function FindChoice()
+            for _, item in ipairs(GetControl(FilterRow(1), "Filter").combo.items) do
+                if item.filterId == "ttcTrash" then return item end
+            end
+            error("TTC filter is not offered")
+        end
+        local item = FindChoice()
+        assert(not item.enabled and item.name:find("TTC integration is off", 1, true))
+        item.callback(nil, item.name, item, true)
+        assert(this.accountWide.trackedRules.default == nil)
+        this.accountWide.ttcIntegration.state = "suspended"
+        this.RefreshGroupsEditor()
+        item = FindChoice()
+        assert(not item.enabled and item.name:find("TTC suspended", 1, true))
+        this.accountWide.ttcIntegration.state = "enabled"
+        TamrielTradeCentrePrice = { PriceTable = { Data = {} }, GetPriceInfo = function() end }
+        this.RefreshGroupsEditor()
+        item = FindChoice()
+        assert(item.enabled)
+        item.callback(nil, item.name, item, true)
+        assert(this.accountWide.trackedRules.default.itemFilters.include[1].id == "ttcTrash")
+        TamrielTradeCentrePrice = previousPrice
     end)
 
     Add("Group editor selected character stays active until replacement and marks unavailable names", function()

@@ -14,6 +14,7 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease, cur
     assert(loadstring(packagedRelease and PackagedReleaseInitSource
         or releaseReader == "transfers" and TransferReleaseInitSource
         or releaseReader == "release16" and Schema16ReleaseInitSource
+        or releaseReader == 17 and Schema17DevInitSource
         or releaseReader == 16 and Schema16DevInitSource
         or releaseReader == 15 and Schema15DevInitSource
         or releaseReader == 14 and Schema14DevInitSource
@@ -21,6 +22,7 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease, cur
         or releaseReader and Schema10ReleaseInitSource or SavedVariablesInitSource))()
     assert(loadstring(releaseReader == "transfers" and TransferReleaseConstantsSource
         or releaseReader == "release16" and Schema16ReleaseConstantsSource
+        or releaseReader == 17 and Schema17DevConstantsSource
         or releaseReader == 16 and Schema16DevConstantsSource
         or releaseReader == 15 and Schema15DevConstantsSource
         or releaseReader == 14 and Schema14DevConstantsSource
@@ -28,6 +30,8 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease, cur
         or releaseReader and Schema10ReleaseConstantsSource or SavedVariablesConstantsSource))()
     local addon = InventoryCompanion
     local loggingDefault = addon.defaultsAccount.diagnosticLoggingEnabled
+    local ttcDefaults = addon.defaultsAccount.ttcIntegration
+    if not releaseReader then assert(loadstring(SavedVariablesTTCSource))() end
     _G[addon.SettingsName] = saved
     addon.FCOItemSaver = {
         GetGroups = function() return {} end,
@@ -45,12 +49,14 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease, cur
         IsEnabled = function() return false end,
         GetEnableRevision = function() return 0 end,
     }
-    if not releaseReader or releaseReader == 16 or releaseReader == "release16" then
+    if not releaseReader or releaseReader == 17 or releaseReader == 16 or releaseReader == "release16" then
         assert(loadstring(releaseReader == "release16" and Schema16ReleaseFiltersSource
+            or releaseReader == 17 and Schema17DevFiltersSource
             or releaseReader == 16 and Schema16DevFiltersSource or SavedVariablesItemFiltersSource))()
     end
     assert(loadstring(releaseReader == "transfers" and TransferReleaseDatabaseSource
         or releaseReader == "release16" and Schema16ReleaseDatabaseSource
+        or releaseReader == 17 and Schema17DevDatabaseSource
         or releaseReader == 16 and Schema16DevDatabaseSource
         or releaseReader == 15 and Schema15DevDatabaseSource
         or releaseReader == 14 and Schema14DevDatabaseSource
@@ -62,6 +68,7 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease, cur
     end
     assert(loadstring(releaseReader == "transfers" and TransferReleaseIntegrationSource
         or releaseReader == "release16" and Schema16ReleaseIntegrationSource
+        or releaseReader == 17 and Schema17DevIntegrationSource
         or releaseReader == 16 and Schema16DevIntegrationSource
         or releaseReader == 15 and Schema15DevIntegrationSource
         or releaseReader == 14 and Schema14DevIntegrationSource
@@ -77,7 +84,7 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease, cur
         },
     }
     addon.defaultsAccount = { trackedRules = {}, debug = {}, bankItemDelay = 100, guildBankPartialWithdrawEnabled = true,
-        diagnosticLoggingEnabled = loggingDefault == true, fcoIntegrationState = "off",
+        diagnosticLoggingEnabled = loggingDefault == true, fcoIntegrationState = "off", ttcIntegration = ttcDefaults,
         PanelSettings = {
             Tracker = {
                 showTrackedItemsPanel = true, showEmptyTrackedItems = true, wrapTrackedItemNames = false,
@@ -101,6 +108,7 @@ local function LoadAddon(saved, releaseReader, development, packagedRelease, cur
     end
     addon.StartTrackerMarkerPolling = function() end
     addon.TrackingSnapshot = { UpdateConsumers = function() end }
+    addon.TTCViewKeybind = { Initialize = function() end }
     if releaseReader then
         addon.InitCutsceneTicker = function() calls.modules = calls.modules + 1 end
     end
@@ -196,6 +204,35 @@ end
 
 function GetSavedVariablesTests()
     return {
+        {
+            name = "TTC settings migrate all accounts atomically and preserve unrelated data",
+            run = function()
+                local first = { version = 17, ttcIntegration = { trashMaximum = 25, other = "keep" } }
+                local second = { version = 17, ttcIntegration = { treasureMinimum = 2000 } }
+                local saved = { Default = {
+                    first = { ["$AccountWide"] = first },
+                    second = { ["$AccountWide"] = second },
+                } }
+                local addon = LoadAddon(saved)
+                addon.PrepareSavedVariables()
+                assert(first.ttcIntegration.state == "off" and first.ttcIntegration.priceChoice == "suggested")
+                assert(first.ttcIntegration.trashMaximum == 25 and first.ttcIntegration.other == "keep")
+                assert(second.ttcIntegration.trashMaximum == 50 and second.ttcIntegration.treasureMinimum == 2000)
+                assert(first.ttcIntegration.jackpotMinimum == 100000 and second.ttcIntegration.jackpotMinimum == 100000)
+
+                local unchanged = { version = 17, ttcIntegration = { trashMaximum = 25 } }
+                local malformed = { version = 17, ttcIntegration = {
+                    trashMaximum = 50, treasureMinimum = 1000, jackpotMinimum = 1000 } }
+                local original = unchanged.ttcIntegration
+                addon = LoadAddon({ Default = {
+                    first = { ["$AccountWide"] = unchanged },
+                    second = { ["$AccountWide"] = malformed },
+                } })
+                assert(not pcall(addon.PrepareSavedVariables))
+                assert(unchanged.ttcIntegration == original and original.state == nil)
+                assert(malformed.ttcIntegration.jackpotMinimum == 1000 and malformed.version == 17)
+            end,
+        },
         {
             name = "Transfer saved fields survive released reader initialization undo backup and profile copying",
             run = function()
@@ -2064,6 +2101,48 @@ function GetSavedVariablesTests()
                         assert(addon.SavedValuesEqual(saved, before),
                             "Older reader must reject schema 17 without changing either global")
                     end
+                end
+            end,
+        },
+        {
+            name = "Actual older readers safely reject TTC conditions without changing profiles",
+            run = function()
+                for _, reader in ipairs({ "release16", 17 }) do
+                    for _, filter in ipairs({ "ttcTrash", "ttcTreasure", "ttcJackpot", "ttcUnknown" }) do
+                        local saved = { Default = { account = {
+                            ["$AccountWide"] = { version = 17, trackedRules = {},
+                                ttcIntegration = { state = "enabled", trashMaximum = 50, treasureMinimum = 1000,
+                                    priceChoice = "suggested", unrelated = true } },
+                            inactive = { version = 17, itemListInitialized = true, trackedRules = {
+                                custom = { patterns = {}, itemFilters = { include = { { id = filter } }, exclude = {} } },
+                            }, unrelated = { keep = true } },
+                        } } }
+                        local addon, calls = LoadAddon(saved, reader, reader == 17)
+                        local before = addon.CopySavedValue(saved)
+                        AssertStopped(addon, calls, reader == 17 and "unknown filter ID"
+                            or "uses saved-variable version 17")
+                        assert(addon.SavedValuesEqual(saved, before),
+                            "Older reader must reject TTC data before changing any profile")
+                    end
+                end
+            end,
+        },
+        {
+            name = "Actual earlier schema 17 DEV reader preserves TTC price choices without filter conditions",
+            run = function()
+                for _, choice in ipairs({ "suggestedUpper", "minimum", "maximum", "average", "saleAverage" }) do
+                    local settings = { state = "suspended", priceChoice = choice,
+                        trashMaximum = 35, treasureMinimum = 2000, jackpotMinimum = 123456, unrelated = "keep" }
+                    local saved = { Default = { account = {
+                        ["$AccountWide"] = { version = 17, trackedRules = {}, ttcIntegration = settings },
+                        character = { version = 17, itemListInitialized = true, trackedRules = {},
+                            useCharacterItemList = false },
+                    } } }
+                    local addon, calls = LoadAddon(saved, 17, true)
+                    local before = addon.CopySavedValue(settings)
+                    calls.initialize()
+                    assert(addon.SavedValuesEqual(settings, before),
+                        "Earlier same-schema initialization must preserve TTC settings without TTC group filters")
                 end
             end,
         },

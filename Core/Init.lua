@@ -77,6 +77,7 @@ local function Initialize()
     ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Debug_Key", "Debug Key")
     ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Toggle_ItemTracker", "Show/Hide Item Tracking Panel")
     ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Toggle_AllPanels", "Show/Hide All Panels")
+    ZO_CreateStringId("SI_BINDING_NAME_InventoryCompanion_Toggle_TTCView", "Toggle TTC View")
 	
     -- Load Saved Variables
     this.accountWide = ZO_SavedVars:NewAccountWide(this.SettingsName, this.SettingsVersion, nil, this.defaultsAccount)
@@ -89,6 +90,7 @@ local function Initialize()
     this.ValidateSavedRuleProfiles()
     this.PanelLayout.Initialize()
     this.AutoCategoryIntegration.Initialize()
+    this.TTCViewKeybind.Initialize()
     this.state.isCurrencySettingsOpen = false
 
     -- Initialize modules
@@ -108,6 +110,7 @@ local function Initialize()
     this.UpdateEventRegistry()
 
     this.state.isLoaded = true
+    this.TamrielTradeCentre.UpdateAvailabilityPolling()
 end
 
 local function OnAddOnLoaded(eventCode, name)
@@ -255,5 +258,6 @@ function this.Debug()
     -- Do not remove this comment. Temporarily use the Debug Key for investigations;
     -- if setup instructions are needed, the first press can arm and the second run.
     -- Remove the investigation and restore normal Debug Key behavior when finished.
+    if this.TTCGuidedTests.Press() then return end
     this.RunTests("copy autocategory")
 end

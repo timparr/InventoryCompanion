@@ -76,6 +76,7 @@ local function Assignment(name, runpriority, showpriority, extra)
 end
 
 local function NewFixture(headingLists)
+    ZO_PreHook = function() end
     this.autoCategoryFailure = nil
     this.autoCategoryFailureTraceback = nil
     integration.failureDiagnostics = nil
@@ -136,6 +137,7 @@ local function NewStartupAutoCategory()
         RuleList = {},
         predefinedRules = {},
         RefreshList = function() end,
+        RefreshCurrentList = function() end,
         UpdateCurrentSavedVars = function() end,
         cacheInitBag = function() end,
         cacheInitialize = function() end,
@@ -226,6 +228,10 @@ end
 
 local function InstallHooks()
     local hooks = {}
+    ZO_PreHook = function(target, name, callback)
+        assert(target == AutoCategory)
+        hooks["before_" .. name] = callback
+    end
     ZO_PostHook = function(target, name, callback)
         assert(target == AutoCategory)
         hooks[name] = callback or true
@@ -344,6 +350,323 @@ end
 
 function this.GetAutoCategoryIntegrationTests()
     return {
+        {
+            name = "TTC view generates ordered groups using shared filter conditions",
+            run = function()
+                NewFixture()
+                this.accountWide.ttcIntegration = {
+                    state = "enabled", priceChoice = "suggested", trashMaximum = 0, treasureMinimum = 1000, jackpotMinimum = 100000,
+                }
+                this.TamrielTradeCentre.BuildTTCBands()
+                local groups = integration.BuildTTCViewGroups()
+                assert(#groups == 7 and groups[1].rule.displayName == "TTC: Jackpot")
+                assert(groups[2].rule.displayName == "TTC: Valuable")
+                assert(groups[3].rule.itemFilters.include[1].band == "middle:3")
+                assert(groups[5].rule.itemFilters.include[1].band == "middle:1")
+                assert(groups[6].rule.displayName == "Trash" and groups[7].rule.displayName == "No Data")
+                assert(groups[3].rule.displayName:find("(per slot)", 1, true))
+                assert(groups[1].rule.itemFilters.include[1].id == "ttcJackpot")
+                assert(groups[2].rule.itemFilters.include[1].id == "ttcTreasure")
+                assert(groups[7].rule.itemFilters.include[1].id == "ttcUnknown")
+            end,
+        },
+        {
+            name = "TTC view projects first and restores normal AutoCategory orders",
+            run = function()
+                PrepareActive({ alpha = { autoCategoryEnabled = true } })
+                AutoCategory.Enabled = true
+                this.accountWide.ttcIntegration = {
+                    state = "enabled", priceChoice = "suggested", trashMaximum = 0, treasureMinimum = 1000, jackpotMinimum = 100000,
+                }
+                this.TamrielTradeCentre.BuildTTCBands()
+                TamrielTradeCentrePrice = { PriceTable = { Data = {} }, GetPriceInfo = function() end }
+                assert(integration.ProjectAutoCategory())
+                local normalOrder = this.CopySavedValue(this.accountWide.autoCategoryOrder)
+                local alpha = FindAssignment("backpack", "Alpha" .. icCategoryNameMarkupSuffix)
+                alpha.customSetting = "keep"
+                integration.SetTTCViewEnabled(true)
+                assert(integration.IsTTCViewEnabled())
+                assert(this.SavedValuesEqual(normalOrder, this.accountWide.autoCategoryOrder))
+                for _, context in ipairs(contexts) do
+                    local bag = AutoCategory.saved.bags[context.bag]
+                    local temporary, maxNormalPriority = {}, 0
+                    for _, assignment in ipairs(bag.rules) do
+                        if assignment.icTTCViewOwned then
+                            temporary[assignment.icRuleKey] = assignment
+                        else
+                            maxNormalPriority = math.max(maxNormalPriority, assignment.runpriority)
+                        end
+                    end
+                    assert(temporary.__ic_ttc_view_treasure.runpriority > temporary.__ic_ttc_view_middle_3.runpriority)
+                    assert(temporary.__ic_ttc_view_jackpot.runpriority > temporary.__ic_ttc_view_treasure.runpriority)
+                    assert(temporary.__ic_ttc_view_no_data.runpriority > maxNormalPriority)
+                    for key in pairs(bag.icAssignmentTemplates) do
+                        assert(not key:find("__ic_ttc_view_", 1, true))
+                    end
+                end
+                integration.SetTTCViewEnabled(false)
+                assert(not integration.IsTTCViewEnabled())
+                assert(this.SavedValuesEqual(normalOrder, this.accountWide.autoCategoryOrder))
+                assert(alpha.customSetting == "keep")
+                for _, context in ipairs(contexts) do
+                    for _, assignment in ipairs(AutoCategory.saved.bags[context.bag].rules) do
+                        assert(not assignment.icTTCViewOwned)
+                    end
+                end
+                TamrielTradeCentrePrice = nil
+            end,
+        },
+        {
+            name = "TTC view responds to threshold changes and dependency loss",
+            run = function()
+                PrepareActive({ alpha = { autoCategoryEnabled = true } })
+                AutoCategory.Enabled = true
+                this.accountWide.ttcIntegration = {
+                    state = "enabled", priceChoice = "suggested", trashMaximum = 0, treasureMinimum = 1000, jackpotMinimum = 100000,
+                }
+                this.TamrielTradeCentre.BuildTTCBands()
+                TamrielTradeCentrePrice = { PriceTable = { Data = {} }, GetPriceInfo = function() end }
+                assert(integration.ProjectAutoCategory())
+                integration.SetTTCViewEnabled(true)
+                local oldName = "TTC: 0 - 9g (per slot)" .. icCategoryNameMarkupSuffix
+                assert(FindAssignment("backpack", oldName))
+                AutoCategory.saved.collapses = { [1] = { [oldName] = true, unrelated = true } }
+                this.accountWide.ttcIntegration.treasureMinimum = 10
+                this.TamrielTradeCentre.BuildTTCBands()
+                integration.OnProfileChanged()
+                assert(FindAssignment("backpack", "TTC: 0 - 10g (per slot)" .. icCategoryNameMarkupSuffix))
+                assert(not FindAssignment("backpack", "TTC: 99 - 1000g (per slot)" .. icCategoryNameMarkupSuffix))
+                assert(AutoCategory.saved.collapses[1][oldName] == nil
+                    and AutoCategory.saved.collapses[1].unrelated)
+                TamrielTradeCentrePrice = nil
+                integration.OnProfileChanged()
+                assert(not integration.IsTTCViewEnabled())
+                for _, assignment in ipairs(AutoCategory.saved.bags[1].rules) do
+                    assert(not assignment.icTTCViewOwned)
+                end
+            end,
+        },
+        {
+            name = "TTC view cleans interrupted assignments templates and collapse state",
+            run = function()
+                PrepareActive({ alpha = { autoCategoryEnabled = true } })
+                assert(integration.ProjectAutoCategory())
+                AutoCategory.saved.collapses = {}
+                for _, context in ipairs(contexts) do
+                    local bag = AutoCategory.saved.bags[context.bag]
+                    local row = Assignment("TTC: Treasure" .. icCategoryNameMarkupSuffix, 999, 999, {
+                        icOwned = true, icRuleKey = "__ic_ttc_view_treasure", icTTCViewOwned = true,
+                    })
+                    bag.rules[#bag.rules + 1] = row
+                    bag.icAssignmentTemplates[row.icRuleKey] = this.CopySavedValue(row)
+                    AutoCategory.saved.collapses[context.bag] = { [row.name] = true, unrelated = true }
+                end
+                assert(integration.ProjectAutoCategory())
+                for _, context in ipairs(contexts) do
+                    local bag = AutoCategory.saved.bags[context.bag]
+                    for _, row in ipairs(bag.rules) do assert(not row.icTTCViewOwned) end
+                    assert(not bag.icAssignmentTemplates.__ic_ttc_view_treasure)
+                    local collapse = AutoCategory.saved.collapses[context.bag]
+                    assert(collapse["TTC: Treasure" .. icCategoryNameMarkupSuffix] == nil and collapse.unrelated)
+                end
+            end,
+        },
+        {
+            name = "TTC view rolls back assignments and definitions after refresh failure",
+            run = function()
+                PrepareActive({ alpha = { autoCategoryEnabled = true } })
+                AutoCategory.Enabled = true
+                this.accountWide.ttcIntegration = {
+                    state = "enabled", priceChoice = "suggested", trashMaximum = 0, treasureMinimum = 1000, jackpotMinimum = 100000,
+                }
+                this.TamrielTradeCentre.BuildTTCBands()
+                TamrielTradeCentrePrice = { PriceTable = { Data = {} }, GetPriceInfo = function() end }
+                assert(integration.ProjectAutoCategory())
+                local before = this.CopySavedValue(AutoCategory.saved.bags)
+                AutoCategory.RefreshList = function() error("synthetic refresh failure") end
+                local ok, failure = pcall(integration.SetTTCViewEnabled, true)
+                assert(not ok and tostring(failure):find("synthetic refresh failure", 1, true), tostring(failure))
+                assert(not integration.IsTTCViewEnabled() and this.SavedValuesEqual(before, AutoCategory.saved.bags))
+                for _, definition in ipairs(AutoCategory.Plugins["Inventory Companion"].predef) do
+                    assert(not definition.icRuleKey:find("__ic_ttc_view_", 1, true))
+                end
+                TamrielTradeCentrePrice = nil
+            end,
+        },
+        {
+            name = "TTC view pre-switch hook restores the departing AutoCategory profile",
+            run = function()
+                PrepareActive({ alpha = { autoCategoryEnabled = true } })
+                local previousIntegration = this.AutoCategoryIntegration
+                assert(loadstring(AutoCategoryIntegrationSource))()
+                local reloaded = this.AutoCategoryIntegration
+                AutoCategory.Inited, AutoCategory.Enabled = false, true
+                AutoCategory.Plugins = {}
+                AutoCategory.saved.collapses = {}
+                AutoCategory.acctSaved.collapses = AutoCategory.saved.collapses
+                AutoCategory.charSaved.collapses = {}
+                for _, context in ipairs(contexts) do
+                    AutoCategory.acctSaved.collapses[context.bag] = {}
+                    AutoCategory.charSaved.collapses[context.bag] = {}
+                end
+                this.accountWide.ttcIntegration = {
+                    state = "enabled", priceChoice = "suggested", trashMaximum = 0, treasureMinimum = 1000, jackpotMinimum = 100000,
+                }
+                this.TamrielTradeCentre.BuildTTCBands()
+                TamrielTradeCentrePrice = { PriceTable = { Data = {} }, GetPriceInfo = function() end }
+                local hooks, scheduled = InstallHooks()
+                reloaded.Initialize()
+                AutoCategory.Plugins["Inventory Companion"].initialize()
+                AutoCategory.Inited = true
+                scheduled[1]()
+                for _, target in ipairs({ AutoCategory.charSaved, AutoCategory.acctSaved }) do
+                    local departing = AutoCategory.saved.bags
+                    reloaded.SetTTCViewEnabled(true)
+                    local row = FindAssignment("backpack", "TTC: Valuable" .. icCategoryNameMarkupSuffix)
+                    AutoCategory.saved.collapses[1][row.name] = true
+                    assert(hooks.before_UpdateCurrentSavedVars() == false)
+                    assert(not reloaded.IsTTCViewEnabled() and AutoCategory.saved.collapses[1][row.name] == nil)
+                    for _, bag in pairs(departing) do
+                        for _, assignment in ipairs(bag.rules) do assert(not assignment.icTTCViewOwned) end
+                    end
+                    AutoCategory.saved.bags, AutoCategory.saved.collapses = target.bags, target.collapses
+                    hooks.UpdateCurrentSavedVars()
+                    scheduled[#scheduled]()
+                end
+                this.AutoCategoryIntegration = previousIntegration
+                TamrielTradeCentrePrice = nil
+            end,
+        },
+        {
+            name = "TTC view observes AutoCategory toggle through its current-list refresh",
+            run = function()
+                PrepareActive({ alpha = { autoCategoryEnabled = true } })
+                local previousIntegration = this.AutoCategoryIntegration
+                assert(loadstring(AutoCategoryIntegrationSource))()
+                local reloaded = this.AutoCategoryIntegration
+                AutoCategory.Inited, AutoCategory.Enabled = false, true
+                AutoCategory.Plugins = {}
+                this.accountWide.ttcIntegration = {
+                    state = "enabled", priceChoice = "suggested", trashMaximum = 0, treasureMinimum = 1000, jackpotMinimum = 100000,
+                }
+                this.TamrielTradeCentre.BuildTTCBands()
+                TamrielTradeCentrePrice = { PriceTable = { Data = {} }, GetPriceInfo = function() end }
+                local hooks, scheduled = InstallHooks()
+                reloaded.Initialize()
+                AutoCategory.Plugins["Inventory Companion"].initialize()
+                AutoCategory.Inited = true
+                scheduled[1]()
+                reloaded.SetTTCViewEnabled(true)
+                AutoCategory.Enabled = false
+                hooks.RefreshCurrentList()
+                assert(not reloaded.IsTTCViewEnabled())
+                for _, context in ipairs(contexts) do
+                    for _, row in ipairs(AutoCategory.saved.bags[context.bag].rules) do
+                        assert(not row.icTTCViewOwned)
+                    end
+                end
+                this.AutoCategoryIntegration = previousIntegration
+                TamrielTradeCentrePrice = nil
+            end,
+        },
+        {
+            name = "TTC view invalidates independent scroll rows and refreshes all crafting lists",
+            run = function()
+                PrepareActive({ alpha = { autoCategoryEnabled = true } })
+                AutoCategory.Enabled = true
+                this.accountWide.ttcIntegration = {
+                    state = "enabled", priceChoice = "suggested", trashMaximum = 0, treasureMinimum = 1000, jackpotMinimum = 100000,
+                }
+                this.TamrielTradeCentre.BuildTTCBands()
+                TamrielTradeCentrePrice = { PriceTable = { Data = {} }, GetPriceInfo = function() end }
+                assert(integration.ProjectAutoCategory())
+                local previousInventory, previousSmithing = PLAYER_INVENTORY, SMITHING
+                local previousUniversal, previousGetList = UNIVERSAL_DECONSTRUCTION, ZO_ScrollList_GetDataList
+                local rows = { { data = { AC_hash = "old", other = true } } }
+                local craftRows = { { data = { AC_hash = "old craft" } } }
+                PLAYER_INVENTORY = { inventories = { { listView = rows } } }
+                SMITHING = { deconstructionPanel = { inventory = { list = craftRows } } }
+                ZO_ScrollList_GetDataList = function(list) return list end
+                local refreshed = {}
+                AutoCategory.RefreshList = function(inventoryType)
+                    assert(rows[1].data.AC_hash == nil and craftRows[1].data.AC_hash == nil)
+                    refreshed[inventoryType] = true
+                end
+                integration.SetTTCViewEnabled(true)
+                assert(refreshed[880] and refreshed[881] and refreshed[882] and rows[1].data.other)
+                integration.SetTTCViewEnabled(false)
+                PLAYER_INVENTORY, SMITHING = previousInventory, previousSmithing
+                UNIVERSAL_DECONSTRUCTION, ZO_ScrollList_GetDataList = previousUniversal, previousGetList
+                TamrielTradeCentrePrice = nil
+            end,
+        },
+        {
+            name = "TTC view categories use the ordinary AutoCategory predicate and item filter matcher",
+            run = function()
+                PrepareActive({ alpha = { autoCategoryEnabled = true } })
+                local previousIntegration = this.AutoCategoryIntegration
+                local previousStackSize, previousItemName = GetSlotStackSize, GetItemLinkName
+                assert(loadstring(AutoCategoryIntegrationSource))()
+                local reloaded = this.AutoCategoryIntegration
+                AutoCategory.Inited, AutoCategory.Enabled = false, true
+                AutoCategory.Plugins = {}
+                this.accountWide.ttcIntegration = {
+                    state = "enabled", priceChoice = "suggested", trashMaximum = 0, treasureMinimum = 1000, jackpotMinimum = 100000,
+                }
+                this.TamrielTradeCentre.BuildTTCBands()
+                TamrielTradeCentrePrice = {
+                    PriceTable = { Data = {} },
+                    GetPriceInfo = function(_, link)
+                        if link == "missing" then return nil end
+                        return { SuggestedPrice = 50 }
+                    end,
+                }
+                local quantity, maximum = 1, 10
+                GetSlotStackSize = function() return quantity, maximum end
+                GetItemLinkName = function() return "Test item" end
+                local _, scheduled = InstallHooks()
+                reloaded.Initialize()
+                AutoCategory.Plugins["Inventory Companion"].initialize()
+                AutoCategory.Inited = true
+                scheduled[1]()
+                reloaded.SetTTCViewEnabled(true)
+                AutoCategory.checkingItemLink, AutoCategory.checkingItemBagId, AutoCategory.checkingItemSlotIndex =
+                    "priced", 1, 1
+                assert(AutoCategory.RulesW.predicate("__ic_ttc_view_middle_2"))
+                assert(not AutoCategory.RulesW.predicate("__ic_ttc_view_treasure"))
+                quantity, maximum = 2500, 200
+                AutoCategory.checkingItemBagId = 4
+                assert(AutoCategory.RulesW.predicate("__ic_ttc_view_treasure"))
+                assert(not AutoCategory.RulesW.predicate("__ic_ttc_view_jackpot"))
+                quantity = 1
+                assert(AutoCategory.RulesW.predicate("__ic_ttc_view_middle_2"))
+                AutoCategory.checkingItemLink = "missing"
+                assert(AutoCategory.RulesW.predicate("__ic_ttc_view_no_data"))
+                reloaded.SetTTCViewEnabled(false)
+                this.AutoCategoryIntegration = previousIntegration
+                TamrielTradeCentrePrice = nil
+                GetSlotStackSize, GetItemLinkName = previousStackSize, previousItemName
+            end,
+        },
+        {
+            name = "TTC view preserves explicit normal AutoCategory edits",
+            run = function()
+                PrepareActive({ alpha = { autoCategoryEnabled = true } })
+                AutoCategory.Enabled = true
+                this.accountWide.ttcIntegration = {
+                    state = "enabled", priceChoice = "suggested", trashMaximum = 0, treasureMinimum = 1000, jackpotMinimum = 100000,
+                }
+                this.TamrielTradeCentre.BuildTTCBands()
+                TamrielTradeCentrePrice = { PriceTable = { Data = {} }, GetPriceInfo = function() end }
+                assert(integration.ProjectAutoCategory())
+                integration.SetTTCViewEnabled(true)
+                assert(integration.SetEntryIncluded("ic:alpha", "backpack", false))
+                assert(this.accountWide.autoCategoryOrder.contexts.backpack.hidden["ic:alpha"])
+                integration.SetTTCViewEnabled(false)
+                assert(this.accountWide.autoCategoryOrder.contexts.backpack.hidden["ic:alpha"])
+                TamrielTradeCentrePrice = nil
+            end,
+        },
         {
             name = "AutoCategory test mutations require confirmation and reject either profile changing",
             run = function()

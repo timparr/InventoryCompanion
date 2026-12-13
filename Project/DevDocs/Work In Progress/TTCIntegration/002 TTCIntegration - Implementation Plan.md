@@ -26,8 +26,8 @@ historical evidence, not an implementation requirement.
 
 Q6 is a safety policy rather than an open design question: before running an
 older same-schema DEV build, restore a compatible verified backup unless that
-specific build is verified safe for the actual feature data. Compatibility
-tests for the completed data shape remain pending.
+specific build and workflow are verified safe for the actual feature data.
+The tested older-reader cases and their limits are recorded below.
 
 Before implementation, investigate only what is needed to resolve the open
 questions. Readiness checks and their tests are implementation work, not a
@@ -72,6 +72,7 @@ changes ownership.
 | `Core\TamrielTradeCentre.lua` | New adapter. | TTC readiness, validated price and potential full-slot value, settings transitions, TTC-dependent cleanup and invalidation. Proposed name. |
 | `Tracking\TTCViewKeybind.lua` | New UI module. | Register and maintain the temporary-view strip button on verified inventory scenes. Proposed name and location; consolidate into an existing owner if investigation finds a better established lifecycle. |
 | `Project\Tests\TamrielTradeCentreTests.lua` | New isolated tests. | Adapter, pricing, boundaries and lifecycle with synthetic TTC and slots. |
+| `Project\Tests\TTCViewKeybindTests.lua` | New isolated tests. | Keybind scene, fragment, availability and activation lifecycle. |
 
 Also update `InventoryCompanion_DEV.txt`, `Bindings.xml`,
 `Project\Tests\Run-RuleTests.py`, and directly related publishing documentation.
@@ -909,14 +910,57 @@ source and found no remaining blockers.
 
 ### Implementation record and deviations
 
-PENDING implementation.
+- Implemented the TTC adapter, price validation and band cache, full-slot
+  classification, account-wide settings, group filters, controls, shared
+  profile cleanup, temporary AutoCategory projection and keyboard keybind.
+- The temporary projection restores normal assignments before a profile
+  switch or player deactivation. If the player activates again without
+  logging out, it resumes only while both integrations remain available;
+  logout and reload discard the in-memory request.
+- Added ownership-based cleanup, projection rollback, explicit normal-order
+  edit preservation and AutoCategory cache invalidation. The keybind follows
+  named keyboard scenes and the shared inventory fragment; actual scene
+  delivery, rendering and strip capacity remain in-game checks.
+- Screen-coverage discovery: installed AutoCategory's keyboard `prehookSort`
+  explicitly returns without categorizing `INVENTORY_QUEST_ITEM`. Tim directed
+  the obvious decision on 2026-12-11: leave quest items uncategorized while
+  retaining the toggle on the inventory screen.
+- Independent focused spec review (`ttc-quest-clarification-review`,
+  2026-12-11): PASS, no confirmed blockers; verified the installed AutoCategory
+  exclusion and consistency with the all-screen toggle requirement.
+- Updated the TTC manual and cumulative changelog. Independent code review
+  passed; approved in-game acceptance remains outstanding. Do not treat
+  offline results as feature acceptance or release readiness.
 
 ### Independent code review and verification
 
-- Reviewer and reviewed diff/source identity: PENDING
-- Findings, corrections, decisions where needed, and re-review: PENDING
-- Actual test results and retained evidence: PENDING
-- Unavailable checks and remaining limitations: PENDING
+- Independent code review and focused re-review: `ttc-implementation-review`
+  (code-review agent), 2026-12-11, found no significant issues. The reviewer
+  confirmed both untracked implementation files were included. Reviewed HEAD:
+  `db439fa7d52ef8aa414ba6ed127da849aa5732e2`; reported complete working-tree
+  diff Git blob: `bafc41bf7291e70a09d05be29ba6a818edbf98e1`. The focused
+  re-review included the later filter-availability, shared-fragment and
+  deactivation/reactivation changes. Reviewed Git blobs for those implementation
+  files: `EditPanelGroupsTab.lua` `9a80ad34b35b370c35e8cce7dc7eaf48ec1e5af2`;
+  `TTCViewKeybind.lua` `02a627330553f0572b57975463b07c8829b52c41`.
+  The new TTC adapter's reviewed Git blob was
+  `034606758ef66cd2e128318ac49312da870fc75a`.
+- `python Project\Tests\Run-RuleTests.py`: 599/599 isolated tests passed;
+  addon Lua syntax checked with Lua 5.1. Synthetic tests do not touch live
+  inventory or SavedVariables.
+- `python Project\Tests\Run-AutoCategorySpike.py`: 31/31 harness tests passed
+  against the installed AutoCategory modules with UI boundaries mocked. Its
+  historical top-slot experiment printed FAIL for heading order; the harness
+  checks the diagnostic rather than asserting that experiment passes.
+- Actual `v1.10.0` release reader rejected schema-17 TTC data without
+  mutation. The pre-TTC schema-17 DEV reader rejected each TTC filter ID
+  without mutation and preserved TTC settings on initialization when no TTC
+  filters were present. Other same-schema DEV editing workflows are not
+  established safe; use a compatible verified backup unless the actual
+  workflow and data are verified.
+- In-game rendering, actual event delivery, all keyboard inventory contexts,
+  real TTC data and the applicable older-schema backup migration remain
+  unverified. In-game checks and acceptance require Tim's approval.
 
 ### Acceptance and handoff
 

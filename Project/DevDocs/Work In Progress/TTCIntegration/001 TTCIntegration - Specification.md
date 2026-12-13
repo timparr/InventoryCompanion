@@ -256,6 +256,9 @@ inventory item list, including trade or stores if applicable. For each, record
 keybind availability, toggling and restoration after moving away. If an
 identified screen cannot be supported by the existing AutoCategory path,
 stop for discussion rather than silently excluding it.
+The inventory's Quest Items tab is an agreed exception: its quest tools are not
+ordinary tradable inventory, and AutoCategory does not categorize the list.
+The toggle remains available there, but the list itself is not categorized.
 
 For nonnegative thresholds with Trash strictly below Treasure, the number of
 middle bands is:

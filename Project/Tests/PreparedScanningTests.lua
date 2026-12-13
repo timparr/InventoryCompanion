@@ -53,6 +53,58 @@ function GetPreparedScanningTests()
             end,
         },
         {
+            name = "TTC quantity changes refresh prepared and incremental slot matches",
+            run = function()
+                local previous = {
+                    scanner = this.InventoryScanner, fco = this.FCOItemSaver, diagnostic = this.DiagnosticLog,
+                    account = this.accountWide, api = TamrielTradeCentrePrice,
+                    stack = GetSlotStackSize, name = GetItemLinkName, clock = GetGameTimeMilliseconds,
+                }
+                local ok, failure = pcall(function()
+                    local items = {
+                        { bagId = BAG_BACKPACK, slotIndex = 0, itemId = 101, link = "same", count = 1 },
+                        { bagId = BAG_BACKPACK, slotIndex = 1, itemId = 101, link = "same", count = 2500 },
+                    }
+                    local calls = 0
+                    this.accountWide = { ttcIntegration = this.TamrielTradeCentre.PrepareSettings(nil, "TTC") }
+                    this.TamrielTradeCentre.BuildTTCBands()
+                    TamrielTradeCentrePrice = { PriceTable = { Data = {} }, GetPriceInfo = function()
+                        calls = calls + 1
+                        return { SuggestedPrice = 50 }
+                    end }
+                    GetSlotStackSize = function(_, slot) return items[slot + 1].count, 200 end
+                    GetItemLinkName = function(link) return link end
+                    GetGameTimeMilliseconds = function() return 0 end
+                    this.InventoryScanner = {
+                        GetBagContents = function() return items end,
+                        ReadSlot = function(_, slot) return items[slot + 1] end,
+                    }
+                    this.FCOItemSaver = { GetActiveMarkerIds = function() return {}, {} end }
+                    this.DiagnosticLog = { Sample = function() end }
+                    local rules = {
+                        valuable = { compiledPatterns = {}, compiledExcludedPatterns = {},
+                            itemFilters = { include = { { id = "ttcTreasure" } }, exclude = {} } },
+                        jackpot = { compiledPatterns = {}, compiledExcludedPatterns = {},
+                            itemFilters = { include = { { id = "ttcJackpot" } }, exclude = {} } },
+                    }
+                    local _, index = this.TrackingSnapshot.GetPreparedMasterItemList({}, rules, { BAG_BACKPACK })
+                    assert(not index.bags[BAG_BACKPACK].slots[0].matchedRules.valuable)
+                    assert(index.bags[BAG_BACKPACK].slots[1].matchedRules.valuable)
+                    assert(not index.bags[BAG_BACKPACK].slots[1].matchedRules.jackpot)
+                    assert(index.bags[BAG_BACKPACK].slots[1].itemData.count == 2500,
+                        "Valuation must not cap the tracked item count")
+                    items[1].count = 20
+                    local updated = this.EvaluateTrackerSlot(BAG_BACKPACK, 0, rules)
+                    assert(updated.matchedRules.valuable and calls == 1)
+                end)
+                this.InventoryScanner, this.FCOItemSaver, this.DiagnosticLog = previous.scanner, previous.fco, previous.diagnostic
+                this.accountWide, TamrielTradeCentrePrice = previous.account, previous.api
+                GetSlotStackSize, GetItemLinkName, GetGameTimeMilliseconds = previous.stack, previous.name, previous.clock
+                this.TamrielTradeCentre.ClearCache()
+                if not ok then error(failure, 0) end
+            end,
+        },
+        {
             name = "Prepared and incremental scans share filter facts across matching groups",
             run = function()
                 local items = {

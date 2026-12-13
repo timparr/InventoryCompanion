@@ -133,6 +133,32 @@ local function CreateFCOActions(control)
     RefreshFCOActions(control)
 end
 
+local function RegisterTTCDialogs()
+    local dialogs = {
+        Enable = { "Enable TTC Integration", "Enable TTC price filters?", "Enable" },
+        Suspend = { "Suspend TTC Integration", "Suspend TTC matching while keeping groups and settings?", "Suspend" },
+        Resume = { "Resume TTC Integration", "Resume TTC matching?", "Resume" },
+        TurnOff = { "Turn Off TTC Integration",
+            "Delete TTC-dependent custom groups from all saved profiles and reset affected built-in groups? "
+                .. "External backup files are not changed. Suspend instead to keep these groups.", "TurnOff" },
+    }
+    for action, dialog in pairs(dialogs) do
+        local selected = dialog
+        ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_CONFIRM_TTC_" .. string.upper(action), {
+            gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
+            title = { text = selected[1] },
+            mainText = { text = selected[2] },
+            buttons = {
+                { text = "Yes", callback = function()
+                    this.TamrielTradeCentre[selected[3]]()
+                    this.RefreshProfileSettings()
+                end },
+                { text = "No" },
+            },
+        })
+    end
+end
+
 local function RegisterProfileCopyDialog()
     ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_CONFIRM_PROFILE_COPY", {
         gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
@@ -352,6 +378,7 @@ end
 
 function this.CreateSettingsPanel()
     RegisterProfileCopyDialog()
+    RegisterTTCDialogs()
     RegisterTemporaryInvestigationDialog()
     RegisterFCOTestGroupDialogs()
     local LAM = LibAddonMenu2
@@ -597,19 +624,53 @@ function this.CreateSettingsPanel()
                     createFunc = CreateFCOActions, refreshFunc = RefreshFCOActions },
             }
         else
-            for _, band in ipairs({
-                { "Trash below", 100 }, { "Low Level up to", 100 }, { "Mid Level up to", 1000 },
-                { "Expensive up to", 5000 }, { "Superior up to", 10000 }, { "Amazing up to", 100000 },
-                { "Jackpot above", 100000 },
+            controls = {
+                { type = "description", text = "TTC values use the price of the quantity currently in each slot, capped at the item's maximum stack size." },
+            }
+            for _, action in ipairs({ "Enable", "Suspend", "Resume", "TurnOff" }) do
+                local selected = action
+                controls[#controls + 1] = {
+                    type = "button", name = selected == "TurnOff" and "Turn Off" or selected,
+                    func = function() ZO_Dialogs_ShowDialog("InventoryCompanion_CONFIRM_TTC_" .. string.upper(selected)) end,
+                    disabled = function()
+                        local state = this.accountWide.ttcIntegration.state
+                        if selected == "Enable" then return state ~= "off" or not this.TamrielTradeCentre.IsReady() end
+                        if selected == "Suspend" then return state ~= "enabled" end
+                        if selected == "Resume" then return state ~= "suspended" or not this.TamrielTradeCentre.IsReady() end
+                        return state == "off"
+                    end,
+                    width = "half",
+                }
+            end
+            controls[#controls + 1] = { type = "description",
+                text = function() return this.TamrielTradeCentre.GetReadinessReason() or "" end }
+            controls[#controls + 1] = {
+                type = "dropdown", name = "TTC price",
+                choices = { "Prefer Suggested", "Prefer Suggested (Upper)", "Minimum", "Maximum", "Average", "Sale Average" },
+                choicesValues = { "suggested", "suggestedUpper", "minimum", "maximum", "average", "saleAverage" },
+                getFunc = function() return this.accountWide.ttcIntegration.priceChoice end,
+                setFunc = this.TamrielTradeCentre.SetPriceChoice,
+                default = "suggested",
+            }
+            for _, threshold in ipairs({
+                { "trashMaximum", "Trash maximum (gold per slot)" },
+                { "treasureMinimum", "Valuable minimum (gold per slot)" },
+                { "jackpotMinimum", "Jackpot minimum (gold per slot)" },
             }) do
-                local label, value = band[1], band[2]
-                controls[#controls + 1] = { type = "editbox", name = label .. " (gold per item)",
-                    setFunc = function() error("Planned integration controls are disabled") end,
-                    getFunc = function() return tostring(value) end, disabled = true }
+                local key, label = threshold[1], threshold[2]
+                controls[#controls + 1] = {
+                    type = "editbox", name = label,
+                    getFunc = function() return tostring(this.accountWide.ttcIntegration[key]) end,
+                    setFunc = function(value)
+                        if not this.TamrielTradeCentre.SetThreshold(key, tonumber(value)) then
+                            this.Utils.UserWarning("Invalid TTC threshold; the previous value was retained.")
+                        end
+                        this.RefreshSettingsPanel()
+                    end,
+                }
             end
         end
-        optionsData[#optionsData + 1] = { type = "submenu", name = integration == "TTC" and "TTC (planned)" or integration,
-            disabled = integration == "TTC", controls = controls }
+        optionsData[#optionsData + 1] = { type = "submenu", name = integration, disabled = false, controls = controls }
     end
     optionsData[#optionsData + 1] = { type = "submenu", name = "Debugging", controls = {
         { type = "checkbox", name = "Enable Diagnostic Logging",

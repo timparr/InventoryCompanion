@@ -3066,7 +3066,7 @@ function this.GetTrackerPanelTests()
         Equal(restoredListeners, 1, "The in-game diagnostic must restore the original event ownership")
     end)
 
-    Add("Event diagnostic restores live listeners with live baselines without mutating overrides", function()
+    Add("Event diagnostic restores live listeners from ESO interfaces without mutating saved data", function()
         Setup({ 1 }, 20, false)
         local oldAccount, oldCharacter, realBaselines = this.accountWide, this.character, this.preLoadedRulesets
         local oldRealName = realBaselines.group1.displayName
@@ -3099,6 +3099,16 @@ function this.GetTrackerPanelTests()
                 summary = { show = "both" },
             }
             local liveBefore = this.CopySavedValue(liveAccount)
+            local characterBefore = this.CopySavedValue(liveCharacter)
+            local liveAccountData, liveCharacterData = liveAccount, liveCharacter
+            local function SavedVarsInterface(data)
+                return setmetatable({
+                    default = {},
+                    GetInterfaceForCharacter = function() error("Must not call saved-variable methods") end,
+                    ResetToDefaults = function() error("Must not reset live saved variables") end,
+                }, { __index = data, __newindex = data })
+            end
+            liveAccount, liveCharacter = SavedVarsInterface(liveAccountData), SavedVarsInterface(liveCharacterData)
             syntheticAccount.PanelSettings.Tracker.showTrackedItemsPanel = false
             syntheticAccount.PanelSettings.Currency.showCurrencyPanel = false
             local override = liveAccount.trackedRules.group1
@@ -3148,7 +3158,8 @@ function this.GetTrackerPanelTests()
                     .. tostring(liveBaseline == realBaselines) .. "/" .. tostring(liveConsumer) .. "/" .. tostring(liveName))
             assert(liveAccount.trackedRules.group1 == override and override.display.isExpanded == true
                 and override.summary.show == "both", "Live saved override must remain unchanged")
-            assert(SameValues(liveAccount, liveBefore), "The complete live account data must remain unchanged")
+            assert(SameValues(liveAccountData, liveBefore), "The complete live account data must remain unchanged")
+            assert(SameValues(liveCharacterData, characterBefore), "Live character data must remain unchanged")
             assert(restoredOverride and restoredOverride.display and restoredOverride.display.isExpanded == true,
                 "Listener restoration must not normalize the override against synthetic defaults")
             assert(registrations[this.Name .. "_Event_FullInventoryUpdate"] == EVENT_INVENTORY_FULL_UPDATE
@@ -4397,21 +4408,19 @@ function this.GetTrackerPanelTests()
         this.UpdateEventRegistry = registry
     end)
 
-    Add("Debug key runs the normal copied tests", function()
-        local previous, previousReport = this.RunTests, this.ReportItemTransferDiagnostics
-        local previousContext, previousInvestigation = this.GetItemTransferContext, this.AutoCategoryInvestigation
-        local arguments, reported
+    Add("Debug key advances temporary TTC checks or runs normal diagnostic tests", function()
+        local previous = this.RunTests
+        local previousGuide = this.TTCGuidedTests
+        local arguments
+        this.TTCGuidedTests = { Press = function() return true end }
         this.RunTests = function(value) arguments = value end
-        this.ReportItemTransferDiagnostics = function() reported = true end
-        this.GetItemTransferContext = function() return { key = "bank" } end
-        this.AutoCategoryInvestigation = { RunIfBankOpen = function() error("Debug key must not start the investigation") end }
+        this.Debug()
+        assert(arguments == nil, "An active guide must intercept the Debug Key")
+        this.TTCGuidedTests.Press = function() return false end
         this.Debug()
         this.RunTests = previous
-        this.ReportItemTransferDiagnostics = previousReport
-        this.GetItemTransferContext = previousContext
-        this.AutoCategoryInvestigation = previousInvestigation
+        this.TTCGuidedTests = previousGuide
         assert(arguments == "copy autocategory")
-        assert(not reported, "Debug key must not print a separate Item Transfers report")
     end)
 
     Add("AutoCategory bank investigation verifies item identity and stops safely", function()
@@ -4613,6 +4622,7 @@ function this.GetTrackerPanelTests()
         Setup({ 2 }, 20, false)
         this.accountWide.PanelSettings.Tracker.showTrackedItemsPanel = false
         this.accountWide.fcoIntegrationState = "off"
+        this.accountWide.ttcIntegration = this.TamrielTradeCentre.PrepareSettings(nil, "TTC")
         this.defaultsCharacter = {}
         this.Utils.DisplayName = function() return "Inventory Companion" end
         this.GetCurrencyPanelSettingsControls = function() return {} end
@@ -4636,7 +4646,7 @@ function this.GetTrackerPanelTests()
         local button, visibility, statusDescription, enableToggle, editorButton, simulateButton
         local scope, copySource
         local navigation, integrationsIndex, copyIndex, explanationIndex
-        local debugging, fcoPanel
+        local debugging, fcoPanel, ttcPanel
         for index, option in ipairs(options) do
             if option.name == "Use Character Settings" then scope = option end
             if option.name == "Copy From" then copySource, copyIndex = option, index end
@@ -4663,9 +4673,7 @@ function this.GetTrackerPanelTests()
             if option.name == "Simulate integration failure (DEV)" then simulateButton = option end
             if option.name == "Debugging" then debugging = option end
             if option.name == "FCO ItemSaver" then fcoPanel = option end
-            if option.name == "TTC (planned)" then
-                assert(option.disabled == true, "TTC must remain a disabled future-development panel")
-            end
+            if option.name == "TTC" then ttcPanel = option end
             if option.name == "Item Tracker Panel" then
                 for _, control in ipairs(option.controls) do
                     if control.name == "Show Tracked Items Panel" then visibility = control end
@@ -4673,6 +4681,32 @@ function this.GetTrackerPanelTests()
             end
         end
         assert(explanationIndex < copyIndex, "Profile-copy explanation must precede the dropdown")
+        assert(ttcPanel and not ttcPanel.disabled, "TTC settings must be available")
+        local ttcControls = {}
+        for _, control in ipairs(ttcPanel.controls) do
+            if control.name then ttcControls[control.name] = control end
+        end
+        assert(ttcControls.Enable and ttcControls.Suspend and ttcControls.Resume and ttcControls["Turn Off"])
+        assert(ttcControls["TTC price"] and ttcControls["Trash maximum (gold per slot)"]
+            and ttcControls["Valuable minimum (gold per slot)"] and ttcControls["Jackpot minimum (gold per slot)"])
+        local priceControl = ttcControls["TTC price"]
+        local priceOptions = {}
+        for index, value in ipairs(priceControl.choicesValues) do priceOptions[value] = priceControl.choices[index] end
+        assert(priceOptions.suggested == "Prefer Suggested" and priceOptions.suggestedUpper == "Prefer Suggested (Upper)"
+            and priceOptions.minimum == "Minimum" and priceOptions.maximum == "Maximum"
+            and priceOptions.average == "Average" and priceOptions.saleAverage == "Sale Average")
+        assert(dialogs.InventoryCompanion_CONFIRM_TTC_ENABLE and dialogs.InventoryCompanion_CONFIRM_TTC_TURNOFF)
+        local previousTTCReady = this.TamrielTradeCentre.IsReady
+        this.TamrielTradeCentre.IsReady = function() return false end
+        assert(ttcControls.Enable.disabled(), "Enabling TTC requires the dependency")
+        this.TamrielTradeCentre.IsReady = function() return true end
+        assert(not ttcControls.Enable.disabled() and ttcControls.Suspend.disabled())
+        this.accountWide.ttcIntegration.state = "enabled"
+        assert(ttcControls.Enable.disabled() and not ttcControls.Suspend.disabled()
+            and not ttcControls["Turn Off"].disabled())
+        ttcControls["Turn Off"].func()
+        assert(shownDialog == "InventoryCompanion_CONFIRM_TTC_TURNOFF")
+        this.TamrielTradeCentre.IsReady = previousTTCReady
         assert(options[#options].name == "Debugging" and options[#options].type == "submenu",
             "Debugging must be the final expander")
         for _, control in ipairs(debugging.controls) do

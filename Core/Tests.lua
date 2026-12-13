@@ -987,6 +987,9 @@ local function RunTests(arguments)
         this.accountWide = { trackedRules = {} }
         this.character = { useCharacterItemList = false }
         this.PrepareProfilePreferences(this.accountWide)
+        if this.SettingsVersion >= 17 then
+            this.GetPanelSettings("Currency").summaryOrder = {}
+        end
         this.InitializeProgressBarResources()
         this.preLoadedRulesets = {}
         this.InventoryScanner.GetBagContents = function(bagIds, selectFunc)
@@ -1371,9 +1374,13 @@ local function RunTests(arguments)
                 run = function()
                     local savedCurrencyPreferences = this.GetPanelSettings("Currency").currencyPreferences
                     local savedCapacityPreferences = this.GetPanelSettings("Currency").capacityPreferences
+                    local savedSummaryOrder = this.GetPanelSettings("Currency").summaryOrder
                     local ok, err = pcall(function()
                         this.GetPanelSettings("Currency").currencyPreferences = {}
                         this.GetPanelSettings("Currency").capacityPreferences = {}
+                        if this.SettingsVersion >= 17 then
+                            this.GetPanelSettings("Currency").summaryOrder = {}
+                        end
 
                         local entries = this.GetCurrencyPanelResourceEntries()
                         Check(#entries > 0, "Expected currency and capacity resources")
@@ -1416,23 +1423,30 @@ local function RunTests(arguments)
 
                         this.GetPanelSettings("Currency").currencyPreferences = {}
                         this.GetPanelSettings("Currency").capacityPreferences = {}
+                        local capacities = {}
+                        for _, entry in ipairs(entries) do
+                            if entry.kind == "capacity" then capacities[#capacities + 1] = entry end
+                        end
+                        CheckEqual(#capacities, 2, "Expected backpack and bank capacity resources")
+                        if this.SettingsVersion >= 17 then
+                            this.GetPanelSettings("Currency").summaryOrder = {}
+                        end
                         local function SetTestOrder(entry, order)
-                            if entry.kind == "currency" then
-                                this.GetPanelSettings("Currency").currencyPreferences[entry.currencyType] = {
-                                    locations = { [entry.location] = { order = order } },
-                                }
+                            if this.SettingsVersion >= 17 then
+                                this.GetPanelSettings("Currency").summaryOrder[order] = entry.key
                             else
                                 this.GetPanelSettings("Currency").capacityPreferences[entry.resourceKey] = { order = order }
                             end
                         end
-                        SetTestOrder(entries[1], 2)
-                        SetTestOrder(entries[2], 1)
+                        SetTestOrder(capacities[1], 2)
+                        SetTestOrder(capacities[2], 1)
                         local orderedEntries = this.GetCurrencyPanelResourceEntries()
-                        CheckEqual(orderedEntries[1].key, entries[2].key, "Explicit resource order should be applied")
-                        CheckEqual(orderedEntries[2].key, entries[1].key, "Explicit resource order should be deterministic")
+                        CheckEqual(orderedEntries[1].key, capacities[2].key, "Explicit resource order should be applied")
+                        CheckEqual(orderedEntries[2].key, capacities[1].key, "Explicit resource order should be deterministic")
                     end)
                     this.GetPanelSettings("Currency").currencyPreferences = savedCurrencyPreferences
                     this.GetPanelSettings("Currency").capacityPreferences = savedCapacityPreferences
+                    this.GetPanelSettings("Currency").summaryOrder = savedSummaryOrder
                     if not ok then error(err) end
                 end,
             },
@@ -1850,11 +1864,19 @@ local function RunTests(arguments)
                     local liveAccountWide = syntheticOriginal.accountWide
                     local savedAutoMergeChests = liveAccountWide.autoMergeChests
                     local savedShowTrackedItemsPanel = liveAccountWide.PanelSettings.Tracker.showTrackedItemsPanel
-                    -- Isolate settings changes from the live SavedVariables table.
-                    local eventTestAccountWide = {}
-                    for key, value in pairs(liveAccountWide) do
-                        eventTestAccountWide[key] = value
+                    local function CopyProfile(profile)
+                        local interface = getmetatable(profile)
+                        if interface ~= nil then
+                            Check(type(interface) == "table" and type(interface.__index) == "table",
+                                "Unsupported saved-variable interface in event diagnostic")
+                            profile = interface.__index
+                        end
+                        return this.CopySavedValue(profile)
                     end
+                    local liveAccountSnapshot = CopyProfile(liveAccountWide)
+                    local liveCharacterSnapshot = CopyProfile(syntheticOriginal.character)
+                    -- Isolate settings changes from the live SavedVariables table.
+                    local eventTestAccountWide = this.CopySavedValue(liveAccountSnapshot)
                     local tracker = this.CopySavedValue(liveAccountWide.PanelSettings.Tracker)
                     eventTestAccountWide.PanelSettings = {
                         Tracker = tracker, Currency = { showCurrencyPanel = false },
@@ -2280,8 +2302,8 @@ local function RunTests(arguments)
                     this.RefreshResourceProgressBars = savedRefreshResourceProgressBars
                     zo_callLater = oldCallLater
                     zo_removeCallLater = oldRemoveCallLater
-                    this.accountWide = this.CopySavedValue(liveAccountWide)
-                    this.character = this.CopySavedValue(syntheticOriginal.character)
+                    this.accountWide = liveAccountSnapshot
+                    this.character = liveCharacterSnapshot
                     local savedRulesets = this.preLoadedRulesets
                     this.preLoadedRulesets = syntheticOriginal.preLoadedRulesets
                     this.InvalidateRuleCache()

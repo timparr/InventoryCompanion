@@ -706,6 +706,16 @@ local function PopulateFilterRow(row, filter, definitions, groupName, groupFilte
     local isEditing = original and editingFilter and editingFilter.kind == kind
         and SameFilter(editingFilter.original, original)
     local selectedId = draft and draft.id or isEditing and editingFilter.id or original and original.id
+    local icon = GetControl(row, "Icon")
+    local function IsTTCFilter(id)
+        return id == "ttcTrash" or id == "ttcTreasure" or id == "ttcJackpot" or id == "ttcUnknown"
+    end
+    local ttcReason = this.TamrielTradeCentre.GetConditionsInactiveReason({
+        include = { { id = "ttcTrash" } }, exclude = {},
+    })
+    local isTTC = IsTTCFilter(selectedId)
+    icon:SetTexture(isTTC and "EsoUI/Art/TradingHouse/tradinghouse_sell_tabicon_disabled.dds"
+        or "EsoUI/Art/WorldMap/map_indexIcon_filters_up.dds")
     local usedIds, usedCharacters = {}, {}
     for _, section in ipairs({ "include", "exclude" }) do
         for _, other in ipairs(groupFilters[section]) do
@@ -748,8 +758,11 @@ local function PopulateFilterRow(row, filter, definitions, groupName, groupFilte
     for _, definition in ipairs(definitions) do
         if definition.id ~= selectedId and not usedIds[definition.id]
             and (not definition.characterParameter or #availableCharacters > 0) then
-            local entry = combo:CreateItemEntry(definition.name, function(_, _, itemData, selectionChanged)
+            local reason = IsTTCFilter(definition.id) and ttcReason or nil
+            local entry = combo:CreateItemEntry(definition.name .. (reason and " (" .. reason .. ")" or ""),
+                function(_, _, itemData, selectionChanged)
                 if not selectionChanged then return end
+                if reason then return end
                 if not IsCurrentRow() then return end
                 assert(itemData and itemData.filterId, "Filter selection is missing its ID")
                 if itemData.characterParameter then
@@ -764,12 +777,13 @@ local function PopulateFilterRow(row, filter, definitions, groupName, groupFilte
                     if draft then RemoveFilterDraft(draft) end
                     SaveFilterChange(groupName, original, kind, { id = itemData.filterId }, kind)
                 end
-            end)
+            end, reason == nil)
             entry.filterId, entry.characterParameter = definition.id, definition.characterParameter
             combo:AddItem(entry)
         end
     end
-    combo:SetSelectedItem(selectedDefinition and selectedDefinition.label or "Select a filter")
+    local selectedLabel = selectedDefinition and selectedDefinition.label or "Select a filter"
+    combo:SetSelectedItem(selectedLabel .. (isTTC and ttcReason and " (" .. ttcReason .. ")" or ""))
 
     if isCharacter or showSummary then
         local available = false

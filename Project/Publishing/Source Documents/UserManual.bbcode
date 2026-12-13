@@ -125,6 +125,16 @@ If saved settings require a newer version than the installed addon supports, the
 
 [URL=../Resources/custom-groups-editor.svg]Schematic of the custom-groups editor, showing the group list and pattern rules[/URL]
 
+[SIZE="4"][B]Use Tamriel Trade Centre prices[/B][/SIZE]
+
+Enable the optional Tamriel Trade Centre (TTC) integration under [B]Integrations[/B] when TTC's price data is available. In Manage Groups, include or exclude [B]TTC Trash[/B], [B]TTC Valuable[/B], [B]TTC Jackpot[/B] or [B]Unknown TTC[/B] alongside the other group rules. A TTC-dependent group is inactive while integration is off, suspended or unavailable.
+
+The value is TTC's unit price multiplied by the quantity in the slot, capped at the item's maximum stack size. This also applies to oversized Craft Bag holdings; smaller stacks use their actual quantity. Choose Prefer Suggested, Prefer Suggested (Upper), Minimum, Maximum, Average or Sale Average. Suggested (Upper) uses 125% of Suggested. If the selected price is unavailable, the unmultiplied Average is used instead. Unknown means the lookup completed without a usable price. Trash includes its maximum; Valuable and Jackpot include their minimums. Their configurable defaults are 50g, 1,000g and 100,000g per slot. Changing a threshold adjusts neighboring thresholds if needed to keep them ordered.
+
+With AutoCategory integration also enabled, use [B]Toggle TTC View[/B] on the keyboard inventory keybind strip to temporarily group items by Jackpot, Valuable, descending price bands, Trash and No Data. Press it again to restore normal categories. The view also ends on reload, logout, profile change or loss of either integration. Quest Items remain uncategorized. Configure the key in ESO's Controls settings.
+
+[B]Suspend[/B] keeps the groups and settings; [B]Turn Off[/B] requires confirmation and deletes TTC-dependent custom groups and resets affected built-in groups in all saved profiles. External backup files are not changed.
+
 [SIZE="4"][B]FCO ItemSaver test groups and diagnostics[/B][/SIZE]
 
 FCO ItemSaver integration is off by default. In [B]Settings > Addons > Inventory Companion > FCO ItemSaver[/B], enable it only when FCO ItemSaver is loaded and ready. Enabling does not create groups. In Manage Groups, use [B]+ Add FCO Marker[/B] to select enabled markers alongside patterns, then use the existing controls to include, exclude or remove them. Suspend preserves the configuration while making its groups inactive. Confirmed Turn Off deletes FCO-dependent custom groups and restores affected built-in groups to their defaults in all profiles and backups, while retaining the built-in groups' AutoCategory positions. It does not change FCO ItemSaver's own marks or settings.
@@ -154,7 +164,7 @@ To replace the active profile:
 [*]Select [B]Copy Full Profile[/B] and confirm the replacement.
 [/LIST]
 
-Copying replaces the full destination profile, never merges, and removes destination-only profile settings. Integration enablement, transfer delay, auto-merge chest stacks, Debug Mode and diagnostic timing controls remain account-wide and are not copied. Identity, schema, caches and recovery data are preserved. Planned TTC controls are disabled and off; they do not enable an integration or store settings.
+Copying replaces the full destination profile, never merges, and removes destination-only profile settings. Integration enablement, transfer delay, auto-merge chest stacks, Debug Mode and diagnostic timing controls remain account-wide and are not copied. Identity, schema, caches and recovery data are preserved.
 
 [SIZE="4"][B]Deposit and withdraw groups[/B][/SIZE]
 

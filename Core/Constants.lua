@@ -229,6 +229,13 @@ this.defaultsAccount = {
     diagnosticLoggingEnabled = false,
     hideAllPanels = false,
     fcoIntegrationState = "off",
+    ttcIntegration = {
+        state = "off",
+        priceChoice = "suggested",
+        trashMaximum = 50,
+        treasureMinimum = 1000,
+        jackpotMinimum = 100000,
+    },
     debug = {},
     autoCategoryTimingThresholdMs = 500,
     houseBankNames = {},

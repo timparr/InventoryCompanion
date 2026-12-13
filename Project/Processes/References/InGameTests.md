@@ -21,6 +21,23 @@ the state in memory only and clear it before running so an error cannot leave
 the key armed. Report an incorrect context or diagnostic failure explicitly.
 Do not add investigation buttons to settings.
 
+For guided acceptance, a temporary investigation may span multiple Debug Key
+presses. Each press checks the requested context/action, records its outcome
+and gives the next instruction in HUD and chat. Ask the author only for
+actions or observations the addon cannot perform programmatically. Automate
+supported setup, settings/mode changes, checks and restoration through
+production APIs. Select suitable items from real scans; inventory moves still
+need authorization and normal safety checks. Keep progress in memory, provide
+cancellation and recovery instructions before changes, and retain cumulative
+diagnostic reports so earlier results survive the bounded report history.
+Restore temporary settings on completion, cancellation and failure, reporting
+any restoration errors explicitly.
+Do all non-interactive setup, settings changes and recording on the first
+test press; later presses are for actions or observations requiring the author.
+Use an independent oracle; do not confuse row data or API classification
+with visual confirmation. Leave unavailable and separately gated checks
+pending at the end of the outstanding-checks table.
+
 The retained AutoCategory bank investigation is an exception: use
 `/icbankinvestigation` at a personal bank. It asks for confirmation and does
 not intercept the Debug Key.

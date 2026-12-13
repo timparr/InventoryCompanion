@@ -1667,11 +1667,14 @@ function this.PrepareSavedVariables()
                 assert(profile.fcoIntegrationState == nil or profile.fcoIntegrationState == "off"
                     or profile.fcoIntegrationState == "enabled" or profile.fcoIntegrationState == "suspended",
                     context .. ".fcoIntegrationState must be off, enabled or suspended")
+                this.TamrielTradeCentre.PrepareSettings(profile.ttcIntegration, context .. ".ttcIntegration")
             else
                 assert(profile.hideAllPanels == nil,
                     context .. ".hideAllPanels is account-wide and cannot appear in a character profile")
                 assert(profile.fcoIntegrationState == nil,
                     context .. ".fcoIntegrationState is account-wide and cannot appear in a character profile")
+                assert(profile.ttcIntegration == nil,
+                    context .. ".ttcIntegration is account-wide and cannot appear in a character profile")
             end
             assert(profile.fcoTestGroupsCreated == nil or type(profile.fcoTestGroupsCreated) == "boolean",
                 context .. ".fcoTestGroupsCreated must be boolean")
@@ -1792,6 +1795,8 @@ function this.PrepareSavedVariables()
                     candidate.diagnosticLoggingEnabled = this.defaultsAccount.diagnosticLoggingEnabled
                 end
                 candidate.fcoIntegrationState = entry.data.fcoIntegrationState or "off"
+                candidate.ttcIntegration = this.TamrielTradeCentre.PrepareSettings(
+                    entry.data.ttcIntegration, entry.context .. ".ttcIntegration")
             end
             candidates[entry.data] = candidate
             migration.candidate = candidate
@@ -1922,7 +1927,8 @@ function this.PrepareSavedVariables()
             for _, key in ipairs(preferenceFields) do migration.profile[key] = migration.candidate[key] end
             for _, key in ipairs({ "trackedItems", "trackedRules", "autoCategoryOrder",
                 "autoCategorySetupComplete", "autoCategoryIntegrationEnabled", "useCharacterItemList",
-                "fcoTestGroupsCreated", "diagnosticLoggingEnabled", "fcoIntegrationState", "hideAllPanels" }) do
+                "fcoTestGroupsCreated", "diagnosticLoggingEnabled", "fcoIntegrationState", "hideAllPanels",
+                "ttcIntegration" }) do
                 migration.profile[key] = migration.candidate[key]
             end
             if migration.removeLegacyPanelFields then
@@ -2026,6 +2032,14 @@ function this.GetRuntimeRules(candidateSavedRules, candidateFCOCreated)
         elseif saved.markerConditions then
             resolvedRules[ruleName].inactiveReason = this.FCOItemSaver.GetConditionsInactiveReason(saved.markerConditions)
             resolvedRules[ruleName].isInactive = resolvedRules[ruleName].inactiveReason ~= nil
+        end
+        if saved.itemFilters then
+            local reason = this.TamrielTradeCentre.GetConditionsInactiveReason(saved.itemFilters)
+            if reason then
+                local previous = resolvedRules[ruleName].inactiveReason
+                resolvedRules[ruleName].inactiveReason = previous and (previous .. "; " .. reason) or reason
+                resolvedRules[ruleName].isInactive = true
+            end
         end
     end
     for ruleName, base in pairs(this.preLoadedRulesets) do
@@ -2205,6 +2219,7 @@ function this.SetAutoCategoryIntegrationEnabled(enabled)
     if enabled and profile.autoCategorySetupComplete ~= true then
         return this.AutoCategoryIntegration.ShowInitialSetup()
     end
+    if not enabled then this.AutoCategoryIntegration.SetTTCViewEnabled(false) end
     this.accountWide.autoCategoryIntegrationEnabled = enabled and true or nil
     this.AutoCategoryIntegration.OnEnablementChanged(enabled)
     return true
@@ -2324,6 +2339,7 @@ function this.SetUseCharacterItemList(value)
     assert(type(value) == "boolean", "Character list preference must be boolean")
     local source = this.GetAutoCategoryProfile()
     local destination = value and this.character or this.accountWide
+    if destination ~= source then this.AutoCategoryIntegration.SetTTCViewEnabled(false) end
     if value and destination ~= source and destination.itemListInitialized ~= true then
         CopyItemListProfile(this.accountWide, destination)
     end
@@ -2581,6 +2597,7 @@ function this.CopyProfile(sourceKey)
     if sourceBlock.trackedItems ~= nil then
         CheckTrackedItems(sourceBlock.trackedItems, context .. ".trackedItems")
     end
+    this.AutoCategoryIntegration.SetTTCViewEnabled(false)
     CopyItemListProfile(sourceBlock, destination)
     this.InvalidateRuleCache()
     trackerContextRevision = trackerContextRevision + 1

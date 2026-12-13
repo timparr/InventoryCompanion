@@ -11,6 +11,40 @@ local otherRule = {
     displayName = "Other", patterns = { "*" },
     compiledPatterns = { "^.*$" }, compiledExcludedPatterns = {},
 }
+local ttcViewPrefix = "__ic_ttc_view_"
+local ttcViewRules
+
+local function IsTTCViewKey(key)
+    return type(key) == "string" and key:sub(1, #ttcViewPrefix) == ttcViewPrefix
+end
+
+function integration.BuildTTCViewGroups()
+    local bands = this.TamrielTradeCentre.GetBands()
+    local result = {}
+    local function Add(key, name, condition)
+        result[#result + 1] = {
+            key = ttcViewPrefix .. key,
+            rule = {
+                displayName = name,
+                patterns = {}, compiledPatterns = {}, compiledExcludedPatterns = {},
+                display = { show = true, notify = false, bank = false, group = true },
+                itemFilters = { include = { condition }, exclude = {} },
+                autoCategoryEnabled = true, isPreloaded = false,
+            },
+        }
+    end
+    Add("jackpot", "TTC: Jackpot", { id = "ttcJackpot" })
+    Add("treasure", "TTC: Valuable", { id = "ttcTreasure" })
+    for index = bands.count, 1, -1 do
+        local lower = index == 1 and bands.trashMaximum or bands.boundaries[index - 1]
+        local upper = index == bands.count and bands.treasureMinimum or bands.boundaries[index]
+        Add("middle_" .. index, string.format("TTC: %d - %dg (per slot)", lower, upper),
+            { id = "__ttcBand", band = "middle:" .. index })
+    end
+    Add("trash", "Trash", { id = "ttcTrash" })
+    Add("no_data", "No Data", { id = "ttcUnknown" })
+    return result
+end
 
 local contexts = {
     { key = "backpack", title = "Backpack", bagType = function() return AC_BAG_TYPE_BACKPACK end,
@@ -362,6 +396,7 @@ local function GetOrderedRuleKeys(rules)
     for ruleKey, rule in pairs(rules) do
         if IsOrdinaryRule(ruleKey, rule) then table.insert(keys, ruleKey) end
     end
+
     table.sort(keys, function(left, right)
         local a, b = rules[left], rules[right]
         local nameA, nameB = a.displayName:lower(), b.displayName:lower()
@@ -369,6 +404,17 @@ local function GetOrderedRuleKeys(rules)
         return left < right
     end)
     return keys
+end
+
+local function IncludeTTCViewRules(rules)
+    if not ttcViewRules then return rules end
+    local combined = {}
+    for key, rule in pairs(rules) do combined[key] = rule end
+    for _, group in ipairs(ttcViewRules) do
+        assert(combined[group.key] == nil, "TTC view group identity collides with an existing group: " .. group.key)
+        combined[group.key] = group.rule
+    end
+    return combined
 end
 
 local function GetCategoryName(rule)
@@ -392,7 +438,7 @@ local function BuildDefinition(ruleKey, rule)
 end
 
 local function BuildDefinitions(rules)
-    rules = rules or GetRuntimeRules()
+    rules = rules or IncludeTTCViewRules(GetRuntimeRules())
     local definitions = {}
     for _, ruleKey in ipairs(GetOrderedRuleKeys(rules)) do
         definitions[#definitions + 1] = BuildDefinition(ruleKey, rules[ruleKey])
@@ -787,7 +833,7 @@ local function SyncDefinitions(ac, definitions)
     ac.RulesW.CompileAll(ac.RulesW)
 end
 
-local function RefreshContexts(ac, changed, rebuildCache)
+local function RefreshContexts(ac, changed, rebuildCache, allCraftingLists)
     for _, context in ipairs(contexts) do
         if changed[context.key] then
             if rebuildCache then
@@ -796,6 +842,10 @@ local function RefreshContexts(ac, changed, rebuildCache)
             -- Hidden inventories are only marked dirty by ZOS and rebuild when next shown; forcing them re-sorts every bag.
             integration.TimePhase("AutoCategory RefreshList " .. context.key, ac.RefreshList,
                 context.inventoryType(), false)
+            if context.key == "crafting_station" and allCraftingLists then
+                integration.TimePhase("AutoCategory RefreshList improvement", ac.RefreshList, 881, false)
+                integration.TimePhase("AutoCategory RefreshList universal deconstruction", ac.RefreshList, 882, false)
+            end
         end
     end
 end
@@ -804,20 +854,39 @@ local function RemoveOwnedAssignments(refresh)
     local ac = AutoCategory
     CheckExternalShape(ac)
     if not CheckActiveAssignments(ac, true) then return end
-    local templatesByContext = {}
+    local templatesByContext, collapseRemovals = {}, {}
     for _, context in ipairs(contexts) do
         local bag = ac.saved.bags[context.bagType()]
         local templates = bag.icAssignmentTemplates == nil and {} or CopySavedValue(bag.icAssignmentTemplates)
         assert(type(templates) == "table", "AutoCategory IC assignment templates must be a table")
+        for key, template in pairs(templates) do
+            if type(template) == "table" and template.icTTCViewOwned == true and IsTTCViewKey(key) then
+                templates[key] = nil
+            end
+        end
         for _, assignment in ipairs(bag.rules) do
             if assignment.icOwned == true then
                 assert(type(assignment.icRuleKey) == "string" and assignment.icRuleKey ~= "",
                     "Cannot preserve an IC assignment without its stable identity")
-                templates[assignment.icRuleKey] = CopySavedValue(assignment)
+                if assignment.icTTCViewOwned == true and IsTTCViewKey(assignment.icRuleKey) then
+                    templates[assignment.icRuleKey] = nil
+                    local collapse = ac.saved.collapses and ac.saved.collapses[context.bagType()]
+                    if collapse and collapse[assignment.name] ~= nil then
+                        for _, other in ipairs(bag.rules) do
+                            assert(other == assignment or other.name ~= assignment.name,
+                                "TTC view collapse cleanup conflicts with an existing AutoCategory category: "
+                                    .. assignment.name)
+                        end
+                        collapseRemovals[#collapseRemovals + 1] = { collapse = collapse, name = assignment.name }
+                    end
+                else
+                    templates[assignment.icRuleKey] = CopySavedValue(assignment)
+                end
             end
         end
         templatesByContext[context.key] = templates
     end
+    for _, removal in ipairs(collapseRemovals) do removal.collapse[removal.name] = nil end
     local changed = {}
     for _, context in ipairs(contexts) do
         local bag = ac.saved.bags[context.bagType()]
@@ -1023,6 +1092,15 @@ end
 
 function integration.OnProfileChanged()
     if integration.IsFaulted() then return end
+    if ttcViewRules then
+        if this.accountWide.ttcIntegration.state ~= "enabled" or not this.TamrielTradeCentre.IsReady()
+            or AutoCategory.Enabled ~= true then
+            integration.SetTTCViewEnabled(false)
+        else
+            integration.RefreshTTCView()
+            return
+        end
+    end
     pendingGeneration = pendingGeneration + 1
     if AutoCategory == nil or status.state == "absent" then return end
     if this.GetAutoCategoryState().configuredEnabled then
@@ -1065,8 +1143,25 @@ InstallExternalHooks = function()
         and type(ac.cacheInitBag) == "function" and type(ac.cacheInitialize) == "function",
         "AutoCategory lifecycle hook targets are unavailable")
     assert(type(ZO_PostHook) == "function", "ESO post-hook API is unavailable")
+    assert(type(ZO_PreHook) == "function", "ESO pre-hook API is unavailable")
+    ZO_PreHook(ac, "UpdateCurrentSavedVars", function()
+        if not reconciling and ttcViewRules then
+            local restored = integration.Run(function()
+                integration.SetTTCViewEnabled(false)
+                return true
+            end)
+            if not restored then return true end
+        end
+        return false
+    end)
     ZO_PostHook(ac, "UpdateCurrentSavedVars", function() integration.Run(function()
         if not reconciling then integration.OnProfileChanged() end
+    end) end)
+    assert(type(ac.RefreshCurrentList) == "function", "AutoCategory refresh hook target is unavailable")
+    ZO_PostHook(ac, "RefreshCurrentList", function() integration.Run(function()
+        if not reconciling and ttcViewRules and ac.Enabled ~= true then
+            integration.SetTTCViewEnabled(false)
+        end
     end) end)
     ZO_PostHook(ac, "cacheInitBag", function() integration.Run(function()
         if not reconciling and this.GetAutoCategoryState().enabled then ScheduleReconcile("external-heading-edit", false) end
@@ -1111,8 +1206,12 @@ local function RegisterPlugin()
             if ruleKey == otherRuleKey then
                 rule = otherRule
             else
-                local rules = GetRuntimeRules()
-                rule = rules[ruleKey]
+                if ttcViewRules then
+                    for _, group in ipairs(ttcViewRules) do
+                        if group.key == ruleKey then rule = group.rule; break end
+                    end
+                end
+                if rule == nil then rule = GetRuntimeRules()[ruleKey] end
                 assert(rule ~= nil, "Registered AutoCategory expression references unknown Inventory Companion group: "
                     .. tostring(ruleKey))
             end
@@ -1283,7 +1382,9 @@ local function FindUnavailableAssignments(ac, definitions, rules)
                 "AutoCategory assignment is malformed in " .. context.title)
             local ruleKey = GetManagedRuleKey(assignment, definitionsByName)
             local rule = ruleKey and rules[ruleKey]
-            if ruleKey ~= nil and ruleKey ~= otherRuleKey and (definitionsByKey[ruleKey] ~= true
+            if ruleKey ~= nil and ruleKey ~= otherRuleKey
+                and not (assignment.icTTCViewOwned == true and IsTTCViewKey(ruleKey))
+                and (definitionsByKey[ruleKey] ~= true
                 or rule == nil) then
                 unavailable[#unavailable + 1] = {
                     context = context.key,
@@ -1446,7 +1547,9 @@ local function BuildContextModel(context, definitions, rules, repairAssignments)
                 "AutoCategory IC assignment template has an invalid ownership identity")
             assert(template.isHidden == nil or type(template.isHidden) == "boolean",
                 "AutoCategory IC assignment template has an invalid hidden setting")
-            templates[key] = CopySavedValue(template)
+            if not (template.icTTCViewOwned == true and IsTTCViewKey(key)) then
+                templates[key] = CopySavedValue(template)
+            end
         end
     end
     local assignments = bag.rules
@@ -1482,7 +1585,9 @@ local function BuildContextModel(context, definitions, rules, repairAssignments)
             actualAssignments[reference] = assignment
             local template = CopySavedValue(assignment)
             template.icRuleKey = ruleKey
-            templates[ruleKey] = template
+            if not (assignment.icTTCViewOwned == true and IsTTCViewKey(ruleKey)) then
+                templates[ruleKey] = template
+            end
             local rule = rules[ruleKey]
             if rule and IsOrdinaryRule(ruleKey, rule) then
                 members[reference] = { reference = reference, ruleKey = ruleKey, assignment = assignment }
@@ -1524,7 +1629,10 @@ local function BuildContextModel(context, definitions, rules, repairAssignments)
         for index, entry in ipairs(sorted) do sequence[index] = entry.reference end
         entries[mode] = sequence
     end
-    return { entries = entries, members = members, definitions = definitionsByKey, templates = templates }
+    return {
+        entries = entries, members = members, definitions = definitionsByKey,
+        templates = templates, actualAssignments = actualAssignments,
+    }
 end
 
 local function FilterToMembers(sequence, members)
@@ -1635,12 +1743,14 @@ local function ValidateCompleteSequence(sequence, members, context, mode)
         context .. " has " .. tostring(memberCount) .. " assignments; AutoCategory supports at most 999 per order")
 end
 
-local assignmentStateFields = { "name", "icOwned", "icRuleKey", "runpriority", "showpriority" }
+local assignmentStateFields = { "name", "icOwned", "icRuleKey", "icTTCViewOwned", "runpriority", "showpriority" }
 
 local function CaptureAssignmentState(ac)
     local snapshot = {}
     for _, context in ipairs(contexts) do
         local rules = ac.saved.bags[context.bagType()].rules
+        local collapse = ac.saved.collapses and ac.saved.collapses[context.bagType()]
+        assert(collapse == nil or type(collapse) == "table", "AutoCategory collapse data must be a table")
         local entries = {}
         for index, assignment in ipairs(rules) do
             local values = {}
@@ -1650,6 +1760,8 @@ local function CaptureAssignmentState(ac)
         snapshot[context.key] = {
             rules = rules, entries = entries,
             templates = ac.saved.bags[context.bagType()].icAssignmentTemplates,
+            collapse = collapse, collapseValues = collapse and CopySavedValue(collapse),
+            collapses = ac.saved.collapses,
         }
     end
     return snapshot
@@ -1665,6 +1777,15 @@ local function RestoreAssignmentState(ac, snapshot)
         for index, entry in ipairs(saved.entries) do
             for _, field in ipairs(assignmentStateFields) do entry.assignment[field] = entry.values[field] end
             rules[index] = entry.assignment
+        end
+        if saved.collapse then
+            assert(ac.saved.collapses[context.bagType()] == saved.collapse,
+                "AutoCategory replaced collapse data during projection")
+            for key in pairs(saved.collapse) do saved.collapse[key] = nil end
+            for key, value in pairs(saved.collapseValues) do saved.collapse[key] = value end
+        elseif saved.collapses then
+            assert(ac.saved.collapses == saved.collapses, "AutoCategory replaced collapse data during projection")
+            saved.collapses[context.bagType()] = nil
         end
     end
 end
@@ -1724,7 +1845,7 @@ local function BuildPlans(orderOverride, setupRules, preset, repairAssignments)
             end
         end
     end
-    local definitions = BuildDefinitions(rules)
+    local definitions = BuildDefinitions(IncludeTTCViewRules(rules))
     integration.unavailableAssignments = FindUnavailableAssignments(ac, definitions, rules)
     local collisionFree, collision = CheckDefinitionCollision(ac, definitions)
     assert(collisionFree, collision)
@@ -1814,6 +1935,27 @@ local function BuildPlans(orderOverride, setupRules, preset, repairAssignments)
                 context.title .. " supports at most 998 assignments plus the IC Other helper")
             resolved[mode] = included
         end
+        local normalOrders = {
+            display = CopySequence(resolved.display),
+            matching = CopySequence(resolved.matching),
+        }
+        if ttcViewRules then
+            for index = #ttcViewRules, 1, -1 do
+                local group = ttcViewRules[index]
+                local reference = "ic:" .. group.key
+                local existing = model.actualAssignments[reference]
+                assert(existing == nil or existing.icTTCViewOwned == true,
+                    "TTC view assignment collides with an existing group: " .. group.key)
+                model.members[reference] = {
+                    ruleKey = group.key, isTTCView = true,
+                    assignment = existing or { icTTCViewOwned = true },
+                }
+                table.insert(resolved.display, 1, reference)
+                table.insert(resolved.matching, 1, reference)
+            end
+            assert(#resolved.display <= 999 and #resolved.matching <= 998,
+                context.title .. " does not have enough AutoCategory assignment capacity for the TTC view")
+        end
         local planned = {}
         for _, mode in ipairs({ "display", "matching" }) do
             local field = mode == "display" and "showpriority" or "runpriority"
@@ -1827,6 +1969,7 @@ local function BuildPlans(orderOverride, setupRules, preset, repairAssignments)
                     target = {
                         reference = reference, ruleKey = entry.ruleKey, name = entry.name,
                         assignment = entry.assignment, isManaged = reference:sub(1, 3) == "ic:",
+                        isTTCView = entry.isTTCView,
                     }
                     if target.isManaged then target.name = model.definitions[entry.ruleKey].name end
                     planned[reference] = target
@@ -1850,8 +1993,8 @@ local function BuildPlans(orderOverride, setupRules, preset, repairAssignments)
             hidden = resolved.hidden, displayPositions = resolved.displayPositions,
         }
         for _, mode in ipairs({ "display", "matching" }) do
-            reconciled.contexts[context.key][mode] = preset and resolved[mode]
-                or PreserveDormantNativeReferences(savedContext[mode], resolved[mode], model.members,
+            reconciled.contexts[context.key][mode] = preset and normalOrders[mode]
+                or PreserveDormantNativeReferences(savedContext[mode], normalOrders[mode], model.members,
                     priorSnapshot and priorSnapshot[mode])
         end
     end
@@ -1888,6 +2031,15 @@ local function ProjectPlans(plans)
                 if assignment.icOwned == true then
                     local key = GetManagedRuleKey(assignment, definitionsByName)
                     if not wantedManaged[key] then
+                        if assignment.icTTCViewOwned == true and IsTTCViewKey(key) then
+                            for _, other in ipairs(bag.rules) do
+                                assert(other == assignment or other.name ~= assignment.name,
+                                    "TTC view collapse cleanup conflicts with an existing AutoCategory category: "
+                                        .. assignment.name)
+                            end
+                            local collapse = ac.saved.collapses and ac.saved.collapses[context.bagType()]
+                            if collapse then collapse[assignment.name] = nil end
+                        end
                         table.remove(bag.rules, index)
                         changed[context.key] = true
                     end
@@ -1909,12 +2061,27 @@ local function ProjectPlans(plans)
                         changed[context.key] = true
                     end
                     if assignment.name ~= target.name then
+                        if target.isTTCView then
+                            local collapse = ac.saved.collapses and ac.saved.collapses[context.bagType()]
+                            if collapse and collapse[assignment.name] ~= nil then
+                                for _, other in ipairs(bag.rules) do
+                                    assert(other == assignment or other.name ~= assignment.name,
+                                        "TTC view collapse cleanup conflicts with an existing AutoCategory category: "
+                                            .. assignment.name)
+                                end
+                                collapse[assignment.name] = nil
+                            end
+                        end
                         assignment.name = target.name
                         changed[context.key] = true
                     end
                     if assignment.icRuleKey ~= target.ruleKey then
                         assignment.icRuleKey = target.ruleKey
                         changed[context.key] = true
+                    end
+                    if target.isTTCView then
+                        assert(assignment.icTTCViewOwned == true,
+                            "TTC view assignment lost its ownership marker: " .. target.ruleKey)
                     end
                 else
                     assignment = nativeByName[target.name]
@@ -1931,7 +2098,7 @@ local function ProjectPlans(plans)
                 bag.icAssignmentTemplates = plan.templates
             end
         end
-        RefreshContexts(ac, changed, true)
+        RefreshContexts(ac, changed, true, plans.crafting_station.ttcViewRefresh)
     end, function(errorValue)
         reconciling = false
         return errorValue
@@ -1964,7 +2131,10 @@ function integration.PreflightAutoCategory(orderOverride, candidateRules)
         return nil, tostring(plans)
     end
     if plans == nil then return nil, unavailableReason end
-    return { plans = plans, order = reconciled, profile = profile, bags = AutoCategory.saved.bags }
+    return {
+        plans = plans, order = reconciled, profile = profile, bags = AutoCategory.saved.bags,
+        persistNormalOrder = orderOverride ~= nil,
+    }
 end
 
 function integration.ProjectAutoCategory(preflight)
@@ -1998,7 +2168,7 @@ function integration.ProjectAutoCategory(preflight)
         end
         error(changed, 0)
     end
-    prepared.profile.autoCategoryOrder = prepared.order
+    if not ttcViewRules or prepared.persistNormalOrder then prepared.profile.autoCategoryOrder = prepared.order end
     integration.unavailableAssignments = {}
     SetStatus("available", "AutoCategory display and matching orders are synchronized for the selected context.")
     return changed
@@ -2074,6 +2244,7 @@ function integration.SetEntryIncluded(reference, contextKey, included)
     local plans, reconciled = BuildPlans(overrides)
     if integration.ProjectAutoCategory({
         plans = plans, order = reconciled, profile = profile, bags = AutoCategory.saved.bags,
+        persistNormalOrder = true,
     }) == false then return false end
     return true
 end
@@ -2105,15 +2276,24 @@ function integration.GetAreaSummary(reference, fits)
 end
 
 local function ClearAutoCategoryItemCache()
-    if type(PLAYER_INVENTORY) ~= "table" or type(PLAYER_INVENTORY.inventories) ~= "table" then return end
     local function ClearBag(bagSlots)
         if type(bagSlots) ~= "table" then return end
         for _, data in pairs(bagSlots) do
             if type(data) == "table" then data.AC_hash = nil end
         end
     end
-    for _, inventory in pairs(PLAYER_INVENTORY.inventories) do
+    local function ClearScroll(list)
+        if list == nil or type(ZO_ScrollList_GetDataList) ~= "function" then return end
+        local entries = ZO_ScrollList_GetDataList(list)
+        if type(entries) ~= "table" then return end
+        for _, entry in pairs(entries) do
+            if type(entry) == "table" and type(entry.data) == "table" then entry.data.AC_hash = nil end
+        end
+    end
+    local inventories = type(PLAYER_INVENTORY) == "table" and PLAYER_INVENTORY.inventories
+    for _, inventory in pairs(type(inventories) == "table" and inventories or {}) do
         if type(inventory) == "table" then
+            ClearScroll(inventory.listView)
             if type(inventory.slots) == "table" then
                 for _, bagSlots in pairs(inventory.slots) do ClearBag(bagSlots) end
             end
@@ -2126,6 +2306,59 @@ local function ClearAutoCategoryItemCache()
             end
         end
     end
+    local function ClearCrafting(panel)
+        if type(panel) == "table" and type(panel.inventory) == "table" then ClearScroll(panel.inventory.list) end
+    end
+    if type(SMITHING) == "table" then
+        ClearCrafting(SMITHING.deconstructionPanel)
+        ClearCrafting(SMITHING.improvementPanel)
+    end
+    if type(UNIVERSAL_DECONSTRUCTION) == "table" then ClearCrafting(UNIVERSAL_DECONSTRUCTION.deconstructionPanel) end
+end
+
+function integration.IsTTCViewEnabled()
+    return ttcViewRules ~= nil
+end
+
+local function ProjectTTCView(groups)
+    local previous = ttcViewRules
+    ttcViewRules = groups
+    local ok, failure = xpcall(function()
+        local prepared, reason = integration.PreflightAutoCategory()
+        assert(prepared, reason)
+        for _, plan in pairs(prepared.plans) do
+            plan.forceRefresh = true
+            plan.ttcViewRefresh = true
+        end
+        ClearAutoCategoryItemCache()
+        local changed, failure = integration.ProjectAutoCategory(prepared)
+        assert(changed ~= false, failure)
+    end, function(errorValue) return debug.traceback(tostring(errorValue), 2) end)
+    if not ok then
+        ttcViewRules = previous
+        local restored, restoreFailure = pcall(function() SyncDefinitions(AutoCategory, BuildDefinitions()) end)
+        if not restored then
+            error(failure .. "\nTTC view definition rollback failed: " .. tostring(restoreFailure), 0)
+        end
+        error(failure, 0)
+    end
+end
+
+function integration.SetTTCViewEnabled(enabled)
+    assert(type(enabled) == "boolean", "TTC view enablement must be boolean")
+    if enabled == (ttcViewRules ~= nil) then return end
+    if enabled then
+        assert(this.accountWide.ttcIntegration.state == "enabled" and this.TamrielTradeCentre.IsReady(),
+            "TTC integration is not ready")
+        assert(integration.IsAvailable() and this.GetAutoCategoryState().enabled and AutoCategory.Enabled == true,
+            "AutoCategory integration is not ready")
+    end
+    ProjectTTCView(enabled and integration.BuildTTCViewGroups() or nil)
+end
+
+function integration.RefreshTTCView()
+    assert(ttcViewRules ~= nil, "Cannot refresh an inactive TTC view")
+    ProjectTTCView(integration.BuildTTCViewGroups())
 end
 
 function integration.OnFCOAvailabilityChanged()

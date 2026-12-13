@@ -219,6 +219,60 @@ function this.GetRuleTests()
             "A matching pattern remains an independent include")
     end)
 
+    Add("TTC filters share classification and preserve exclusion safety", function()
+        this.Utils = { UserWarning = function() end }
+        local adapter = this.TamrielTradeCentre
+        local previous = adapter.ClassifyItem
+        local band, calls = "trash", 0
+        adapter.ClassifyItem = function() calls = calls + 1; return band end
+        local ok, failure = pcall(function()
+            local facts = this.ItemFilters.NewFacts("test link", 1, 0)
+            Equal(this.ItemFilters.Evaluate({ id = "ttcTrash" }, facts), true, "Trash matches")
+            Equal(this.ItemFilters.Evaluate({ id = "ttcTreasure" }, facts), false, "Treasure differs")
+            Equal(this.ItemFilters.Evaluate({ id = "ttcJackpot" }, facts), false, "Jackpot differs")
+            Equal(calls, 1, "TTC classification is shared")
+            band = "jackpot"
+            facts = this.ItemFilters.NewFacts("valuable item", 1, 0)
+            local either = { compiledPatterns = {}, compiledExcludedPatterns = {},
+                itemFilters = { include = { { id = "ttcTreasure" }, { id = "ttcJackpot" } }, exclude = {} } }
+            Equal(this.ItemMatchesCompiledRule("valuable item", either, 1, 0, nil, facts), true,
+                "Jackpot matches either include")
+            either.itemFilters.exclude = { { id = "ttcJackpot" } }
+            Equal(this.ItemMatchesCompiledRule("valuable item", either, 1, 0, nil, facts), false,
+                "Jackpot exclusion vetoes include")
+            band = "noData"
+            facts = this.ItemFilters.NewFacts("unpriced", 1, 0)
+            Equal(this.ItemFilters.Evaluate({ id = "ttcUnknown" }, facts), true, "Unknown matches no data")
+            local rule = { compiledPatterns = { "item" }, compiledExcludedPatterns = {},
+                itemFilters = { include = {}, exclude = { { id = "ttcTrash" } } } }
+            band = nil
+            facts = this.ItemFilters.NewFacts("unavailable", 1, 0)
+            Equal(this.ItemMatchesCompiledRule("item", rule, 1, 0, nil, facts), false,
+                "Unevaluable TTC exclusion vetoes a match")
+            FailsWith(function()
+                this.ItemFilters.Validate({ include = { { id = "__ttcBand", band = "middle:1" } }, exclude = {} }, "Filters")
+            end, "unknown filter ID")
+        end)
+        adapter.ClassifyItem = previous
+        if not ok then error(failure, 0) end
+    end)
+
+    Add("TTC-dependent groups are inactive until integration is ready", function()
+        this.accountWide.ttcIntegration = { state = "off" }
+        this.accountWide.trackedRules.custom = {
+            patterns = { "item" }, itemFilters = { include = { { id = "ttcTrash" } }, exclude = {} },
+        }
+        this.InvalidateRuleCache()
+        local rule = this.GetRuntimeRules().custom
+        Equal(rule.isInactive, true, "Off TTC makes group inactive")
+        Equal(rule.inactiveReason, "TTC integration is off", "Off reason")
+        this.accountWide.ttcIntegration.state = "suspended"
+        this.InvalidateRuleCache()
+        rule = this.GetRuntimeRules().custom
+        Equal(rule.isInactive, true, "Suspended TTC makes group inactive")
+        Equal(rule.inactiveReason, "TTC suspended", "Suspended reason")
+    end)
+
     Add("Not created by me excludes relative to the logged-in character", function()
         this.Utils = { UserWarning = function() end }
         local player, creator = "Character A", "Character A"
