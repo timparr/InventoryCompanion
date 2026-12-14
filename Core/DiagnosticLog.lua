@@ -51,6 +51,36 @@ local function ValidateLine(line)
     assert(type(line) == "string", "Diagnostic report/detail lines must be text")
 end
 
+local function ValidateReleaseTestReport(line)
+    assert(type(line) == "string", "Release-suite test report must be text")
+    local timestamp, version = line:match("^(%d+) | ([^|]+) | IN PROGRESS$")
+    if timestamp == nil then
+        local passed, total
+        timestamp, version, passed, total = line:match("^(%d+) | ([^|]+) | (%d+)/(%d+) tests passed$")
+        assert(timestamp ~= nil, "Invalid release-suite test report line")
+        passed, total = tonumber(passed), tonumber(total)
+        assert(IsFinite(passed) and IsFinite(total) and total > 0 and passed <= total,
+            "Invalid release-suite test counts")
+    end
+    local timestampValue = tonumber(timestamp)
+    assert(IsFinite(timestampValue) and timestampValue >= 0 and timestampValue == math.floor(timestampValue),
+        "Invalid release-suite test timestamp")
+    assert(version ~= "" and version == version:match("^%s*(.-)%s*$")
+        and not version:find("[|\r\n]"), "Invalid release-suite addon version")
+end
+
+local function ValidateReleaseSuite(releaseSuite)
+    assert(type(releaseSuite) == "table", "Saved releaseSuite must be a table")
+    if releaseSuite.testReports ~= nil then ValidateReleaseTestReport(releaseSuite.testReports) end
+end
+
+local function GetReleaseSuiteTimestamp()
+    local timestamp = GetTimeStamp()
+    assert(IsFinite(timestamp) and timestamp >= 0 and timestamp == math.floor(timestamp),
+        "Release-suite timestamp must be a non-negative integer")
+    return timestamp
+end
+
 local function CopyReportLines(reportLines)
     local lines = {}
     for _, line in ipairs(reportLines) do
@@ -102,6 +132,7 @@ local function ValidateCurrent(saved)
     end
     assert(IsPositiveInteger(saved.nextTestReportSequence) and saved.nextTestReportSequence > previous,
         "Invalid next diagnostic test report sequence")
+    if saved.releaseSuite ~= nil then ValidateReleaseSuite(saved.releaseSuite) end
     if saved.trackerMismatchEvidence ~= nil then
         local evidence = saved.trackerMismatchEvidence
         assert(type(evidence) == "table", "Protected tracker evidence must be a table")
@@ -128,7 +159,32 @@ local function PrepareStore(saved)
     assert(saved.schemaVersion == 1 or saved.schemaVersion == 2 or saved.schemaVersion == 3
         or saved.schemaVersion == schemaVersion,
         "Unsupported diagnostic schema: " .. tostring(saved.schemaVersion))
-    local candidate = CopyScalarTree(saved, "diagnostics", {})
+    local candidate = {}
+    for key, entry in pairs(saved) do
+        assert(type(key) == "string" or IsFinite(key), "Invalid diagnostic key at diagnostics")
+        if key ~= "releaseSuite" then
+            candidate[key] = CopyScalarTree(entry, "diagnostics." .. tostring(key), {})
+        end
+    end
+    if saved.releaseSuite ~= nil then
+        if type(saved.releaseSuite) ~= "table" then
+            candidate.releaseSuite = {}
+            d("[InventoryCompanion] Malformed releaseSuite; reset only that saved field: expected a table.")
+        else
+            local copied, releaseSuite = pcall(CopyScalarTree, saved.releaseSuite, "diagnostics.releaseSuite", {})
+            if not copied then
+                candidate.releaseSuite = {}
+                d("[InventoryCompanion] Malformed releaseSuite; reset only that saved field: " .. tostring(releaseSuite))
+            else
+                local valid, failure = pcall(ValidateReleaseSuite, releaseSuite)
+                if not valid then
+                    releaseSuite.testReports = nil
+                    d("[InventoryCompanion] Malformed releaseSuite.testReports; reset only that saved field: " .. tostring(failure))
+                end
+                candidate.releaseSuite = releaseSuite
+            end
+        end
+    end
     if candidate.schemaVersion < 3 then
         assert(candidate.testReports == nil and candidate.nextTestReportSequence == nil,
             "Older diagnostic data contains report-history fields")
@@ -302,11 +358,44 @@ function log.RecordTestReport(reportLines)
     return report
 end
 
+function log.BeginReleaseSuite()
+    AssertInitialized()
+    assert(started, "Release-suite tests cannot start before the diagnostic log starts")
+    assert(log.IsAvailable(), "Diagnostic log is unavailable: " .. tostring(unavailableReason))
+    assert(type(this.Version) == "string" and this.Version ~= ""
+        and not this.Version:find("[|\r\n]"),
+        "Running addon version must be single-line text without a pipe")
+    store.releaseSuite = store.releaseSuite or {}
+    local line = string.format("%d | %s | IN PROGRESS", GetReleaseSuiteTimestamp(), this.Version)
+    store.releaseSuite.testReports = line
+    return line
+end
+
+function log.CompleteReleaseSuite(passed, total)
+    AssertInitialized()
+    assert(started, "Release-suite tests cannot complete before the diagnostic log starts")
+    assert(type(passed) == "number" and IsFinite(passed) and passed >= 0 and passed == math.floor(passed),
+        "Release-suite passed count must be a non-negative integer")
+    assert(type(total) == "number" and IsPositiveInteger(total) and passed <= total,
+        "Release-suite total must be positive and no less than passed count")
+    if store == nil then return nil, unavailableReason end
+    local suite = store.releaseSuite
+    assert(type(suite) == "table" and type(suite.testReports) == "string"
+        and suite.testReports:match("^%d+ | [^|]+ | IN PROGRESS$"),
+        "Release-suite completion requires an in-progress result")
+    local runningVersion = suite.testReports:match("^%d+ | ([^|]+) | IN PROGRESS$")
+    assert(runningVersion == this.Version, "Release-suite version changed before completion")
+    local line = string.format("%d | %s | %d/%d tests passed", GetReleaseSuiteTimestamp(), this.Version, passed, total)
+    suite.testReports = line
+    return line
+end
+
 function log.Clear()
     assert(log.IsAvailable(), "Diagnostic log is unavailable: " .. tostring(unavailableReason))
     store.events, store.samples, store.testReports = {}, {}, {}
+    store.releaseSuite = {}
     store.trackerMismatchEvidence = nil
-    d("[InventoryCompanion] Diagnostic log, test reports and protected tracker evidence cleared. /reloadui or log out to save the change.")
+    d("[InventoryCompanion] Diagnostic log, test reports, release-suite result and protected tracker evidence cleared. /reloadui or log out to save the change.")
 end
 
 function log.GetStore()

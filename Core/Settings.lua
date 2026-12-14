@@ -260,7 +260,7 @@ local function RegisterFCOTestGroupDialogs()
     ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_CONFIRM_CLEAR_DIAGNOSTICS", {
         gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
         title = { text = "Clear Diagnostic Log" },
-        mainText = { text = "Clear all saved diagnostic events, samples, test reports, session history, and protected tracker evidence? Archive any evidence you need first. This cannot be undone." },
+        mainText = { text = "Clear all saved diagnostic events, samples, test reports, release-suite result, session history, and protected tracker evidence? Archive any evidence you need first. This cannot be undone." },
         buttons = {
             { text = "Clear", callback = function()
                 this.DiagnosticLog.Clear()

@@ -735,6 +735,12 @@ local function CheckAutoCategoryRuntime()
 end
 
 local function FinishTestReport(reportLines, options, passed, total)
+    local releaseResult, releaseReason = this.DiagnosticLog.CompleteReleaseSuite(passed, total)
+    if not releaseResult then
+        local failure = "Release suite result NOT saved: " .. tostring(releaseReason)
+        d("[InventoryCompanion tests] " .. failure)
+        this.Utils.ShowAlertSmall(failure)
+    end
     local completion = string.format("Tests complete: %d/%d passed.", passed, total)
     local report, reason = this.DiagnosticLog.RecordTestReport(reportLines)
     if options.verbose or options.veryverbose then
@@ -771,6 +777,7 @@ local function RunTests(arguments)
         options[option] = true
     end
 
+    this.DiagnosticLog.BeginReleaseSuite()
     local liveScanIterations = 100
     local liveScanLimitMs = 600
     local liveScanMs
@@ -2504,12 +2511,7 @@ local function RunTests(arguments)
 
     passed = this.AppendFeatureAcceptanceResults(results, passed)
 
-    local total = 0
-    for _, result in ipairs(results) do
-        if result:sub(1, 5) ~= "WARN " then
-            total = total + 1
-        end
-    end
+    local total = #results
     local summary
     if performanceMs and slotMatchMs and slotUpdateMs then
         summary = string.format(
