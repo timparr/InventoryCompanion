@@ -1,6 +1,6 @@
 # Copilot instructions
 
-InventoryCompanion is an Elder Scrolls Online (ESO) addon written in Lua 5.1 with XML UI. This checkout is the **DEV** installation (`InventoryCompanion_DEV.txt`); a sibling `InventoryCompanion` folder holds staged/released builds. Both share the runtime namespace (`InventoryCompanion`), but settings use separate saved globals: DEV `InventoryCompanion_SavedVariables_dev`, release `InventoryCompanion_SavedVariables`. Staging substitutes literal addon and settings names in `Core/Init.lua` and the matching manifest declaration. There is no runtime DEV-mode flag; diagnostics and test behavior are shared.
+InventoryCompanion is an Elder Scrolls Online (ESO) addon written in Lua 5.1 with XML UI. This checkout is the single installation, using release names: folder and manifest `InventoryCompanion`, settings global `InventoryCompanion_SavedVariables`. There is no runtime development-mode flag; diagnostics and test behavior are shared.
 
 `AGENTS.md` holds the project rules for every task; the key points are repeated below.
 
@@ -24,7 +24,7 @@ There is no build or linter; the addon runs inside the ESO client.
 
 ## Architecture
 
-- `InventoryCompanion_DEV.txt` is the manifest and defines **load order** (no `require`): `Core\LoadCheck` → `Core\Init`, `Utils`, `Constants`, `ContextMenus`, `Settings`, `Scanning` → `Banking\*` → `Tracking\*` (XML templates before the Lua that uses them) → `Core\Events` → `Core\RuleTests`/`Tests`. All files share one global `InventoryCompanion` table. New files must be added to the manifest in the right position.
+- `InventoryCompanion.txt` is the manifest and defines **load order** (no `require`): `Core\Init`, `Utils`, `Constants`, `ContextMenus`, `Settings`, `Scanning` → `Banking\*` → `Tracking\*` (XML templates before the Lua that uses them) → `Core\Events` → `Core\RuleTests`/`Tests`. All files share one global `InventoryCompanion` table. New files must be added to the manifest in the right position.
 - **Core/** – saved-variable init and schema/migration (`Init.lua`), constants, settings (LibAddonMenu-2.0, required), inventory scanning, event registration, in-game tests.
 - **Banking/** – automatic bank deposit/withdraw, stack restocking, currency transfers, resource progress bars.
 - **Tracking/** – tracked item/group database (`ItemDatabase.lua`), item tracker and currency panels, the multi-tab edit window (`EditPanel*Tab.lua/.xml`, coordinated by `EditPanelTabManager.lua`), and optional **AutoCategory** integration (`AutoCategoryIntegration.lua`, declared via `OptionalDependsOn`).

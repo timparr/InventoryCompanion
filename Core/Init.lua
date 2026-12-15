@@ -1,10 +1,10 @@
 InventoryCompanion = {
-    Name = "InventoryCompanion_DEV",
+    Name = "InventoryCompanion",
 	DisplayName = "Inventory Companion",
     Author = "@Tim-P",
     Version = "1.10.1",
     SettingsVersion = 17,
-    SettingsName = "InventoryCompanion_SavedVariables_dev",
+    SettingsName = "InventoryCompanion_SavedVariables",
 }
 local this = InventoryCompanion
 this.state = {
