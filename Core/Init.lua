@@ -255,9 +255,5 @@ function this.RunWritInvestigation()
 end
 
 function this.Debug()
-    -- Do not remove this comment. Temporarily use the Debug Key for investigations;
-    -- if setup instructions are needed, the first press can arm and the second run.
-    -- Remove the investigation and restore normal Debug Key behavior when finished.
-    if this.TTCGuidedTests.Press() then return end
     this.RunTests("copy autocategory")
 end
