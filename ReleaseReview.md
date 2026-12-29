@@ -1,0 +1,81 @@
+# ESOUI Release Standards Review
+
+## Review for release of InventoryCompanion
+Status: [Not Approved]
+Reviewed (UTC): 2026-12-29T17:31:00Z
+Reviewer: Claude (Claude Code), in sessions separate from the ones that wrote the code
+Add-on: InventoryCompanion
+Reviewed source: commit 7452b7ab
+Baseline review: approved v1.10.0 review, tag v1.10.0
+Review mode: DELTA
+Release version: 1.11.0
+Release commit: <filled at freeze>
+Report location: ReleaseReview.md in the checkout root; Freeze packages the completed review
+Review status: COMPLETE - no open findings
+
+### Review scope
+
+Everything that changed since v1.10.0 was reviewed, in three rounds: v1.10.0 to 1bc6ea20, then the fixes in 8c0d678b, then the fixes in 7452b7ab. The checks are ESOUI's own requirements, performance, and whether listeners stop when they are not needed.
+
+### Checks performed and results
+
+| Check | Changed | Result |
+|---|---|---|
+| **Package and installation:** Confirm the intended top-level add-on folder(s), matching manifest basenames, and every required runtime file at its intended path; Freeze verifies the release-named folder and manifest-listed files are included exactly once. | Yes | PENDING |
+| **Package and installation:** Exclude executables unless a documented ESOUI exception permits them; Freeze checks that hidden paths, version-control files, executables, and scripts are absent from the package. | Yes | PENDING |
+| **Package and installation:** Required upload files are the ReadMe, Changelog, and ZIP file; Freeze verifies `ReadMe.bbcode`, `Changelog.bbcode`, and `ReleaseReview.md` are included and byte-verified in the ZIP. | Yes | PENDING |
+| **Listing:** The description explains the functionality, lists the required dependency near the beginning and carries the AI disclosure. | Yes | See documentation review |
+| **Uploader certifications:** The files are free of malware, the add-on is free of charge with no advertisements, and the uploader has the rights to all material. | No | Certified by @Tim-P |
+| **Supported functionality:** No player movement, combat actions, skill casts or quickslot use, and no public chat is sent. | Yes | PASS: none found. |
+| **Supported functionality:** Items move only through supported calls, and stop when the interaction ends. | Yes | PASS: Quick Transfers rechecks each item before moving it. Items without a TTC price never match Trash, Valuable or Jackpot. |
+| **Supported functionality:** No external communication, and only Lua and XML are loaded. | Yes | PASS: TTC prices are read from the tables of the installed TTC add-on. |
+| **Manifest and dependencies:** Correct format, files that exist, and guards for optional add-ons. | Yes | PASS: every listed file exists, there is no BOM and no line is over 301 bytes. TTC, AutoCategory and FCO ItemSaver are optional and guarded. |
+| **Saved data:** Older settings convert without loss, and damaged data is handled. | Yes | PASS: a real 1.10.0 settings file was converted offline from version 16 to 17. Only the expected fields changed and a second run changed nothing. Damaged AutoCategory order data stops only that integration. |
+| **Core behavior:** The changed paths and their callers work as documented. | Yes | PASS: the defects found in rounds 1 and 2 are fixed, and covered by offline tests. |
+| **Events and lifecycle:** Listeners and timers stop when they are not needed. | Yes | PASS: the TTC availability timer runs only while TTC is enabled. The TTC Mode button's timer runs only while TTC is enabled with an inventory open, or while TTC Mode is active. The marker timer runs only while FCO integration is enabled. The new permanent listeners cost one check per loading screen and per window opened. |
+| **User interface:** Settings, buttons and commands match the documentation. | Yes | PASS: the user manual was corrected to match. The inventory scene names used by the TTC Mode button exist in ESO's own interface code. |
+| **Performance:** No expensive work runs repeatedly without need. | Yes | PASS: the repeating timers added run once a second and do only a light check. |
+
+### Test results
+
+- 611/611 synthetic tests passed
+- PENDING: user driven unit tests
+- UAT: PENDING; runtime identity: C1F8EB82E831B9052DA41104CC14C61C1EACE3F83CD1BBF39BFACA9A8F152376; in-game checks not yet run
+
+The AutoCategory fix was also run offline against the real code of AutoCategory 4.5.2 and 4.7.2.
+
+### Summary
+
+The review is complete with no open findings. The in-game tests and the final package checks remain.
+
+### Findings
+
+- No open findings. Rounds 1 and 2 found defects that were fixed before release, including one where Turn Off could stop the add-on loading. Round 3 found nothing that blocks release.
+- Known limitation: group rows on the Summary Panel can briefly disappear during a rescan. This is left for a later version.
+- Not checked: whether every icon offered in the new icon picker displays correctly in the game.
+
+### Pending items
+
+- Package and installation (folder and files): checked by Freeze.
+- Package and installation (no executables): checked by Freeze.
+- Package and installation (required documents): checked by Freeze.
+
+### Documentation review
+
+| Document | Check | Result |
+|---|---|---|
+| `Project/Publishing/Source Documents/ReadMe-Header.bbcode` | Does it name the required dependency and include the AI disclosure? | PASS |
+| `Project/Publishing/Source Documents/ReadMe-Body.bbcode` | Is the feature overview accurate and up to date? | PASS |
+| `Project/Publishing/Source Documents/Changelog.bbcode` | Does it cover all changes since the last release, newest version first? | PASS |
+
+### Version recommendation
+
+1.11.0, agreed by the author: it adds features and keeps existing settings.
+
+### Changes reviewed
+
+- New: `Core/TamrielTradeCentre.lua`, `Tracking/TTCViewKeybind.lua`, `Tracking/TrackingSnapshot.lua`, `Tracking/IconPicker.lua` and `.xml`, `Tracking/IconPickerCatalog.lua`, `Tracking/IconTextureBounds.lua`.
+- Renamed or removed: `Core/Scanning.lua` is now `Core/InventoryScanner.lua`. `Core/LoadCheck.lua` and `Tracking/PreparedScanning.lua` are gone.
+- Changed in `Core`: `AcceptanceTests`, `Constants`, `DiagnosticLog`, `Events`, `FCOItemSaver`, `Init`, `RuleTests`, `ScanPerformance`, `Settings`, `Tests`, `Utils`.
+- Changed in `Tracking`: `AutoCategoryIntegration`, `CurrencyPanel`, `EditPanelAutoCategoryTab`, `EditPanelCurrenciesTab`, `EditPanelGroupsTab`, `EditPanelItemsTab`, `ItemDatabase`, `ItemFilters`, `ItemTrackerPanel`, `PanelLayout`.
+- Changed elsewhere: `Banking/BankTransfers.lua`, `Banking/CurrencyHelper.lua`, `Bindings.xml`.
