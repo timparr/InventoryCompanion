@@ -5,7 +5,7 @@ Status: [Not Approved]
 Reviewed (UTC): 2026-12-29T17:31:00Z
 Reviewer: Claude (Claude Code), in sessions separate from the ones that wrote the code
 Add-on: InventoryCompanion
-Reviewed source: commit 7452b7ab
+Reviewed source: commit c5153079
 Baseline review: approved v1.10.0 review, tag v1.10.0
 Review mode: DELTA
 Release version: 1.11.0
@@ -15,7 +15,7 @@ Review status: COMPLETE - no open findings
 
 ### Review scope
 
-Everything that changed since v1.10.0 was reviewed, in three rounds: v1.10.0 to 1bc6ea20, then the fixes in 8c0d678b, then the fixes in 7452b7ab. The checks are ESOUI's own requirements, performance, and whether listeners stop when they are not needed.
+Everything that changed since v1.10.0 was reviewed, in three rounds: v1.10.0 to 1bc6ea20, then the fixes in 8c0d678b, then the fixes in 7452b7ab. One small fix from the in-game round followed, in c5153079, which has not had a separate review. The checks are ESOUI's own requirements, performance, and whether listeners stop when they are not needed.
 
 ### Checks performed and results
 
@@ -38,9 +38,9 @@ Everything that changed since v1.10.0 was reviewed, in three rounds: v1.10.0 to 
 
 ### Test results
 
-- 611/611 synthetic tests passed
+- 612/612 synthetic tests passed
 - PENDING: user driven unit tests
-- UAT: PENDING; runtime identity: C1F8EB82E831B9052DA41104CC14C61C1EACE3F83CD1BBF39BFACA9A8F152376; in-game checks not yet run
+- UAT: PENDING; runtime identity: 3D7C81F044BD9BCBB34436AB82A7BB475D80737A5368C41CA68BF675D6B1C1F7; in-game checks not yet run
 
 The AutoCategory fix was also run offline against the real code of AutoCategory 4.5.2 and 4.7.2.
 
@@ -51,6 +51,7 @@ The review is complete with no open findings. The in-game tests and the final pa
 ### Findings
 
 - No open findings. Rounds 1 and 2 found defects that were fixed before release, including one where Turn Off could stop the add-on loading. Round 3 found nothing that blocks release.
+- The in-game round then found that Turn Off did nothing for characters whose AutoCategory data has no Furniture Vault list. The same check is in 1.10.0. It is fixed, covered by an offline test, and was checked against the author's real AutoCategory data.
 - Known limitation: group rows on the Summary Panel can briefly disappear during a rescan. This is left for a later version.
 - Not checked: whether every icon offered in the new icon picker displays correctly in the game.
 
