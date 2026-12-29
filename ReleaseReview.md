@@ -39,14 +39,14 @@ Everything that changed since v1.10.0 was reviewed, in three rounds: v1.10.0 to 
 ### Test results
 
 - 612/612 synthetic tests passed
-- PENDING: user driven unit tests
-- UAT: PENDING; runtime identity: 3D7C81F044BD9BCBB34436AB82A7BB475D80737A5368C41CA68BF675D6B1C1F7; in-game checks not yet run
+- 118/118 user driven unit tests passed
+- UAT: PASS; runtime identity: 3D7C81F044BD9BCBB34436AB82A7BB475D80737A5368C41CA68BF675D6B1C1F7; Tim reports that everything looks fine after playing with his own settings, that his 1.10.0 settings came across properly, and that Turn Off for TTC works after the fix. The TTC group notification and Quick Transfers with a TTC group worked just before that fix, which touches only the Turn Off cleanup.
 
 The AutoCategory fix was also run offline against the real code of AutoCategory 4.5.2 and 4.7.2.
 
 ### Summary
 
-The review is complete with no open findings. The in-game tests and the final package checks remain.
+The review is complete with no open findings, and the in-game checks passed. Only the final package checks remain.
 
 ### Findings
 
