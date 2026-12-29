@@ -1,0 +1,252 @@
+[SIZE="4"][B]Inventory Companion Changelog[/B][/SIZE]
+
+[SIZE="2"][B]1.11.0[/B][/SIZE]
+
+[B]Headline Feature - Tamriel Trade Centre Integration[/B]
+
+Is that stack of flowers worth listing at your guild store, or is it only fit for the nearest vendor? Did you just loot something worth a small fortune without noticing? What about all that stuff that has been sitting in your bank for months?
+
+Inventory Companion can now use Tamriel Trade Centre (TTC) prices to help you identify valuable items. Decide what counts as Trash, Valuable and Jackpot in the settings, then use those filters in your groups. Create a group for "Worth selling" and show those items in the Item Tracker, get an alert when you pick up a Jackpot, or use Quick Transfers to move the whole lot out of the bank.
+
+Do you use AutoCategory too? Press the [B]TTC Mode[/B] button in your inventory to see your items sorted by value, with the Jackpots at the top. Press it again to go back to your normal categories.
+
+[LIST]
+[*]Include or exclude TTC Trash, TTC Valuable, TTC Jackpot and Unknown TTC in Manage Groups, alongside name patterns, item properties and FCO ItemSaver markers.
+[*]Choose which TTC price to use. An item's value is based on the quantity in the slot, up to one full stack.
+[*]Integration is optional and starts off, with no groups created automatically. Suspend and Resume keep your groups and settings. Turn Off requires confirmation: it deletes TTC-dependent custom groups and resets affected built-in groups.
+[/LIST]
+
+[B]Important fix for AutoCategory users[/B]
+
+Recent versions of AutoCategory, including 4.7.2, stopped Inventory Companion's groups from working in your inventory, with a warning in chat. This version works with both the latest AutoCategory and older ones. Your groups and category order are kept.
+
+[B]Before upgrading:[/B] Your SavedVariables file will be migrated to version 17. We recommend taking a backup first. Previous versions of Inventory Companion cannot read the file once it has been upgraded.
+
+[B]New: Compact group summaries[/B]
+
+Choose groups to show as a single heading-only row on the Item Tracker, or as bag and bank counts on the Summary Panel. For example, show counts for stolen items, items to sell at a vendor, or items crafted by the current character.
+
+[LIST]
+[*]Choose an icon and color for each group, or let IC pick the icon.
+[/LIST]
+
+[B]Other changes[/B]
+[LIST]
+[*]Summary Panel icons are now more consistent in size.
+[*]Removed the undocumented /iclistbackup command.
+[/LIST]
+
+[SIZE="2"][B]1.10.0[/B][/SIZE]
+
+[B]Headline Feature - Quick Transfers[/B]
+
+Do you find yourself always transferring your "sell at guild store" items from bank to backpack and back again? Your deconstruction items? What about your potions and gear sets?
+
+Enable transfers for the groups you want to move, then open your bank or house chest. The new Quick Transfers panel shows your groups and how many matching items are available. Choose [B]Withdraw[/B] to bring them into your backpack, or [B]Deposit[/B] to put them into storage, without selecting each item individually.
+
+Use your normal Include and Exclude rules, including optional FCO ItemSaver markers, to decide what belongs in each group. Quick Transfers moves a group only when you choose a transfer action.
+
+[LIST]
+[*]Enable transfers in the Manage Groups Quick Transfer column, independently of tracker visibility and pickup notifications. Hover over the heading for help. Transfer enabled/disabled filters help find your groups; new groups start Off.
+[*]Move one group's whole eligible stacks at a time, at a normal or subscriber bank or house chest. Guild banks, Craft Bag and Furniture Vault are not included.
+[*]Compact bag/bank route buttons show the direction and item quantity. Both buttons in the active group stay bright while other groups dim. Progress and figures assume moves succeed until a final scan reconciles them and reports failures.
+[*]The panel sits beside the bank or chest, snaps and docks like other IC panels, and remembers dragged positions and whether it was open separately for bank and house chests, per character. Automatic moves preserve your saved position.
+[*]Closing the panel does not cancel a transfer; leaving storage does. The former My Crafted Writ Items row and hard-coded list have been removed; configure normal groups instead.
+[/LIST]
+
+[B]Existing hotkeys:[/B] Both crafted-item transfer keys now open or raise Quick Transfers instead of moving items immediately. Your assigned keys are preserved; choose a Deposit or Withdraw action in the panel.
+
+[B]Other changes[/B]
+[LIST]
+[*]The new Currencies editor manages currency and capacity visibility, ordering, and independent Chat/HUD notifications, with visit-scoped Undo. In Currencies and Tracking, choose Show or Notify options with one click.
+[*]The Tracking editor has a separate Grouping column for group rows, alongside Show In and Notify.
+[*]The Groups editor explains its Inclusions and Exclusions sections, shows when either has no rules, and uses shorter rule-switch tooltips.
+[*]AutoCategory uses Include and Exclude actions in both ordering views, with tooltips identifying the category and area. An inclusion change applies to both orders in that area.
+[*]Editor action and tab buttons now use a flatter style, and the Currencies editor includes Shift-click selection guidance.
+[*]A profile-specific currency-panel switch and an account-wide Hide All Panels setting and keybind hide panels without discarding their preferences or positions. Notifications continue independently.
+[*]Fresh installations start with quieter tracking and currency choices; existing profiles keep their settings.
+[*]Added group Include and Exclude filters for creators, daily-writ crafts, item properties, alliances and tradeability. These combine with name patterns and optional FCO markers.
+[*]Group transfers and automatic house-chest stack merging quiet routine item/group gain and bag/bank-space announcements. Failure warnings remain; ordinary notifications resume after the run, and currency-amount notifications are unchanged. When chest merging has work to do, the Quick Transfers panel opens automatically and shows attempted progress without changing your remembered open preference.
+[*]After a group transfer or automatic chest merge, the panel footer keeps the final quantity and direction until the next transfer, with failed, unconfirmed and unattempted quantities listed separately. The final check measures items leaving the source.
+[*]The former crafted-item list's special Helm of the Veiled Heritance exception has been removed; include the helm in a normal group if needed.
+[/LIST]
+
+[B]Bug fixes[/B]
+[LIST]
+[*]Fixed Inventory Companion's AutoCategory synchronization stopping when AutoCategory checks an empty inventory slot.
+[*]Bank-space changes away from the bank stay silent; unrelated bag changes still notify normally.
+[/LIST]
+
+[B]Back End Fixes[/B]
+[LIST]
+[*][B]Saved-data change:[/B] Group filters require saved-variable schema 16. Back up your SavedVariables before upgrading; older builds cannot read the upgraded data.
+[*][B]Transfer safety:[/B] Normal-group queues coordinate with other item transfers and stop when storage or profile changes. Rejected or unconfirmed moves produce one summary warning; only confirmed moves count as completed.
+[*][B]Notification handling:[/B] Quiet bulk runs clear pending space announcements while tracker counts and notification baselines continue updating.
+[*][B]Debugging change:[/B] Added read-only /ictransferstatus diagnostics. Normal Debug Key and /ictest runs show one completion line in chat and on the HUD while retaining full diagnostics, including Quick Transfers details, in the saved report. Verbose chat output remains available on demand; report-save errors are displayed explicitly.
+[*][B]Diagnostic limit:[/B] The 100 live read-only scans benchmark now allows 600 ms total; actual timings remain reported and other performance limits are unchanged.
+[/LIST]
+
+[SIZE="2"][B]1.9.0[/B][/SIZE]
+
+[B]Headline Feature - FCO Item Saver Integration[/B]
+
+You can now use your FCO ItemSaver markers as filters in your Inventory Companion groups. When you enable FCO ItemSaver integration, you can add markers to Include and Exclude rules on all existing and new groups. Create a group for "Sell at guild store" and show those items in the Item Tracker, or at the top of your inventory if you use AutoCategory.
+
+[LIST]
+[*]Combine markers with name patterns in Manage Groups. An included marker or matching pattern can include an item; an excluded marker or pattern takes precedence.
+[*]Integration is optional and starts off, with no groups created automatically. Suspend and Resume keep your groups and settings. Turn Off requires confirmation: it deletes FCO-dependent custom groups and resets affected built-in groups.
+[/LIST]
+
+[B]Before upgrading:[/B] To support this integration, your SavedVariables file will be migrated to version 15. We recommend taking a backup first. Previous versions of Inventory Companion cannot read the file once it has been upgraded.
+
+[B]Other changes[/B]
+[LIST]
+[*]The Item Tracker now counts items separately for each tracked group. It flattens repeated items only when their backpack and bank-side counts match across visible groups; different counts retain source-labeled rows instead of being added together. Single-item groups keep their headers.
+[/LIST]
+
+[B]Bug fixes[/B]
+[LIST]
+[*]Fixed the untracked-items filter failing when an active group uses FCO markers.
+[*]Fixed currency panel or progress bar updates being missed when different currencies change together.
+[*]Full-inventory updates caused by bulk stacking now record a quiet tracker resynchronization instead of a misleading F16 alert. Unexpected differences against a still-valid incremental baseline retain the alert and protected evidence; existing rescans and transfers are unchanged.
+[*]Fixed empty FCO marker selectors when standard markers use their default names, corrected the unselected marker's help icon, and kept saved marker IDs visible when their names are unavailable.
+[*]Unsaved pattern text is no longer lost when marker edits redraw Manage Groups.
+[*]The tracker can reflect FCO marking changes without requiring the item to be moved. Marker polling runs while the tracker is visible in supported inventory contexts, not while it is hidden or on the HUD.
+[*]Fixed AutoCategory stopping synchronization when opening the bank with FCO marker groups.
+[*]Retry synchronization and confirmed assignment repair now recheck item categories instead of retaining stale cached results.
+[*]Fixed FCO group notifications interrupting tracker updates when items enter the backpack or stacks change.
+[*]The item tracker shows the first inventory update immediately, then batches redraws to roughly three per second during continued activity, including a final update when transfers stop. Internal counts continue updating immediately.
+[/LIST]
+
+[B]Back End Fixes[/B]
+[LIST]
+[*][B]Marker editing:[/B] Choose an enabled marker, switch it between Include and Exclude, replace it without duplicates, or delete it. Unselected marker rows remain unsaved and are discarded when leaving the group or editor. Removing the last marker preserves the group's patterns; resetting a built-in group restores its matching defaults while preserving display settings.
+[*][B]Integration lifecycle:[/B] Turn Off applies across profiles and retained backups while preserving affected built-in groups' AutoCategory positions. Inactive groups are hidden in Manage Groups and Manage Tracking but retain their positions and inactivity reason in Manage AutoCategory.
+[*][B]Performance enhancement:[/B]
+[LIST]
+[*]Inventory tracking reuses inventory and group-matching work, updating changed items incrementally instead of repeatedly rescanning everything.
+[*]Large background scans and FCO marker checks run in short slices, keeping the current tracker view visible while checks finish. Marker polling stops when the tracker is hidden or on the HUD.
+[/LIST]
+[*][B]Debugging change:[/B] Two confirmed actions create ordinary custom test groups: three single-marker groups, or overlapping groups using available markers and mixed conditions. The three single-marker groups start backpack-only in the tracker. Their saved AutoCategory configuration is profile-specific and does not enable AutoCategory globally.
+[*][B]Logging change:[/B] Debugging includes diagnostic logging and a confirmed Clear action. Background events and performance samples retain only their newest entries; logging defaults off in both DEV and release, preserving existing saved choices. /ictest and Debug Key runs retain their latest ten complete reports even with logging off, with long lines stored safely. AutoCategory recovery's Log error also saves the full failure and traceback with logging off. Diagnostic format 4 protects the first recorded tracker mismatch and recent context from normal log rollover while logging continues. Archive that evidence before Clear, which removes events, samples, test reports and protected evidence; reload the UI or log out to write changes to SavedVariables.
+[*]Additional rule-cache, missing-group and FCO priority diagnostics are available in release builds as well as DEV when applicable. AutoCategory saved-data injection/removal commands now require explicit confirmation and reject profile changes before applying; verification remains read-only.
+[*][B]Saved-data change:[/B] Saved-variable schema 15 preserves the new FCO lifecycle and custom-group marker conditions. Back up SavedVariables before upgrading; builds with schemas 12 or 13 are not supported by this migration.
+[*]The Debug Key runs diagnostics without the long tracker benchmark; run /ictrackperf explicitly when needed.
+[*]Debug Key and /ictest reports include safe acceptance checks for FCO matching/editing, profile and draft behavior, quiet bulk resyncs and protected evidence. Synthetic checks use private state; live marker metadata and slot checks are read-only, with unavailable prerequisites reported as WARN.
+[/LIST]
+
+[SIZE="2"][B]1.8.1[/B][/SIZE]
+
+[LIST]
+[*]The tracker, currency panel, and resource bars now show only on Inventory Companion's own settings page, not elsewhere in the keyboard settings menu. They leave a little more room beside the settings page without reserving space for a header or footer.
+[*]HUD panels make room for the equipment, stats, and header in keyboard inventory, and clear the visible edge of the right-hand backdrop in inventory, banks, the furniture vault, merchants, and fences. Automatic moves do not overwrite saved positions.
+[*]HUD panels keep clear of ESO's bottom keybind bar and its background in supported keyboard screens. When there's room directly above the footer, progress bars move up without shifting sideways.
+[/LIST]
+
+[SIZE="2"][B]1.8.0[/B][/SIZE]
+
+[LIST]
+[*]Withdraw one item or all but one from the Craft Bag or Furniture Vault. For stacks over 201, withdraw one 200-item stack or move all but one in batches of up to 200.
+[*]Stow one item, all but one, or the entire backpack stack in the Craft Bag without entering a quantity. Thanks Delena!
+[/LIST]
+
+[SIZE="2"][B]1.7.2[/B][/SIZE]
+
+[SIZE="2"][B]Your panels stay visible and make room for ESO windows[/B][/SIZE]
+[LIST]
+[*]Keep your tracker, currency panel, and resource bars in view while using keyboard inventory, banks (both deposit and withdrawal), the furniture vault, merchants, fences, Inventory Companion editors, and settings. Only panels that normally show stay visible.
+[*]Panels already clear of ESO windows stay put. If a window opens or grows into their space, affected panels stack to the right when possible, then try the left. In tight spaces, Inventory Companion panels may overlap.
+[*]The addon stops checking panel visibility when no panel or settings preview needs it.
+[/LIST]
+
+[SIZE="2"][B]Snap panels into place and save a layout for each screen[/B][/SIZE]
+[LIST]
+[*]Drop a panel near another to line up their edges or dock them together. Drop it on top of another panel and it can snap to the nearest clear side. Hold [B]Shift[/B] as you release to keep exactly where you dropped it.
+[*]Put your bars beside the bank and your tracker somewhere different in inventory. Each character keeps their own positions for each screen, even on a shared profile. Positions survive logout, closing the screen restores your normal layout, and automatic moves never overwrite your saved positions.
+[*]Resetting a panel's position also clears its saved screen positions. [B]Copy Full Profile[/B] includes them.
+[/LIST]
+
+[SIZE="2"][B]Choose how wide your currency panel is[/B][/SIZE]
+[LIST]
+[*]Open [B]Currency Summary Panel[/B] settings and try the new [B]Grid Columns[/B] slider. Use fewer columns for a narrow panel or more for a shorter, wider one. The preview updates immediately without changing your resource order or formatting.
+[*]Your active profile remembers the choice. The maximum depends on available resources, and [B]Reset Panel[/B] returns the grid to three columns without resetting positions.
+[/LIST]
+
+[SIZE="2"][B]Smaller tracking updates[/B][/SIZE]
+[LIST]
+[*]Treasure Maps now matches names without requiring a space after "Treasure Map".
+[*]Existing custom groups that exactly match a built-in group name can carry their patterns, display preferences, and AutoCategory placements over to the built-in group.
+[*]Added an optional Furniture Materials group for Mundane Rune, Heartwood, Regulus, Bast, Clean Pelt, Alchemical Resin, Decorative Wax, and Ochre. It starts hidden, with notifications off.
+[/LIST]
+
+[SIZE="2"][B]Saved settings upgrade[/B][/SIZE]
+[LIST]
+[*]Saved-variable schema 11 keeps panel preferences and layouts with their profiles. Keep a backup before updating if you may want to return to a previous version; older builds cannot use the upgraded settings.
+[/LIST]
+
+[SIZE="2"][B]1.6.3[/B][/SIZE]
+
+[LIST]
+[*]Guild-bank right-click actions now deposit or withdraw one item, or all but one. Partial deposits require guild-bank deposit access. Partial withdrawals temporarily withdraw the whole stack and return the remainder, require both deposit and withdrawal access, and can be disabled with the account-wide setting (on by default).
+[*]New optional AutoCategory integration lets you manage native categories alongside Inventory Companion groups. Set independent Display and Priority orders for Backpack, Bank, Guild Bank, House Bank, Crafting Station, Craft Bag and Furniture Vault. AutoCategory remains responsible for classifying and displaying inventory items.
+[*]Use Hide and Show to exclude or include categories in one inventory area without deleting their definitions or changing other areas. Move the special Other heading in Display order without changing its catch-all matching behavior. Reorder selections and copy both orders between areas.
+[*]Account-wide and character-specific profiles now include panel preferences and positions, editor filters, tracking configuration and AutoCategory layouts. First-time character setup copies the account profile; later switches resume that character's retained settings. Copy From in Main Settings replaces a complete profile after confirmation.
+[*]Integration enablement, item transfer delay, chest-stack merging and diagnostic controls remain account-wide. AutoCategory integration is off by default and has a guided first setup and a dedicated recovery panel.
+[*]Streamlined Main Settings and consistent editor navigation bring Manage Tracking, Manage Groups and Manage AutoCategory together. Tracking has aligned single-line Show and Notify summaries, Groups has name filtering, and all three editors offer visit-scoped Undo changes.
+[*]Group patterns now support Include and Exclude rules: an item must match an Include and no Exclude in that group. Per-item and per-group backpack/bank display, grouping and Chat/HUD notifications can be configured independently. Tracker stock indicators distinguish carried and banked items.
+[*]Saved-variable schema 10 upgrades stored profiles before loading, validates imported data and prevents incompatible older builds from changing newer settings. Built-in group overrides and a shared compiled matching cache preserve customization without saving unchanged defaults.
+[/LIST]
+
+[SIZE="2"][B]1.5.0[/B][/SIZE]
+
+[LIST]
+[*]Fixed automatically sized tracker groups reopening after you deliberately closed them. Closed groups now stay closed across inventory changes, settings changes, and UI reloads until you open them again.
+[*]Automatic height-related collapses are now temporary and no longer overwrite your saved group preferences. Groups you prefer open can return when space permits.
+[/LIST]
+
+[SIZE="2"][B]1.4.1[/B][/SIZE]
+
+[LIST]
+[*]Groups with more than 200 eligible items now show an overflow message instead of constructing a large list of item rows. Narrow the group's patterns to display its items; summary counts still include all matching items.
+[*]Added an amber information icon to oversized groups. Groups with up to 200 eligible items retain their normal item rows and scrolling.
+[*]Removed an unwanted debug chat message when the tracking editors reposition the tracker panel.
+[/LIST]
+
+[SIZE="2"][B]1.4.0[/B][/SIZE]
+
+[SIZE="2"][B]1.3.2[/B][/SIZE]
+
+[LIST]
+[*]Refined tracker scrolling so the panel keeps a fixed width, with item names narrowed and counts shifted left only while a scrollbar is visible.
+[*]Fixed empty group patterns so they no longer match every item.
+[*]Fixed tiny text in group pattern fields and editor search boxes when AddonSelector is not loaded. These fields now use a standard ESO font.
+[*]Added Maximum Visible Rows to the Item Tracker Panel settings. The tracker uses single-line names before collapsing categories, and scrolls when the remaining content cannot fit. The title and edit button stay visible.
+[*]Opening a category leaves other categories unchanged when they fit; otherwise, the other categories collapse. If all categories fit expanded, the tracker can open them automatically.
+[*]Inventory updates that overflow the panel keep the single growing category open if it was already expanded; otherwise, categories collapse. Expansion and collapse choices are remembered.
+[*]Added a Tracker Title Size setting with a regular-weight font and a matching edit icon. Item-row text and icons are unchanged.
+[*]Added an assignable Show/Hide Item Tracking Panel keybinding and an Open Item Tracking Editor button on the main Inventory Companion addon settings page.
+[*]Fixed item names overlapping their counts on the initial tracker render, and made single-line ellipses match item quality colors.
+[*]Added a settings button beside the tracker title's edit button to open Inventory Companion's Add-on Settings page directly.
+[*]The tracker visibility toggle now hides the panel in inventory, bank, and editor windows too, instead of leaving a visible panel with updates disabled.
+[*]Added an Other Settings button beside the title in both tracking editors to return directly to Inventory Companion's Add-on Settings page.
+[/LIST]
+
+[SIZE="2"][B]1.2.1[/B][/SIZE]
+
+[LIST]
+[*]Improved the built-in diagnostic report and performance checks.
+[/LIST]
+
+Bank transfers, item tracking, currency notifications, and settings work as before.
+
+[SIZE="2"][B]1.01[/B][/SIZE]
+
+[LIST]
+[*]Maintenance update with no changes to everyday features.
+[/LIST]
+
+[SIZE="2"][B]1.00[/B][/SIZE]
+
+[LIST]
+[*]Initial release with crafted-item bank transfers, house-chest stack merging, item and group tracking, and currency and inventory-capacity panels.
+[/LIST]

@@ -2,8 +2,8 @@
 ## Title: InventoryCompanion - Auto Bank, Item Tracker & Set Manager
 ## Description: All-in-one inventory automation, item tracking, stack restocking, and gear set management.
 ## Author: @Tim-P
-## Version: 1.10.1
-## AddOnVersion: 11001
+## Version: 1.11.0
+## AddOnVersion: 11100
 ## SavedVariables: InventoryCompanion_SavedVariables InventoryCompanion_Diagnostics
 ## DependsOn: LibAddonMenu-2.0>=43
 ## OptionalDependsOn: AutoCategory TamrielTradeCentre
@@ -65,6 +65,5 @@ Banking/ItemTransfersPanel.lua
 -- 4. Event handler
 Core/Events.lua
 Core/RuleTests.lua
-Core/TTCGuidedTests.lua
 Core/Tests.lua
 Core/ScanPerformance.lua
