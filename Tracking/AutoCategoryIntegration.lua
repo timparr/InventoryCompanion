@@ -2084,7 +2084,12 @@ local function ProjectPlans(plans)
             for _, assignment in ipairs(bag.rules) do
                 if assignment.icOwned ~= true then nativeByName[assignment.name] = assignment end
             end
+            -- TTC view headings go first, so that a renamed user group can take a name they are giving up.
+            local targets = {}
             for _, target in pairs(plan.assignments) do
+                if target.isTTCView then table.insert(targets, 1, target) else targets[#targets + 1] = target end
+            end
+            for _, target in ipairs(targets) do
                 local assignment
                 if target.isManaged then
                     assignment = managedByKey[target.ruleKey]

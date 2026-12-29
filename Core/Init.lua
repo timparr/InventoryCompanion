@@ -146,11 +146,12 @@ end
 ------------------------------------------------------------------
 SLASH_COMMANDS["/icclearoverrides"] = function()
     local modeText = ""
-    local savedRules = this.GetAutoCategoryProfile().trackedRules
-    -- Deleting a custom group also removes it from the AutoCategory and Summary orders.
-    for ruleName in pairs(savedRules) do
-        if not this.preLoadedRulesets[ruleName] then this.DeleteCustomRule(ruleName) end
+    local profile, customGroups = this.GetAutoCategoryProfile(), {}
+    for ruleName in pairs(profile.trackedRules) do
+        if not this.preLoadedRulesets[ruleName] then customGroups[ruleName] = true end
     end
+    -- Also removes them from the AutoCategory and Summary orders, even if the AutoCategory order is damaged.
+    this.FCOItemSaver.RemoveProfileGroupData(profile, customGroups, false)
     if this.character.useCharacterItemList then
         this.character.trackedRules = {}
         modeText = "Character-specific"
@@ -159,6 +160,7 @@ SLASH_COMMANDS["/icclearoverrides"] = function()
         modeText = "Account-wide"
     end
     this.InvalidateRuleCache()
+    this.AutoCategoryIntegration.OnRuleMutation("delete")
     
     d(string.format("[InventoryCompanion] Cleared all rule overrides for current mode (%s). All rules restored to baseline defaults.", modeText))
     

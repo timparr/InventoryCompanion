@@ -621,7 +621,7 @@ local function CollectProfileCleanup(profile, path, cleanup, visited, matches, r
     cleanup[#cleanup + 1] = { profile = profile, keys = keys }
 end
 
-local function RemoveProfileGroupData(profile, keys, removeFCOGroups)
+function adapter.RemoveProfileGroupData(profile, keys, removeFCOGroups)
     if profile.trackedRules then
         for key in pairs(keys) do
             profile.trackedRules[key] = nil
@@ -689,7 +689,7 @@ function adapter.CleanMatchingGroups(matches, removeFCOGroups)
     end
     for key in pairs(surviving) do removed[key] = nil end
     local acRemovals = this.AutoCategoryIntegration.PreflightDeletedFCOGroups(removed)
-    for _, entry in ipairs(cleanup) do RemoveProfileGroupData(entry.profile, entry.keys, removeFCOGroups) end
+    for _, entry in ipairs(cleanup) do adapter.RemoveProfileGroupData(entry.profile, entry.keys, removeFCOGroups) end
     this.AutoCategoryIntegration.ApplyDeletedFCOGroups(acRemovals)
 end
 
