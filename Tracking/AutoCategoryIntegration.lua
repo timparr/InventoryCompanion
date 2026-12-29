@@ -462,8 +462,7 @@ local function CheckExternalShape(ac)
     assert(type(ac.RegisterPlugin) == "function" and type(ac.AddRuleFunc) == "function",
         "AutoCategory plugin registration APIs are unavailable")
     assert(type(ac.Plugins) == "table" and type(ac.RulesW) == "table"
-        and type(ac.RulesW.ruleList) == "table" and type(ac.RulesW.ruleNames) == "table"
-        and type(ac.RulesW.AddRule) == "function",
+        and type(ac.RulesW.ruleList) == "table" and type(ac.RulesW.ruleNames) == "table",
         "AutoCategory rule/plugin registries are incompatible")
     assert(type(ac.acctSaved) == "table" and type(ac.charSaved) == "table",
         "AutoCategory account or character saved profiles are unavailable")
@@ -472,7 +471,6 @@ local function CheckExternalShape(ac)
         "AutoCategory rule lookup, definitions, or refresh APIs are unavailable")
     assert(type(ac.cacheInitBag) == "function" and type(ac.cacheInitialize) == "function"
         and type(ac.cacheRuleInitialize) == "function" and type(ac.RulesW.CompileAll) == "function"
-        and type(ac.RuleList) == "table" and type(ac.RuleList.removeRuleByName) == "function"
         and type(ac.RulesW.compiled) == "table",
         "AutoCategory cache or rule lifecycle APIs are incompatible")
 end
@@ -778,6 +776,28 @@ local function DefinitionsMatch(ac, plugin, definitions)
     return true
 end
 
+-- AutoCategory 4.7.2's RulesW.AddRule and RuleList.removeRuleByName both raise errors when used on RulesW, so its rule
+-- list is edited directly. SyncDefinitions then rebuilds the name lookups and compiles every rule.
+local function PutRule(ac, definition)
+    -- 4.7 and later call methods on each rule; earlier versions have no mixin to attach.
+    if ac.attachRuleMixin then ac.attachRuleMixin(definition) end
+    local ruleList = ac.RulesW.ruleList
+    for index, rule in ipairs(ruleList) do
+        if rule.name == definition.name then
+            ruleList[index] = definition
+            return
+        end
+    end
+    ruleList[#ruleList + 1] = definition
+end
+
+local function RemoveRule(ac, name)
+    local ruleList = ac.RulesW.ruleList
+    for index = #ruleList, 1, -1 do
+        if ruleList[index].name == name then table.remove(ruleList, index) end
+    end
+end
+
 local function SyncDefinitions(ac, definitions)
     local plugin = ac.Plugins[pluginName]
     assert(plugin and type(plugin.predef) == "table", "AutoCategory did not retain the integration plugin")
@@ -788,7 +808,7 @@ local function SyncDefinitions(ac, definitions)
     for index = #plugin.predef, 1, -1 do
         local definition = plugin.predef[index]
         if definition.icIntegrationOwned and not desiredNames[definition.name] then
-            ac.RuleList.removeRuleByName(ac.RulesW, definition.name)
+            RemoveRule(ac, definition.name)
             ac.RulesW.compiled[definition.name] = nil
             table.remove(plugin.predef, index)
             for predefIndex = #ac.predefinedRules, 1, -1 do
@@ -799,14 +819,12 @@ local function SyncDefinitions(ac, definitions)
             end
         end
     end
-    -- removeRuleByName shifts later rules without reindexing ruleNames, so name lookups are stale until rebuilt.
+    -- Removing a rule shifts the later ones, so name lookups are stale until rebuilt.
     ac.cacheRuleInitialize()
     for _, definition in ipairs(definitions) do
         local existing = ac.GetRuleByName(definition.name)
-        if existing and existing.icIntegrationOwned then
-            ac.RulesW.AddRule(ac.RulesW, definition, true)
-        elseif existing == nil then
-            ac.RulesW.AddRule(ac.RulesW, definition)
+        if existing == nil or existing.icIntegrationOwned then
+            PutRule(ac, definition)
         else
             error("AutoCategory definition collision appeared after preflight: " .. definition.name)
         end
@@ -1172,6 +1190,13 @@ InstallExternalHooks = function()
     hooksInstalled = true
 end
 
+-- AutoCategory 4.7 moved the item being checked from checkingItem* fields into one "checking" table.
+local function GetCheckedItem(ac)
+    local checking = ac.checking
+    if type(checking) == "table" then return checking.ItemLink, checking.BagId, checking.SlotIndex end
+    return ac.checkingItemLink, ac.checkingItemBagId, ac.checkingItemSlotIndex
+end
+
 local function RegisterPlugin()
     local ac = AutoCategory
     if ac == nil then
@@ -1201,7 +1226,8 @@ local function RegisterPlugin()
         if integration.IsFaulted() then return end
         local function MatchesRule(ruleKey)
             if not this.GetAutoCategoryState().enabled then return false end
-            assert(type(ac.checkingItemLink) == "string", "AutoCategory checkingItemLink must be a string")
+            local itemLink, bagId, slotIndex = GetCheckedItem(ac)
+            assert(type(itemLink) == "string", "AutoCategory checkingItemLink must be a string")
             local rule
             if ruleKey == otherRuleKey then
                 rule = otherRule
@@ -1215,20 +1241,20 @@ local function RegisterPlugin()
                 assert(rule ~= nil, "Registered AutoCategory expression references unknown Inventory Companion group: "
                     .. tostring(ruleKey))
             end
-            if ac.checkingItemLink == "" then
+            if itemLink == "" then
                 -- Temporary evidence hook; remove it with the bank investigation.
-                this.AutoCategoryInvestigation.RecordEmptyLink(ac.checkingItemBagId, ac.checkingItemSlotIndex, ruleKey)
+                this.AutoCategoryInvestigation.RecordEmptyLink(bagId, slotIndex, ruleKey)
                 local now = GetGameTimeMilliseconds()
                 if now >= nextEmptyLinkEventAt then
                     nextEmptyLinkEventAt = now + 1000
                     this.DiagnosticLog.Event("acEmptyItemLink", "AutoCategory supplied an empty item link; no match.",
-                        { string.format("bag=%s slot=%s rule=%s", tostring(ac.checkingItemBagId),
-                            tostring(ac.checkingItemSlotIndex), tostring(ruleKey)) })
+                        { string.format("bag=%s slot=%s rule=%s", tostring(bagId),
+                            tostring(slotIndex), tostring(ruleKey)) })
                 end
                 return false
             end
-            return this.ItemMatchesRuntimeRule(ac.checkingItemLink, rule,
-                ac.checkingItemBagId, ac.checkingItemSlotIndex)
+            return this.ItemMatchesRuntimeRule(itemLink, rule,
+                bagId, slotIndex)
         end
         ac.AddRuleFunc(predicateName, function(ruleKey)
             return integration.Run(MatchesRule, ruleKey) == true
