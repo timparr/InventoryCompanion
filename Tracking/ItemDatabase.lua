@@ -1266,6 +1266,25 @@ local function MigrateSummaryOrder(panel, currencyTypes, context)
     ValidateSummaryOrder(panel.summaryOrder, context .. ".summaryOrder")
 end
 
+local function IsSummaryGroupKnown(profile, groupKey)
+    local saved = profile.trackedRules and profile.trackedRules[groupKey]
+    return (saved ~= nil or this.preLoadedRulesets[groupKey] ~= nil) and not (saved and saved.deletedBuiltIn)
+end
+
+-- A leftover reference to a deleted group must not stop the addon loading.
+local function RemoveUnknownSummaryGroups(profile, context)
+    local panel = profile.PanelSettings and profile.PanelSettings.Currency
+    if not panel or not panel.summaryOrder then return end
+    ValidateSummaryOrder(panel.summaryOrder, context .. ".PanelSettings.Currency.summaryOrder")
+    for index = #panel.summaryOrder, 1, -1 do
+        local groupKey = panel.summaryOrder[index]:match("^group:(.+)$")
+        if groupKey and not IsSummaryGroupKnown(profile, groupKey) then
+            table.remove(panel.summaryOrder, index)
+            d("[InventoryCompanion] Removed a deleted group from the Summary Panel order: " .. groupKey)
+        end
+    end
+end
+
 local function ValidateSummaryProfile(profile, context)
     if not profile.PanelSettings or not profile.PanelSettings.Currency then return end
     local panel = profile.PanelSettings.Currency
@@ -1274,9 +1293,7 @@ local function ValidateSummaryProfile(profile, context)
         for _, reference in ipairs(panel.summaryOrder) do
             local groupKey = reference:match("^group:(.+)$")
             if groupKey then
-                local saved = profile.trackedRules and profile.trackedRules[groupKey]
-                local baseline = this.preLoadedRulesets[groupKey]
-                assert((saved or baseline) and not (saved and saved.deletedBuiltIn),
+                assert(IsSummaryGroupKnown(profile, groupKey),
                     context .. ".PanelSettings.Currency.summaryOrder references an unknown group: " .. groupKey)
             end
         end
@@ -1731,11 +1748,7 @@ function this.PrepareSavedVariables()
         if profile.trackedRules ~= nil then
             ValidateSavedRules(profile.trackedRules, context .. ".trackedRules", profile.version >= 17, profile.version)
         end
-        if requiresSchema17Migration then
-            ValidateAutoCategoryProfile(profile, context)
-        else
-            ValidateAutoCategoryBoundary(profile, context)
-        end
+        ValidateAutoCategoryBoundary(profile, context)
         ValidateFCOProfileData(profile, fcoGroupKeys, context, entry.fcoState)
         if profile.debug ~= nil then ValidateAutoCategoryDebug(profile.debug, context .. ".debug") end
         if profile.trackedItems ~= nil then
@@ -1910,7 +1923,10 @@ function this.PrepareSavedVariables()
                     and candidate.PanelSettings.Currency.summaryOrder == nil then
                     candidate.PanelSettings.Currency.summaryOrder = {}
                 end
-                if this.SettingsVersion >= 17 then ValidateSummaryProfile(candidate, entry.context) end
+                if this.SettingsVersion >= 17 then
+                    RemoveUnknownSummaryGroups(candidate, entry.context)
+                    ValidateSummaryProfile(candidate, entry.context)
+                end
             end
         end
     end

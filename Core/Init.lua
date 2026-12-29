@@ -146,6 +146,11 @@ end
 ------------------------------------------------------------------
 SLASH_COMMANDS["/icclearoverrides"] = function()
     local modeText = ""
+    local savedRules = this.GetAutoCategoryProfile().trackedRules
+    -- Deleting a custom group also removes it from the AutoCategory and Summary orders.
+    for ruleName in pairs(savedRules) do
+        if not this.preLoadedRulesets[ruleName] then this.DeleteCustomRule(ruleName) end
+    end
     if this.character.useCharacterItemList then
         this.character.trackedRules = {}
         modeText = "Character-specific"

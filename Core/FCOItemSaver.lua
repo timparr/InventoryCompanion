@@ -627,6 +627,15 @@ local function RemoveProfileGroupData(profile, keys, removeFCOGroups)
             profile.trackedRules[key] = nil
         end
     end
+    local summary = profile.PanelSettings and profile.PanelSettings.Currency
+    if summary and summary.summaryOrder then
+        for key in pairs(keys) do
+            local baseline = this.preLoadedRulesets[key]
+            if not baseline or (removeFCOGroups and baseline.isFCOGroup) then
+                RemoveReference(summary.summaryOrder, "group:" .. key)
+            end
+        end
+    end
     local contexts = profile.autoCategoryOrder and profile.autoCategoryOrder.contexts
     if contexts then
         for _, context in pairs(contexts) do

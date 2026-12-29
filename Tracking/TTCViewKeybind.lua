@@ -37,7 +37,8 @@ function keybind.Refresh()
     elseif show then
         KEYBIND_STRIP:UpdateKeybindButtonGroup(group)
     end
-    local needsPolling = activeScene ~= nil or INVENTORY_FRAGMENT:IsShowing() or integration.IsTTCViewEnabled()
+    local needsPolling = integration.IsTTCViewEnabled() or this.accountWide.ttcIntegration.state == "enabled"
+        and (activeScene ~= nil or INVENTORY_FRAGMENT:IsShowing())
     if needsPolling and not polling then
         EVENT_MANAGER:RegisterForUpdate(updateName, 1000, keybind.Refresh)
         polling = true

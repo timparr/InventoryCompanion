@@ -24,6 +24,7 @@ function integration.BuildTTCViewGroups()
     local function Add(key, name, condition)
         result[#result + 1] = {
             key = ttcViewPrefix .. key,
+            name = name,
             rule = {
                 displayName = name,
                 patterns = {}, compiledPatterns = {}, compiledExcludedPatterns = {},
@@ -408,9 +409,17 @@ end
 
 local function IncludeTTCViewRules(rules)
     if not ttcViewRules then return rules end
-    local combined = {}
-    for key, rule in pairs(rules) do combined[key] = rule end
+    local combined, usedNames = {}, {}
+    for key, rule in pairs(rules) do
+        combined[key] = rule
+        usedNames[rule.displayName] = true
+    end
     for _, group in ipairs(ttcViewRules) do
+        -- The user's own groups may have the same name, such as "Trash".
+        local name = group.name
+        while usedNames[name] do name = name .. " (TTC)" end
+        usedNames[name] = true
+        group.rule.displayName = name
         assert(combined[group.key] == nil, "TTC view group identity collides with an existing group: " .. group.key)
         combined[group.key] = group.rule
     end
