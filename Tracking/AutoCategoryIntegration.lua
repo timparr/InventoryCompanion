@@ -1004,9 +1004,10 @@ function integration.PreflightDeletedFCOGroups(keys)
             "AutoCategory saved assignments are unavailable; no FCO cleanup was performed")
         for _, context in ipairs(contexts) do
             local bag = profile.bags[context.bagType()]
-            assert(type(bag) == "table" and type(bag.rules) == "table",
-                "AutoCategory assignments are unavailable for " .. context.title)
-            if not seen[bag] then
+            -- A character's AutoCategory data made before a bag type existed has no entry for it.
+            assert(bag == nil or type(bag) == "table" and type(bag.rules) == "table",
+                "AutoCategory assignments are malformed for " .. context.title)
+            if bag and not seen[bag] then
                 seen[bag] = true
                 assert(bag.icAssignmentTemplates == nil or type(bag.icAssignmentTemplates) == "table",
                     "AutoCategory IC assignment templates are malformed")
