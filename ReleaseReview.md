@@ -1,7 +1,7 @@
 # ESOUI Release Standards Review
 
 ## Review for release of InventoryCompanion
-Status: [Not Approved]
+Status: [Approved for Release]
 Reviewed (UTC): 2026-12-29T17:31:00Z
 Reviewer: Claude (Claude Code), in sessions separate from the ones that wrote the code
 Add-on: InventoryCompanion
@@ -9,7 +9,7 @@ Reviewed source: commit c5153079
 Baseline review: approved v1.10.0 review, tag v1.10.0
 Review mode: DELTA
 Release version: 1.11.0
-Release commit: <filled at freeze>
+Release commit: cdf069375e6127f58af3a7f1567a765d9e20a576
 Report location: ReleaseReview.md in the checkout root; Freeze packages the completed review
 Review status: COMPLETE - no open findings
 
@@ -21,9 +21,9 @@ Everything that changed since v1.10.0 was reviewed, in three rounds: v1.10.0 to 
 
 | Check | Changed | Result |
 |---|---|---|
-| **Package and installation:** Confirm the intended top-level add-on folder(s), matching manifest basenames, and every required runtime file at its intended path; Freeze verifies the release-named folder and manifest-listed files are included exactly once. | Yes | PENDING |
-| **Package and installation:** Exclude executables unless a documented ESOUI exception permits them; Freeze checks that hidden paths, version-control files, executables, and scripts are absent from the package. | Yes | PENDING |
-| **Package and installation:** Required upload files are the ReadMe, Changelog, and ZIP file; Freeze verifies `ReadMe.bbcode`, `Changelog.bbcode`, and `ReleaseReview.md` are included and byte-verified in the ZIP. | Yes | PENDING |
+| **Package and installation:** Confirm the intended top-level add-on folder(s), matching manifest basenames, and every required runtime file at its intended path; Freeze verifies the release-named folder and manifest-listed files are included exactly once. | Yes | PASS: Freeze verified the single InventoryCompanion/ folder and required runtime files. |
+| **Package and installation:** Exclude executables unless a documented ESOUI exception permits them; Freeze checks that hidden paths, version-control files, executables, and scripts are absent from the package. | Yes | PASS: Freeze verified hidden paths, version-control files, executables, scripts, and unrelated files are absent. |
+| **Package and installation:** Required upload files are the ReadMe, Changelog, and ZIP file; Freeze verifies `ReadMe.bbcode`, `Changelog.bbcode`, and `ReleaseReview.md` are included and byte-verified in the ZIP. | Yes | PASS: Freeze verified ReadMe.bbcode, Changelog.bbcode, and ReleaseReview.md are present and byte-verified. |
 | **Listing:** The description explains the functionality, lists the required dependency near the beginning and carries the AI disclosure. | Yes | See documentation review |
 | **Uploader certifications:** The files are free of malware, the add-on is free of charge with no advertisements, and the uploader has the rights to all material. | No | Certified by @Tim-P |
 | **Supported functionality:** No player movement, combat actions, skill casts or quickslot use, and no public chat is sent. | Yes | PASS: none found. |
@@ -48,7 +48,8 @@ The AutoCategory fix was also run offline against the real code of AutoCategory 
 
 The review is complete with no open findings, and the in-game checks passed. Only the final package checks remain.
 
-### Findings
+
+Final package verification passed.### Findings
 
 - No open findings. Rounds 1 and 2 found defects that were fixed before release, including one where Turn Off could stop the add-on loading. Round 3 found nothing that blocks release.
 - The in-game round then found that Turn Off did nothing for characters whose AutoCategory data has no Furniture Vault list. The same check is in 1.10.0. It is fixed, covered by an offline test, and was checked against the author's real AutoCategory data.
@@ -57,10 +58,8 @@ The review is complete with no open findings, and the in-game checks passed. Onl
 
 ### Pending items
 
-- Package and installation (folder and files): checked by Freeze.
-- Package and installation (no executables): checked by Freeze.
-- Package and installation (required documents): checked by Freeze.
 
+- None.
 ### Documentation review
 
 | Document | Check | Result |
