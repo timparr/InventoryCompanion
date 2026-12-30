@@ -503,8 +503,6 @@ local function SaveMarkerChange(groupName, oldId, oldKind, newId, newKind)
     this.StartTrackerMarkerPolling()
 end
 
--- Called only inside the acceptance runner's isolated profile/side-effect scope.
-
 local function GetOrCreateMarkerRow(scrollChild, index)
     local row = markerRows[index]
     if not row then

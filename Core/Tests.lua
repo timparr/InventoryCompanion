@@ -85,12 +85,6 @@ local function AuditCurrencyNames(accountWide)
     return currencyCount, namesChanged
 end
 
-------------------------------------------------------------------
--- Currency notification message scenarios
-------------------------------------------------------------------
--- Each scenario feeds currency events through the real notification path with message output
--- captured, then compares the exact messages the player would see. The Expect* builders are the
--- one place that mirrors the message format; update them when the wording changes.
 local function RunBankItems(arguments)
     if not this.state or not this.state.isLoaded then
         d("[InventoryCompanion bank items] Addon is not fully loaded.")
@@ -225,7 +219,7 @@ local function CollectTestDiscovery(lines)
         end
     end
     table.insert(lines, "INFO Human evidence still required: Live/PTS channel, candidate SHA256/installation verification, manifest API/minimum-version comparison, UI/event delivery, transfers, persistence and collision checks.")
-    table.insert(lines, "INFO Safety: live scans are read-only; synthetic tests temporarily replace runtime state and restore it; no inventory transfers or intentional saved-variable writes.")
+    table.insert(lines, "INFO Safety: live scans are read-only; no inventory transfers or intentional saved-variable writes.")
 end
 
 local function CheckAutoCategoryRuntime()
@@ -308,7 +302,10 @@ function this.SetExtraTests(run)
 end
 
 local function FinishTestReport(reportLines, options, passed, total)
-    local releaseResult, releaseReason = this.DiagnosticLog.CompleteReleaseSuite(passed, total)
+    local releaseResult, releaseReason = options.readOnly, nil
+    if not options.readOnly then
+        releaseResult, releaseReason = this.DiagnosticLog.CompleteReleaseSuite(passed, total)
+    end
     if not releaseResult then
         local failure = "Release suite result NOT saved: " .. tostring(releaseReason)
         d("[InventoryCompanion tests] " .. failure)
@@ -350,7 +347,9 @@ local function RunTests(arguments)
         options[option] = true
     end
 
-    this.DiagnosticLog.BeginReleaseSuite()
+    -- The read-only checks alone must never count as a tested release.
+    options.readOnly = extraTests == nil
+    if not options.readOnly then this.DiagnosticLog.BeginReleaseSuite() end
     local liveScanIterations = 100
     local liveScanLimitMs = 600
     local liveScanMs
@@ -364,6 +363,7 @@ local function RunTests(arguments)
     local results = {}
     local passed = 0
     local autoCategory = this.AutoCategoryIntegration
+    local autoCategoryInitiallyFaulted = autoCategory.IsFaulted()
     local discovery = {}
     local discoveryOk, discoveryError = pcall(CollectTestDiscovery, discovery)
     if discoveryOk then
@@ -511,6 +511,10 @@ local function RunTests(arguments)
         local extraPassed, extraSummary = extraTests(results, options)
         passed = passed + extraPassed
         table.insert(discovery, extraSummary)
+    end
+    if not autoCategoryInitiallyFaulted and autoCategory.IsFaulted() then
+        local _, message = autoCategory.GetStatus()
+        table.insert(results, "FAIL AutoCategory faulted during diagnostics: " .. message)
     end
 
     local total = #results
