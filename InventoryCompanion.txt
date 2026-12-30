@@ -5,8 +5,8 @@
 ## Version: 1.11.1
 ## AddOnVersion: 11101
 ## SavedVariables: InventoryCompanion_SavedVariables InventoryCompanion_Diagnostics
-## DependsOn: LibAddonMenu-2.0>=43
-## OptionalDependsOn: AutoCategory TamrielTradeCentre
+## DependsOn: LibAddonMenu-2.0>=43 LibCustomMenu>=730
+## OptionalDependsOn: AutoCategory FCOItemSaver TamrielTradeCentre
 
 Bindings.xml
 
@@ -14,7 +14,6 @@ Bindings.xml
 Core/Init.lua
 Core/Utils.lua
 Core/DiagnosticLog.lua
-Core/AutoCategoryInvestigation.lua
 
 Core/Constants.lua
 Core/ContextMenus.lua

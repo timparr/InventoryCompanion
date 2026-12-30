@@ -95,7 +95,6 @@ local function TransferWorkIsBusy()
     return groupTransfer ~= nil or SharedTransferIsActive() or contextStorageWithdrawal ~= nil
         or contextTransferWork ~= nil
         or guildBankPartialDeposit ~= nil or guildBankPartialWithdrawal ~= nil
-        or this.AutoCategoryInvestigation.IsRunning()
 end
 
 function this.IsItemTransferWorkBusy()
@@ -421,8 +420,7 @@ function this.CanUseGuildBankPartialDeposits()
 end
 
 function this.DepositGuildBankPartial(sourceSlot, amount, sourceCount)
-    if groupTransfer or SharedTransferIsActive() or contextStorageWithdrawal or contextTransferWork
-        or this.AutoCategoryInvestigation.IsRunning() then
+    if groupTransfer or SharedTransferIsActive() or contextStorageWithdrawal or contextTransferWork then
         this.Utils.UserWarning("Another storage transfer is already in progress.")
         return
     end
@@ -476,8 +474,7 @@ function this.DepositGuildBankPartial(sourceSlot, amount, sourceCount)
 end
 
 function this.WithdrawGuildBankPartial(sourceSlot, requestedAmount, sourceCount)
-    if groupTransfer or SharedTransferIsActive() or contextStorageWithdrawal or contextTransferWork
-        or this.AutoCategoryInvestigation.IsRunning() then
+    if groupTransfer or SharedTransferIsActive() or contextStorageWithdrawal or contextTransferWork then
         this.Utils.UserWarning("Another storage transfer is already in progress.")
         return
     end
@@ -528,6 +525,8 @@ function this.WithdrawGuildBankPartial(sourceSlot, requestedAmount, sourceCount)
         function(eventCode, bagId)
             OnGuildBankPartialWithdrawalInventoryUpdate(operation, eventCode, bagId)
         end)
+    EVENT_MANAGER:AddFilterForEvent(operation.eventId, EVENT_INVENTORY_SINGLE_SLOT_UPDATE,
+        REGISTER_FILTER_BAG_ID, BAG_BACKPACK)
 
     zo_callLater(function()
         if guildBankPartialWithdrawal == operation and operation.waitingForWithdrawal then
@@ -1494,7 +1493,7 @@ function this.OnBankOpened(eventCode, bankType)
 end
 
 function this.StowContextItem(sourceSlot, amount, sourceCount, expectedItemLink, gemmableConfirmed)
-    if groupTransfer or SharedTransferIsActive() or contextTransferWork or this.AutoCategoryInvestigation.IsRunning() then
+    if groupTransfer or SharedTransferIsActive() or contextTransferWork then
         this.Utils.UserWarning("Another storage transfer is already in progress.")
         return
     end
@@ -1547,7 +1546,7 @@ end
 
 --- Context Menu single-item or bulk transfer helper
 function this.TransferContextItem(sourceBag, sourceSlot, amount, expectedSourceCount, expectedItemLink)
-    if groupTransfer or SharedTransferIsActive() or contextTransferWork or this.AutoCategoryInvestigation.IsRunning() then
+    if groupTransfer or SharedTransferIsActive() or contextTransferWork then
         this.Utils.UserWarning("Another storage transfer is already in progress.")
         return
     end

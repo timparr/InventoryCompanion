@@ -1252,8 +1252,6 @@ local function RegisterPlugin()
                     .. tostring(ruleKey))
             end
             if itemLink == "" then
-                -- Temporary evidence hook; remove it with the bank investigation.
-                this.AutoCategoryInvestigation.RecordEmptyLink(bagId, slotIndex, ruleKey)
                 local now = GetGameTimeMilliseconds()
                 if now >= nextEmptyLinkEventAt then
                     nextEmptyLinkEventAt = now + 1000

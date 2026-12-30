@@ -184,23 +184,6 @@ local function RegisterProfileCopyDialog()
     })
 end
 
-local function RegisterTemporaryInvestigationDialog()
-    ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_AUTOCATEGORY_INVESTIGATION", {
-        gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
-        title = { text = "AutoCategory Bank Investigation" },
-        mainText = { text = function(dialog)
-            local work = dialog.data
-            return "Move " .. work.link .. " from your backpack to an empty bank slot, then attempt to return it? "
-                .. "The test records inventory and AutoCategory diagnostics. If a move fails or is interrupted, "
-                .. "the item may remain in the bank."
-        end },
-        buttons = {
-            { text = "Start", callback = function(dialog) this.AutoCategoryInvestigation.Start(dialog.data) end },
-            { text = SI_DIALOG_CANCEL },
-        },
-    })
-end
-
 local function RegisterFCOTestGroupDialogs()
     ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_CONFIRM_ADD_FCO_TEST_GROUPS", {
         gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
@@ -379,7 +362,6 @@ end
 function this.CreateSettingsPanel()
     RegisterProfileCopyDialog()
     RegisterTTCDialogs()
-    RegisterTemporaryInvestigationDialog()
     RegisterFCOTestGroupDialogs()
     local LAM = LibAddonMenu2
     local panelName = this.Utils.DisplayName()
