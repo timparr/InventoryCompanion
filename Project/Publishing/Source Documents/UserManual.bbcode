@@ -151,7 +151,7 @@ Known full-inventory updates, including bulk restacking, invalidate the slot-onl
 
 The Debug Key does not run the long tracker benchmark. To run it explicitly, use [B]/ictrackperf[/B], or [B]/ictest trackerperf[/B] to include it in a saved test report. The benchmark performs 3,000 scans and may significantly reduce frame rate until it finishes.
 
-The Debug Key and [B]/ictest[/B] also report named [B]Acceptance FCO[/B], [B]Acceptance editor[/B], [B]Acceptance F16[/B] and [B]Acceptance evidence[/B] checks. These exercise marker matching and editing, reset, private profile copies and cleanup, draft departure, bulk resyncs and protected evidence using isolated synthetic state. They do not mark items, transfer inventory, edit your groups or clear your diagnostics. Live FCO marker metadata and a backpack slot are checked read-only; missing optional prerequisites are [B]WARN[/B], not PASS. Only the usual completed test report is saved. These checks do not certify visual rendering, actual mark-change event delivery or logout persistence.
+The Debug Key and [B]/ictest[/B] run read-only checks on your real inventory and on the AutoCategory integration. They do not mark or move items, edit your groups or clear your diagnostics, and only the test report is saved.
 
 [SIZE="4"][B]Use account-wide or character-specific settings[/B][/SIZE]
 
