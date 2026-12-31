@@ -1026,10 +1026,6 @@ function integration.OnRuleMutation(kind, ruleKey)
         assert(rule ~= nil, "Pattern mutation references an unknown Inventory Companion group: "
             .. tostring(ruleKey))
     end
-    if kind == "participation" then
-        integration.ProjectAutoCategory()
-        return
-    end
     ScheduleReconcile(kind == "patterns")
 end
 
