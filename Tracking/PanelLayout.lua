@@ -42,6 +42,7 @@ local NORMAL = "Layout_NoScene"
 local SNAP_DISTANCE = 12
 local SNAP_GAP = 5
 local SETTINGS_RIGHT_CLEARANCE = 8
+local Intersects, Clamp = LibTimsUtilities.Geometry.Intersects, LibTimsUtilities.Geometry.Clamp
 
 local function CopyPosition(position)
     return { offsetX = position.offsetX, offsetY = position.offsetY }
@@ -58,15 +59,6 @@ local function SameGeometry(previous, current)
         if previous[index] ~= value then return false end
     end
     return true
-end
-
-local function Intersects(a, b, padding)
-    return a.x < b.x + b.width + padding and a.x + a.width + padding > b.x
-        and a.y < b.y + b.height + padding and a.y + a.height + padding > b.y
-end
-
-local function Clamp(value, size, maximum)
-    return math.max(0, math.min(value, math.max(0, maximum - size)))
 end
 
 -- Pure geometry entry point, also used by the isolated placement tests.

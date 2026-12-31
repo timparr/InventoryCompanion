@@ -11,9 +11,7 @@ local copyContextCombo
 
 local ROW_HEIGHT = 32
 
-local function EscapeEsoMarkup(value)
-    return value:gsub("|", "||")
-end
+local EscapeEsoMarkup = LibTimsUtilities.Text.EscapeEsoMarkup
 
 local function Window(name)
     return GetControl(InventoryCompanion_AutoCategoryWindow, name)

@@ -240,7 +240,7 @@ function integration.GetRecoveryMessage()
     return "|cFF4444|t24:24:EsoUI/Art/Miscellaneous/large_yellow_warning.dds|t "
         .. "AutoCategory integration needs attention.|r\n"
         .. "Synchronization has stopped to protect your data. Your groups and saved order are preserved.\n\n"
-        .. "Reason: " .. reason:gsub("|", "||")
+        .. "Reason: " .. LibTimsUtilities.Text.EscapeEsoMarkup(reason)
 end
 
 function integration.GetProblemRowsMessage()
@@ -252,7 +252,8 @@ function integration.GetProblemRowsMessage()
     local lines = { "Problematic assignments (" .. #records .. "):" }
     for _, record in ipairs(records) do
         lines[#lines + 1] = contextByKey[record.context].title .. ": "
-            .. record.line.name:gsub("|", "||") .. " [key=" .. record.ruleKey:gsub("|", "||") .. "]"
+            .. LibTimsUtilities.Text.EscapeEsoMarkup(record.line.name)
+            .. " [key=" .. LibTimsUtilities.Text.EscapeEsoMarkup(record.ruleKey) .. "]"
     end
     return table.concat(lines, "\n")
 end
@@ -2546,7 +2547,7 @@ function integration.ShowAssignmentRepair()
     local shown = #removed <= 5 and #removed or 3
     for index = 1, shown do
         local record = removed[index]
-        summary[#summary + 1] = contextByKey[record.context].title .. ": " .. record.line.name:gsub("|", "||")
+        summary[#summary + 1] = contextByKey[record.context].title .. ": " .. LibTimsUtilities.Text.EscapeEsoMarkup(record.line.name)
     end
     if #removed > shown then
         summary[#summary + 1] = "... and " .. (#removed - shown) .. " more."

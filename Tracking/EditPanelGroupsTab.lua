@@ -40,7 +40,7 @@ local function SanitizeGroupName(name)
     -- Strip control characters (\0-\31, \127)
     name = name:gsub("[%z\1-\31\127]", "")
     -- Escape pipes (| to ||) to prevent ESO formatting injection
-    name = name:gsub("|", "||")
+    name = LibTimsUtilities.Text.EscapeEsoMarkup(name)
     return name
 end
 
