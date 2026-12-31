@@ -2089,7 +2089,6 @@ function integration.SetEntryIncluded(reference, contextKey, included)
             "Only ordinary IC groups can participate")
     else
         assert(reference:sub(1, 3) == "ac:" and contextByKey[contextKey], "Invalid native AC inclusion reference")
-        local contextOrder = order.contexts[contextKey]
         local present = false
         for _, assignment in ipairs(AutoCategory.saved.bags[contextByKey[contextKey].bagType()].rules) do
             if assignment.icOwned ~= true and "ac:" .. assignment.name == reference then present = true; break end

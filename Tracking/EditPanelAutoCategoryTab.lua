@@ -6,7 +6,6 @@ local selectionProfile
 local scrollAfterMove
 local context = "backpack"
 local mode = "display"
-local contextCombo
 local copyContextCombo
 
 local ROW_HEIGHT = 32
@@ -104,8 +103,7 @@ local function ConfigureCombo(containerName, selected, select)
 end
 
 local function ConfigureToolbar()
-    local topBar = Window("TopActionBar")
-    contextCombo = ConfigureCombo("ContextMode", context, function(value)
+    ConfigureCombo("ContextMode", context, function(value)
         context = value
         selectedReferences = {}
         this.RefreshAutoCategoryEditor()
