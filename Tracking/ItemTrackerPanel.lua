@@ -610,7 +610,7 @@ local function ProcessGroupsAndMembers(sortedGroupNames, activeRules, snapshot, 
             local colorDef = GetItemQualityColor(math.max(0, highestQuality))
             local groupTitle = ruleData.displayName or ruleName
             local displayName = colorDef and colorDef:Colorize(groupTitle) or groupTitle
-            local manualIcon = this.SettingsVersion >= 17 and not ruleData.iconAutomatic and ruleData.icon
+            local manualIcon = not ruleData.iconAutomatic and ruleData.icon
 
             local groupHeader = {
                 link = displayName,
@@ -1137,9 +1137,7 @@ local function ApplyBoundedPosition(oldLeft, oldTop)
     this.PanelLayout.UpdateVisibility()
 end
 
-local StartSlicedTrackerRefresh = this.TrackingSnapshot.StartSlicedTrackerRefresh
 local CancelPendingIncrementalRender = this.TrackingSnapshot.CancelPendingIncrementalRender
-local CancelPendingTrackerSlotUpdates = this.TrackingSnapshot.CancelPendingTrackerSlotUpdates
 
 local function RenderTrackerDisplayList(items, rules, reason, targetGroup, layoutActions)
     CancelPendingIncrementalRender()
@@ -1231,8 +1229,7 @@ function this.SetItemTrackerPanelVisible(visible)
     assert(type(visible) == "boolean", "Tracker visibility must be a boolean")
     this.GetPanelSettings("Tracker").showTrackedItemsPanel = visible
     this.RefreshItemTrackerPanel()
-    if this.SettingsVersion >= 17 then this.TrackingSnapshot.UpdateConsumers()
-    else this.StartTrackerMarkerPolling() end
+    this.TrackingSnapshot.UpdateConsumers()
     this.UpdateEventRegistry()
 end
 
@@ -1241,101 +1238,31 @@ function this.ToggleItemTrackerPanel()
 end
 
 function this.RefreshItemTrackerPanel(reason, targetGroup)
-    if reason == "inventory" and snapshotState.slicedTrackerJob then return end
-    if reason ~= "inventory" then snapshotState.lastInventoryRenderAt = nil end
+    snapshotState.lastInventoryRenderAt = nil
     local titleSize = this.GetPanelSettings("Tracker").trackerTitleSize
     InventoryCompanion_ItemTrackerFloatTitle:SetFont(string.format("%s|%d|soft-shadow-thin",
         ZoFontGame:GetFontInfo(), titleSize))
     InventoryCompanion_ItemTrackerFloatEditIcon:SetDimensions(titleSize, titleSize)
     InventoryCompanion_ItemTrackerFloatSettingsIcon:SetDimensions(titleSize, titleSize)
     if this.GetPanelSettings("Tracker").showTrackedItemsPanel == false then
-        if this.SettingsVersion < 17 then
-            this.CancelSlicedTrackerRefresh()
-            CancelPendingTrackerSlotUpdates()
-        end
         InventoryCompanion_ItemTrackerFloat:SetHidden(true)
         this.PanelLayout.UpdateVisibility()
-        if this.SettingsVersion >= 17 then
-            this.TrackingSnapshot.UpdateConsumers()
-            this.RefreshCurrencyPanel()
-        end
+        this.TrackingSnapshot.UpdateConsumers()
+        this.RefreshCurrencyPanel()
         return
     end
 
-    if this.SettingsVersion >= 17 then
-        if reason == "inventory" then
-            this.TrackingSnapshot.RequestRefresh()
-            return
+    local snapshot = this.TrackingSnapshot.GetSnapshot()
+    if not snapshot then
+        if (reason == "expand" or reason == "collapse" or reason == "settings")
+            and not this.TrackingSnapshot.DeferTrackerLayout(reason, targetGroup) then
+            this.TrackingSnapshot.RequestRefresh(reason, targetGroup)
+        elseif reason ~= "expand" and reason ~= "collapse" and reason ~= "settings" then
+            this.TrackingSnapshot.UpdateConsumers(reason, targetGroup)
         end
-        local snapshot = this.TrackingSnapshot.GetSnapshot()
-        if not snapshot then
-            if (reason == "expand" or reason == "collapse" or reason == "settings")
-                and not this.TrackingSnapshot.DeferTrackerLayout(reason, targetGroup) then
-                this.TrackingSnapshot.RequestRefresh(reason, targetGroup)
-            elseif reason ~= "expand" and reason ~= "collapse" and reason ~= "settings" then
-                this.TrackingSnapshot.UpdateConsumers(reason, targetGroup)
-            end
-            this.RefreshCurrencyPanel()
-            return
-        end
-        this.RenderTrackerSnapshot(snapshot, this.GetActiveTrackedRules(), this.GetActiveTrackedItems(),
-            this.GetPanelSettings("Tracker").showEmptyTrackedItems ~= false, reason, targetGroup)
+        this.RefreshCurrencyPanel()
         return
     end
-
-    if reason == "inventory" then
-        this.CancelSlicedTrackerRefresh()
-        StartSlicedTrackerRefresh(reason, targetGroup)
-        return
-    end
-    this.CancelSlicedTrackerRefresh()
-    CancelPendingTrackerSlotUpdates()
-    local scanStarted = GetGameTimeMilliseconds()
-    local oldLeft, oldTop = GetTrackerCoordinates()
-    HideAllTrackerRows()
-
-    local context, revision = this.GetTrackerContext()
-    local contextChanged = not previousLayout or previousLayout.context ~= context
-        or previousLayout.revision ~= revision
-    if contextChanged then previousLayout = nil end
-    local _, scrollOffset = GetRowsContainer().scroll:GetScrollOffsets()
-    if contextChanged then scrollOffset = 0 end
-    local items, rules = this.GetTrackerDisplayList()
-    local scanFinished = GetGameTimeMilliseconds()
-    if #items == 0 then
-        items = { { link = "|c888888No tracked items in backpack|r", count = 0,
-            icon = "EsoUI/Art/Buttons/edit_up.dds", isEmpty = true } }
-    end
-    local budget = math.min(this.GetPanelSettings("Tracker").trackerMaxRows,
-        math.max(1, math.floor((GuiRoot:GetHeight() - InventoryCompanion_ItemTrackerFloatTitle:GetHeight() - 12) / 24)))
-    local model = BuildLayoutModel(items, rules)
-    -- Single-line row totals are a lower bound: an overflowing selection cannot fit wrapped.
-    local expanded, collapsed = ChooseLayout(model, previousLayout, reason, targetGroup, budget)
-    local selected = SelectRows(model, expanded)
-    local wrapped = false
-    if this.GetPanelSettings("Tracker").wrapTrackedItemNames == true and not collapsed and #selected <= budget then
-        MeasureWrappedRows(selected)
-        local units = 0
-        for _, item in ipairs(selected) do units = units + item.rowUnits end
-        wrapped = units <= budget
-    end
-    for _, name in ipairs(model.order) do
-        model.groups[name].expanded = expanded[name]
-    end
-    local contentHeight = RenderPopulatedRows(selected, wrapped)
-    local target = nil
-    for index, item in ipairs(selected) do
-        if item.isGroup then
-            if reason == "expand" and item.ruleName == targetGroup then target = trackerRows[index] end
-        end
-    end
-    ApplyViewport(contentHeight, budget, wrapped, scrollOffset, target)
-    model.context, model.revision, model.budget = context, revision, budget
-    previousLayout = model
-    ApplyBoundedPosition(oldLeft, oldTop)
-    this.DiagnosticLog.Sample("trackerRefresh", {
-        reason = tostring(reason), scanMs = scanFinished - scanStarted,
-        renderMs = GetGameTimeMilliseconds() - scanFinished, rows = #items,
-        bankOpen = IsBankOpen(),
-    })
+    this.RenderTrackerSnapshot(snapshot, this.GetActiveTrackedRules(), this.GetActiveTrackedItems(),
+        this.GetPanelSettings("Tracker").showEmptyTrackedItems ~= false, reason, targetGroup)
 end

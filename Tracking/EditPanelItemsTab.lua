@@ -360,7 +360,7 @@ OpenRowOptions = function(row, entry, kind, refreshCallback)
             { "None", { { "notifyChat", false }, { "notifyHud", false } } },
         }
     else
-        assert(entry.isRule and this.SettingsVersion >= 17, "Grouping choices require a schema-17 group")
+        assert(entry.isRule, "Grouping choices require a group")
         fields = {
             { "Grouped", "grouped" },
             { "Not grouped", "ungrouped" },
@@ -415,13 +415,7 @@ local function ConfigureRowClickHandlers(row, entry, refreshCallback)
     GetControl(row, "Notify"):SetHandler("OnClicked", function() OpenRowOptions(row, entry, "Notify", refreshCallback) end)
     GetControl(row, "Grouping"):SetHandler("OnClicked", function()
         assert(entry.isRule, "Grouping is only editable on group rows")
-        if this.SettingsVersion >= 17 then
-            OpenRowOptions(row, entry, "Grouping", refreshCallback)
-            return
-        end
-        local display = this.ResolveItemDisplay(ResolveEntryData(entry).display)
-        this.CloseItemRowOptions()
-        SetEntryFlags(entry, { { "group", not display.group } }, refreshCallback)
+        OpenRowOptions(row, entry, "Grouping", refreshCallback)
     end)
 end
 

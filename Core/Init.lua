@@ -110,7 +110,7 @@ local function Initialize()
     this.InitializeItemTransfersPanel()
     this.CreateSettingsPanel()
     this.PanelLayout.CompleteInitialization()
-    if this.SettingsVersion >= 17 then this.TrackingSnapshot.UpdateConsumers() end
+    this.TrackingSnapshot.UpdateConsumers()
     this.UpdateEventRegistry()
 
     this.state.isLoaded = true

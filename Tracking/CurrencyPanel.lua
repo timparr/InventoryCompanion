@@ -139,33 +139,6 @@ local function GetCurrencyPreference(currencyType, create)
     return preference
 end
 
-local function IsValidOrder(value)
-    return type(value) == "number" and value > 0 and value < math.huge and value == math.floor(value)
-end
-
--- Malformed preference fields are also persisted input: report them and use the documented
--- defaults (discovery order and visible) rather than allowing one bad field to break the panel.
-local function GetResourceOrder(entry)
-    local preference
-    if entry.kind == "currency" then
-        local currencyPreference = GetCurrencyPreference(entry.currencyType, false)
-        if currencyPreference and currencyPreference.order ~= nil then
-            if not IsValidOrder(currencyPreference.order) then
-                WarnMalformedPreference("resource order for currency:" .. tostring(entry.currencyType) .. " must be a positive integer")
-            else
-                return currencyPreference.order
-            end
-        end
-        preference = GetCurrencyLocationPreference(entry.currencyType, entry.location, false)
-    else
-        preference = GetCapacityPreference(entry.resourceKey, false)
-    end
-    if preference and preference.order ~= nil and not IsValidOrder(preference.order) then
-        WarnMalformedPreference("resource order for " .. entry.key .. " must be a positive integer")
-    end
-    return preference and IsValidOrder(preference.order) and preference.order or nil
-end
-
 local function IsResourceVisible(entry)
     if entry.kind == "currency" then
         local preference = GetCurrencyLocationPreference(entry.currencyType, entry.location, false)
@@ -250,36 +223,25 @@ local function GetResourceEntries()
         })
     end
 
-    local summaryIndices
-    if this.SettingsVersion >= 17 then
-        local order = this.GetPanelSettings("Currency").summaryOrder
-        summaryIndices = {}
-        for index, key in ipairs(order) do summaryIndices[key] = index end
-        for _, entry in ipairs(entries) do
-            local key = entry.kind == "currency" and "currency:" .. tostring(entry.currencyType) or entry.key
-            if summaryIndices[key] == nil then
-                order[#order + 1] = key
-                summaryIndices[key] = #order
-            end
+    local order = this.GetPanelSettings("Currency").summaryOrder
+    local summaryIndices = {}
+    for index, key in ipairs(order) do summaryIndices[key] = index end
+    for _, entry in ipairs(entries) do
+        local key = entry.kind == "currency" and "currency:" .. tostring(entry.currencyType) or entry.key
+        if summaryIndices[key] == nil then
+            order[#order + 1] = key
+            summaryIndices[key] = #order
         end
     end
     for _, entry in ipairs(entries) do
-        if summaryIndices then
-            local key = entry.kind == "currency" and "currency:" .. tostring(entry.currencyType) or entry.key
-            entry.order = assert(summaryIndices[key], "Missing Summary order reference: " .. key)
-        else
-            entry.order = GetResourceOrder(entry)
-        end
+        local key = entry.kind == "currency" and "currency:" .. tostring(entry.currencyType) or entry.key
+        entry.order = assert(summaryIndices[key], "Missing Summary order reference: " .. key)
         entry.isVisible = IsResourceVisible(entry)
     end
 
     table.sort(entries, function(left, right)
-        if left.order and right.order and left.order ~= right.order then
+        if left.order ~= right.order then
             return left.order < right.order
-        elseif left.order ~= nil and right.order == nil then
-            return true
-        elseif left.order == nil and right.order ~= nil then
-            return false
         elseif left.discoveryIndex ~= right.discoveryIndex then
             return left.discoveryIndex < right.discoveryIndex
         end
@@ -302,7 +264,6 @@ end
 
 local function GetSummaryEntries(entries)
     entries = entries or this.GetCurrencyPanelResourceEntries()
-    if this.SettingsVersion < 17 then return entries end
     local order = this.GetPanelSettings("Currency").summaryOrder
     local indices = {}
     for index, key in ipairs(order) do indices[key] = index end
@@ -650,39 +611,23 @@ local function GetResourceSettingsRows(entries)
 end
 
 local function SaveSettingsRowOrder(shownRows)
-    if this.SettingsVersion >= 17 then
-        local order = this.GetPanelSettings("Currency").summaryOrder
-        local selected = {}
-        for _, row in ipairs(shownRows) do
-            assert(not selected[row.key], "Duplicate Summary order row: " .. row.key)
-            selected[row.key] = true
-        end
-        local index, candidate = 1, {}
-        for position, key in ipairs(order) do
-            if selected[key] then
-                candidate[position] = shownRows[index].key
-                index = index + 1
-            else
-                candidate[position] = key
-            end
-        end
-        assert(index == #shownRows + 1, "Summary order is missing a shown row")
-        this.GetPanelSettings("Currency").summaryOrder = candidate
-        return
+    local order = this.GetPanelSettings("Currency").summaryOrder
+    local selected = {}
+    for _, row in ipairs(shownRows) do
+        assert(not selected[row.key], "Duplicate Summary order row: " .. row.key)
+        selected[row.key] = true
     end
-    for index, row in ipairs(shownRows) do
-        if row.kind == "currency" then
-            local preference = GetCurrencyPreference(row.currencyType, true)
-            preference.order = index
-            for _, entry in ipairs(row.entries) do
-                local locationPreference = GetCurrencyLocationPreference(entry.currencyType, entry.location, false)
-                if locationPreference then locationPreference.order = nil end
-            end
+    local index, candidate = 1, {}
+    for position, key in ipairs(order) do
+        if selected[key] then
+            candidate[position] = shownRows[index].key
+            index = index + 1
         else
-            local preference = GetCapacityPreference(row.entries[1].resourceKey, true)
-            preference.order = index
+            candidate[position] = key
         end
     end
+    assert(index == #shownRows + 1, "Summary order is missing a shown row")
+    this.GetPanelSettings("Currency").summaryOrder = candidate
 end
 
 local function MoveResource(rowKey, direction)
@@ -1573,7 +1518,7 @@ function this.SetCurrencyPanelEnabled(enabled)
     assert(type(enabled) == "boolean", "Currency panel visibility must be boolean")
     this.GetPanelSettings("Currency").showCurrencyPanel = enabled
     this.RefreshCurrencyPanel()
-    if this.SettingsVersion >= 17 then this.TrackingSnapshot.UpdateConsumers() end
+    this.TrackingSnapshot.UpdateConsumers()
     this.UpdateEventRegistry()
 end
 
@@ -1988,7 +1933,7 @@ function this.RefreshCurrencyPanel()
     local container = InventoryCompanion_CurrencyFloatContainer
 
     local resourceEntries = GetSummaryEntries()
-    if this.SettingsVersion >= 17 then UpdateCurrencyGridColumnLimit(resourceEntries) end
+    UpdateCurrencyGridColumnLimit(resourceEntries)
     hasVisibleCurrencies = false
     hasCurrencyResourcesToTrack = false
     hasVisibleCapacities = false

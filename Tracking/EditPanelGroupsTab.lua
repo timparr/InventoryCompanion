@@ -947,77 +947,75 @@ local function PopulateSingleGroupPane(activeRules)
     local ruleData = activeRules[selectedGroupName]
     local displayName = ruleData.displayName
     local iconSettings = GetControl(rightPane, "IconSettings")
-    iconSettings:SetHidden(this.SettingsVersion < 17)
-    if this.SettingsVersion >= 17 then
-        local automatic, choose, preview = GetControl(iconSettings, "Automatic"),
-            GetControl(iconSettings, "Choose"), GetControl(iconSettings, "Preview")
-        local automaticLabel = GetControl(iconSettings, "AutomaticLabel")
-        this.ConfigureFlatEditorButton(choose)
-        local checked = ruleData.iconAutomatic and iconDraftGroup ~= selectedGroupName
-        ZO_CheckButton_SetCheckState(automatic, checked)
-        choose:SetEnabled(not checked)
-        this.SetFlatEditorButtonCurrent(choose, not checked and ruleData.icon ~= nil)
-        preview:SetHidden(checked or ruleData.icon == nil)
-        if not checked and ruleData.icon then
-            preview:SetTexture(ruleData.icon)
-            if ruleData.iconColor then preview:SetColor(unpack(ruleData.iconColor))
-            else preview:SetColor(1, 1, 1, 1) end
-        end
-        local groupKey, profile = selectedGroupName, this.GetSettingsProfile()
-        local function RefreshIcon()
-            if not this.TrackingSnapshot.GetSnapshot() then
-                this.TrackingSnapshot.RequestRefresh()
-            end
-            this.RefreshItemTrackerPanel()
-            this.TrackingSnapshot.UpdateConsumers()
-            this.RefreshCurrencyPanel()
-            this.UpdateEventRegistry()
-            this.RefreshGroupsEditor()
-        end
-        local function SetAutomatic(enabled)
-            assert(selectedGroupName == groupKey and this.GetSettingsProfile() == profile,
-                "Group icon action targets a previous selection")
-            local current = assert(this.GetRuntimeRules()[groupKey], "Group icon target disappeared")
-            iconDraftGroup, iconDraftProfile = nil, nil
-            if not enabled and current.icon == nil then
-                iconDraftGroup, iconDraftProfile = groupKey, profile
-                this.RefreshGroupsEditor()
-            elseif current.iconAutomatic == enabled then
-                this.RefreshGroupsEditor()
-            else
-                this.SetRuleIconAutomatic(groupKey, enabled)
-                RefreshIcon()
-            end
-        end
-        ZO_CheckButton_SetToggleFunction(automatic, function(_, enabled) SetAutomatic(enabled) end)
-        automaticLabel:SetHandler("OnMouseDown", function() SetAutomatic(not checked) end)
-        choose:SetHandler("OnClicked", function()
-            assert(selectedGroupName == groupKey and this.GetSettingsProfile() == profile,
-                "Group icon action targets a previous selection")
-            local current = assert(this.GetRuntimeRules()[groupKey], "Group icon target disappeared")
-            assert(not current.iconAutomatic or iconDraftGroup == groupKey and iconDraftProfile == profile,
-                "Choose icon is disabled in automatic mode")
-            LibTimsUtilities.IconPicker.Open(InventoryCompanion_GroupsWindow, "Select Group Icon",
-                current.icon, current.iconColor, function(icon, color)
-                assert(selectedGroupName == groupKey and this.GetSettingsProfile() == profile,
-                    "Group icon selection targets a previous selection")
-                iconPickerGroup, iconPickerProfile = nil, nil
-                iconDraftGroup, iconDraftProfile = nil, nil
-                this.SetRuleIcon(groupKey, icon, color)
-                RefreshIcon()
-            end, function()
-                iconPickerGroup, iconPickerProfile = nil, nil
-                if iconDraftGroup == groupKey and iconDraftProfile == profile then
-                    iconDraftGroup, iconDraftProfile = nil, nil
-                    if selectedGroupName == groupKey and this.GetSettingsProfile() == profile then
-                        this.RefreshGroupsEditor()
-                    end
-                end
-            end)
-            -- Only now is the picker ours: Open fails while another addon has it open.
-            iconPickerGroup, iconPickerProfile = groupKey, profile
-        end)
+    iconSettings:SetHidden(false)
+    local automatic, choose, preview = GetControl(iconSettings, "Automatic"),
+        GetControl(iconSettings, "Choose"), GetControl(iconSettings, "Preview")
+    local automaticLabel = GetControl(iconSettings, "AutomaticLabel")
+    this.ConfigureFlatEditorButton(choose)
+    local checked = ruleData.iconAutomatic and iconDraftGroup ~= selectedGroupName
+    ZO_CheckButton_SetCheckState(automatic, checked)
+    choose:SetEnabled(not checked)
+    this.SetFlatEditorButtonCurrent(choose, not checked and ruleData.icon ~= nil)
+    preview:SetHidden(checked or ruleData.icon == nil)
+    if not checked and ruleData.icon then
+        preview:SetTexture(ruleData.icon)
+        if ruleData.iconColor then preview:SetColor(unpack(ruleData.iconColor))
+        else preview:SetColor(1, 1, 1, 1) end
     end
+    local groupKey, profile = selectedGroupName, this.GetSettingsProfile()
+    local function RefreshIcon()
+        if not this.TrackingSnapshot.GetSnapshot() then
+            this.TrackingSnapshot.RequestRefresh()
+        end
+        this.RefreshItemTrackerPanel()
+        this.TrackingSnapshot.UpdateConsumers()
+        this.RefreshCurrencyPanel()
+        this.UpdateEventRegistry()
+        this.RefreshGroupsEditor()
+    end
+    local function SetAutomatic(enabled)
+        assert(selectedGroupName == groupKey and this.GetSettingsProfile() == profile,
+            "Group icon action targets a previous selection")
+        local current = assert(this.GetRuntimeRules()[groupKey], "Group icon target disappeared")
+        iconDraftGroup, iconDraftProfile = nil, nil
+        if not enabled and current.icon == nil then
+            iconDraftGroup, iconDraftProfile = groupKey, profile
+            this.RefreshGroupsEditor()
+        elseif current.iconAutomatic == enabled then
+            this.RefreshGroupsEditor()
+        else
+            this.SetRuleIconAutomatic(groupKey, enabled)
+            RefreshIcon()
+        end
+    end
+    ZO_CheckButton_SetToggleFunction(automatic, function(_, enabled) SetAutomatic(enabled) end)
+    automaticLabel:SetHandler("OnMouseDown", function() SetAutomatic(not checked) end)
+    choose:SetHandler("OnClicked", function()
+        assert(selectedGroupName == groupKey and this.GetSettingsProfile() == profile,
+            "Group icon action targets a previous selection")
+        local current = assert(this.GetRuntimeRules()[groupKey], "Group icon target disappeared")
+        assert(not current.iconAutomatic or iconDraftGroup == groupKey and iconDraftProfile == profile,
+            "Choose icon is disabled in automatic mode")
+        LibTimsUtilities.IconPicker.Open(InventoryCompanion_GroupsWindow, "Select Group Icon",
+            current.icon, current.iconColor, function(icon, color)
+            assert(selectedGroupName == groupKey and this.GetSettingsProfile() == profile,
+                "Group icon selection targets a previous selection")
+            iconPickerGroup, iconPickerProfile = nil, nil
+            iconDraftGroup, iconDraftProfile = nil, nil
+            this.SetRuleIcon(groupKey, icon, color)
+            RefreshIcon()
+        end, function()
+            iconPickerGroup, iconPickerProfile = nil, nil
+            if iconDraftGroup == groupKey and iconDraftProfile == profile then
+                iconDraftGroup, iconDraftProfile = nil, nil
+                if selectedGroupName == groupKey and this.GetSettingsProfile() == profile then
+                    this.RefreshGroupsEditor()
+                end
+            end
+        end)
+        -- Only now is the picker ours: Open fails while another addon has it open.
+        iconPickerGroup, iconPickerProfile = groupKey, profile
+    end)
 
     if selectedGroupName == "miscellaneous" then
         titleLabel:SetText(string.format("Group Name: %s (Special Group)", displayName))

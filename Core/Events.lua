@@ -13,16 +13,16 @@ local refreshQueue = LibTimsUtilities.CreateRefreshQueue(500)
 ------------------------------------------------------------------
 local function ShouldListenOpenBank()
     return this.accountWide.autoMergeChests ~= false
-        or this.SettingsVersion >= 17 and this.TrackingSnapshot.HasConsumers()
+        or this.TrackingSnapshot.HasConsumers()
 end
 
 local function ShouldListenCloseBank()
-    return this.SettingsVersion >= 17 and this.TrackingSnapshot.HasConsumers()
+    return this.TrackingSnapshot.HasConsumers()
 end
 
 local function ShouldListenSlotUpdate()
     local showMeters   = this.HasVisibleProgressBars()
-    local showTracker  = this.SettingsVersion >= 17 and this.TrackingSnapshot.HasConsumers()
+    local showTracker  = this.TrackingSnapshot.HasConsumers()
         or this.GetPanelSettings("Tracker").showTrackedItemsPanel ~= false
     local showCapacity = this.HasVisibleCapacityResources()
 
@@ -31,7 +31,7 @@ local function ShouldListenSlotUpdate()
 end
 
 local function ShouldListenFullInventoryUpdate()
-    return this.SettingsVersion >= 17 and this.TrackingSnapshot.HasConsumers()
+    return this.TrackingSnapshot.HasConsumers()
         or this.GetPanelSettings("Tracker").showTrackedItemsPanel ~= false
 end
 
@@ -59,7 +59,7 @@ local function OnBankOpened(eventCode, bankType)
         this.OnBankOpened(eventCode, bankType)
     end
 
-    if this.SettingsVersion >= 17 and this.TrackingSnapshot.HasConsumers() then
+    if this.TrackingSnapshot.HasConsumers() then
         this.TrackingSnapshot.RequestRefresh()
     end
 end
@@ -83,10 +83,8 @@ local function OnInventorySlotUpdate(eventCode, bagId, slotIndex, isNewItem, ite
         this.NotifyLiveCapacityChanges(nil, eventKind, stackCountChange)
     end
 
-    if this.SettingsVersion >= 17 and this.TrackingSnapshot.HasConsumers() then
+    if this.TrackingSnapshot.HasConsumers() then
         this.TrackingSnapshot.QueueSlotUpdate(bagId, slotIndex)
-    elseif this.SettingsVersion < 17 and this.GetPanelSettings("Tracker").showTrackedItemsPanel ~= false then
-        this.QueueTrackerSlotUpdate(bagId, slotIndex)
     end
 
     if this.HasVisibleCapacityResources() then
@@ -103,10 +101,8 @@ local function OnInventorySlotUpdate(eventCode, bagId, slotIndex, isNewItem, ite
 end
 
 local function OnFullInventoryUpdate()
-    if this.SettingsVersion >= 17 and this.TrackingSnapshot.HasConsumers() then
+    if this.TrackingSnapshot.HasConsumers() then
         this.TrackingSnapshot.NoteFullInventoryUpdate()
-    elseif this.SettingsVersion < 17 and this.GetPanelSettings("Tracker").showTrackedItemsPanel ~= false then
-        this.NoteTrackerFullInventoryUpdate()
     end
 end
 
@@ -246,7 +242,7 @@ end
 EVENT_MANAGER:RegisterForEvent(this.Name .. "_Event_PlayerActivated", EVENT_PLAYER_ACTIVATED, function()
     if this.state and this.state.isLoaded then
         this.BeginCurrencyNotificationSuppression()
-        if this.SettingsVersion >= 17 and this.TrackingSnapshot.HasConsumers() then
+        if this.TrackingSnapshot.HasConsumers() then
             this.TrackingSnapshot.RequestRefresh()
         end
     end
