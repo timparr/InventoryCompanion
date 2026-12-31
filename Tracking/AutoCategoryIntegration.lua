@@ -945,37 +945,6 @@ function integration.Fail(failure, traceback)
     end
 end
 
-function integration.PreflightSavedDataCleanup()
-    if AutoCategory == nil then return nil end
-    CheckExternalShape(AutoCategory)
-    local removals = { templates = {} }
-    for _, profileName in ipairs({ "acctSaved", "charSaved" }) do
-        local profile = AutoCategory[profileName]
-        assert(type(profile.bags) == "table",
-            "AutoCategory " .. profileName .. " bag assignments are unavailable; no cleanup was performed")
-        for _, context in ipairs(contexts) do
-            local bag = profile.bags[context.bagType()]
-            assert(type(bag) == "table" and type(bag.rules) == "table",
-                "AutoCategory " .. profileName .. " assignments are unavailable for " .. context.title
-                    .. "; no cleanup was performed")
-            removals.templates[#removals.templates + 1] = { bag = bag, value = bag.icAssignmentTemplates }
-            for index, assignment in ipairs(bag.rules) do
-                assert(type(assignment) == "table", "AutoCategory assignment is malformed; no cleanup was performed")
-                if assignment.icOwned == true then
-                    removals[#removals + 1] = {
-                        profile = profile,
-                        rules = bag.rules,
-                        index = index,
-                        assignment = assignment,
-                        context = context,
-                    }
-                end
-            end
-        end
-    end
-    return removals
-end
-
 function integration.PreflightDeletedFCOGroups(keys)
     if AutoCategory == nil or next(keys) == nil then return {} end
     CheckExternalShape(AutoCategory)
@@ -1025,38 +994,6 @@ function integration.ApplyDeletedFCOGroups(removals)
             table.remove(removal.rules, removal.index)
         end
     end
-end
-
-function integration.ApplySavedDataCleanup(removals)
-    assert(type(removals) == "table", "AutoCategory cleanup preflight is required")
-    local byRules, changedActive, count = {}, {}, 0
-    for _, template in ipairs(removals.templates) do
-        assert(template.bag.icAssignmentTemplates == template.value,
-            "AutoCategory assignment templates changed after cleanup preflight; no cleanup was applied")
-    end
-    for _, removal in ipairs(removals) do
-        local current = removal.rules[removal.index]
-        assert(current == removal.assignment,
-            "AutoCategory assignments changed after cleanup preflight; no cleanup was applied")
-        byRules[removal.rules] = byRules[removal.rules] or {}
-        byRules[removal.rules][#byRules[removal.rules] + 1] = removal
-    end
-    for rules, entries in pairs(byRules) do
-        table.sort(entries, function(left, right) return left.index > right.index end)
-        for _, removal in ipairs(entries) do
-            assert(rules[removal.index] == removal.assignment,
-                "AutoCategory assignments changed during cleanup")
-            table.remove(rules, removal.index)
-            count = count + 1
-            if removal.profile.bags == AutoCategory.saved.bags then
-                changedActive[removal.context.key] = true
-            end
-        end
-    end
-    for _, template in ipairs(removals.templates) do template.bag.icAssignmentTemplates = nil end
-    if AutoCategory.Inited == true then RefreshContexts(AutoCategory, changedActive, true) end
-    SetStatus("disabled", "AutoCategory integration data was cleared for the selected Inventory Companion account.")
-    return count
 end
 
 local function ScheduleReconcile(refreshOnly)
