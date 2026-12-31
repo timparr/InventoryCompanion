@@ -329,73 +329,32 @@ local function CollectObstacles(key, window)
     return obstacles
 end
 
+-- Returns where a dropped panel should land. That is the same table when it can stay where it was dropped.
 SnapDrop = function(key, position, movingControl)
     local context, window = ResolveContext()
     if context ~= activeKey then return position end
+    -- First, as this can move Quick Transfers at a bank.
     local obstacles = window and CollectObstacles(context, window) or {}
-    local rect = Rectangle(movingControl, position)
-    local width, height = GuiRoot:GetWidth(), GuiRoot:GetHeight()
-    local targets, overlaps = {}, {}
-    local function AddTarget(control)
-        local target = Rectangle(control, { offsetX = control:GetLeft(), offsetY = control:GetTop() })
-        targets[#targets + 1] = target
-        if Intersects(rect, target, 0) then overlaps[#overlaps + 1] = target end
+    local others, keepFree = {}, {}
+    local function AddPanel(control)
+        others[#others + 1] = Rectangle(control, { offsetX = control:GetLeft(), offsetY = control:GetTop() })
     end
     for _, other in ipairs(order) do
         local control = panels[other]
-        if other ~= key and not control:IsHidden() then AddTarget(control) end
+        if other ~= key and not control:IsHidden() then AddPanel(control) end
     end
-    if storagePanel and storagePanel ~= movingControl and not storagePanel:IsHidden() then AddTarget(storagePanel) end
-    local clearingOverlap = #overlaps > 0
-    local best, bestPriority, bestDistance = position, 0, math.huge
-    local function Consider(dx, dy, priority)
-        local distance = dx * dx + dy * dy
-        if (distance == 0 and priority == 1)
-            or (not clearingOverlap and distance > SNAP_DISTANCE ^ 2) or priority < bestPriority
-            or (priority == bestPriority and distance >= bestDistance) then return end
-        local candidate = { x = rect.x + dx, y = rect.y + dy, width = rect.width, height = rect.height }
-        if candidate.x < 0 or candidate.y < 0 or candidate.x + rect.width > width
-            or candidate.y + rect.height > height then return end
-        for _, obstacle in ipairs(obstacles) do
-            if obstacle.control ~= movingControl and Intersects(candidate, obstacle, 0) then return end
-        end
-        for _, target in ipairs(targets) do
-            if Intersects(candidate, target, 0) then return end
-        end
-        best = distance == 0 and position or { offsetX = candidate.x, offsetY = candidate.y }
-        bestPriority, bestDistance = priority, distance
+    if storagePanel and storagePanel ~= movingControl and not storagePanel:IsHidden() then AddPanel(storagePanel) end
+    -- The library can't tell which rectangle is the panel being moved, and at a bank Quick Transfers is an obstacle itself.
+    for _, obstacle in ipairs(obstacles) do
+        if obstacle.control ~= movingControl then keepFree[#keepFree + 1] = obstacle end
     end
-    for _, target in ipairs(clearingOverlap and overlaps or targets) do
-        local x, y = target.x, target.y
-        local right, bottom = x + target.width, y + target.height
-        local dockX = { x - SNAP_GAP - rect.width - rect.x, right + SNAP_GAP - rect.x }
-        local dockY = { y - SNAP_GAP - rect.height - rect.y, bottom + SNAP_GAP - rect.y }
-        if clearingOverlap then
-            -- For an overlapping drop, choose the shortest clear move, without realigning the other axis.
-            for _, dx in ipairs(dockX) do Consider(dx, 0, 1) end
-            for _, dy in ipairs(dockY) do Consider(0, dy, 1) end
-        else
-            local alignX = { x - rect.x, right - rect.x - rect.width }
-            local alignY = { y - rect.y, bottom - rect.y - rect.height }
-            local gapX = math.max(x - rect.x - rect.width, rect.x - right, 0)
-            local gapY = math.max(y - rect.y - rect.height, rect.y - bottom, 0)
-            if gapY <= SNAP_DISTANCE then
-                for _, dx in ipairs(alignX) do Consider(dx, 0, 1) end
-            end
-            if gapX <= SNAP_DISTANCE then
-                for _, dy in ipairs(alignY) do Consider(0, dy, 1) end
-            end
-            for _, dx in ipairs(dockX) do
-                if gapY == 0 then Consider(dx, 0, 2) end
-                for _, dy in ipairs(alignY) do Consider(dx, dy, 3) end
-            end
-            for _, dy in ipairs(dockY) do
-                if gapX == 0 then Consider(0, dy, 2) end
-                for _, dx in ipairs(alignX) do Consider(dx, dy, 3) end
-            end
-        end
-    end
-    return best
+    local x, y = LibTimsUtilities.Geometry.SnapPanel(Rectangle(movingControl, position), {
+        panels = others, keepFree = keepFree,
+        screenWidth = GuiRoot:GetWidth(), screenHeight = GuiRoot:GetHeight(),
+        distance = SNAP_DISTANCE, gap = SNAP_GAP,
+    })
+    if x == position.offsetX and y == position.offsetY then return position end
+    return { offsetX = x, offsetY = y }
 end
 
 local function CaptureGeometry(obstacles)
