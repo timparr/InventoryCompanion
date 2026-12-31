@@ -2,8 +2,8 @@
 ## Title: InventoryCompanion - Auto Bank, Item Tracker & Set Manager
 ## Description: All-in-one inventory automation, item tracking, stack restocking, and gear set management.
 ## Author: @Tim-P
-## Version: 1.11.2
-## AddOnVersion: 11102
+## Version: 1.11.3
+## AddOnVersion: 11103
 ## SavedVariables: InventoryCompanion_SavedVariables InventoryCompanion_Diagnostics
 ## DependsOn: LibAddonMenu-2.0>=43 LibCustomMenu>=730 LibTimsUtilities>=10200
 ## OptionalDependsOn: AutoCategory FCOItemSaver TamrielTradeCentre
