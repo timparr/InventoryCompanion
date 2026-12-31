@@ -9,7 +9,8 @@ local categoryNameMarkupSuffix = "|cFFFFFF|r"
 local otherRuleKey = "__ic_other"
 local otherRule = {
     displayName = "Other", patterns = { "*" },
-    compiledPatterns = { "^.*$" }, compiledExcludedPatterns = {},
+    compiledPatterns = LibTimsUtilities.Text.PrepareWildcards({ "*" }),
+    compiledExcludedPatterns = LibTimsUtilities.Text.PrepareWildcards({}),
 }
 local ttcViewPrefix = "__ic_ttc_view_"
 local ttcViewRules
@@ -27,7 +28,9 @@ function integration.BuildTTCViewGroups()
             name = name,
             rule = {
                 displayName = name,
-                patterns = {}, compiledPatterns = {}, compiledExcludedPatterns = {},
+                patterns = {},
+                compiledPatterns = LibTimsUtilities.Text.PrepareWildcards({}),
+                compiledExcludedPatterns = LibTimsUtilities.Text.PrepareWildcards({}),
                 display = { show = true, notify = false, bank = false, group = true },
                 itemFilters = { include = { condition }, exclude = {} },
                 autoCategoryEnabled = true, isPreloaded = false,

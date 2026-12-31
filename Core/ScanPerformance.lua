@@ -367,17 +367,19 @@ local function RunFilterPerformanceComparison(onComplete)
         for key, rule in pairs(setup.baseRules) do
             for _, rules in pairs(variants) do rules[key] = rule end
         end
-        local keys = {}
+        local keys, noPatterns = {}, LibTimsUtilities.Text.PrepareWildcards({})
         for index, condition in ipairs(mode.conditions) do
             local key = "__ic_filter_performance_" .. index
             assert(setup.baseRules[key] == nil, "Performance group key collides with an existing group")
             keys[index] = key
             local plain = {
-                displayName = mode.labels[index], compiledPatterns = {}, compiledExcludedPatterns = {},
+                displayName = mode.labels[index],
+                compiledPatterns = noPatterns, compiledExcludedPatterns = noPatterns,
                 display = { show = true, notify = false, bank = false, group = true },
             }
             local conditioned = {
-                displayName = plain.displayName, compiledPatterns = {}, compiledExcludedPatterns = {},
+                displayName = plain.displayName,
+                compiledPatterns = noPatterns, compiledExcludedPatterns = noPatterns,
                 display = plain.display,
             }
             if mode.name == "filters" then

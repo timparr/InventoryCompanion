@@ -5,7 +5,6 @@ local itemCountsCache = {}
 local cacheInvalid = true
 local runtimeRules, cachedSavedRules, cachedBaseline
 local runtimeRuleDiagnostics = {}
-local CompilePatterns
 
 local function CountEntries(values)
     if type(values) ~= "table" then return 0 end
@@ -1987,8 +1986,8 @@ function this.GetRuntimeRules(candidateSavedRules, candidateFCOCreated)
         resolvedRules[ruleName] = {
             displayName = displayName,
             patterns = patterns,
-            compiledPatterns = CompilePatterns(includePatterns),
-            compiledExcludedPatterns = CompilePatterns(excludePatterns),
+            compiledPatterns = LibTimsUtilities.Text.PrepareWildcards(includePatterns),
+            compiledExcludedPatterns = LibTimsUtilities.Text.PrepareWildcards(excludePatterns),
             display = this.ResolveItemDisplay(display),
             isPreloaded = base ~= nil,
             autoCategoryEnabled = saved.autoCategoryEnabled == true,
@@ -2792,26 +2791,8 @@ function this.RestoreEditorState(panel, snapshot, contextKey, mode)
 end
 
 ------------------------------------------------------------------
--- Pattern Compilation & Matching
+-- Pattern Matching
 ------------------------------------------------------------------
-CompilePatterns = function(patterns)
-    local compiled = {}
-    for _, pattern in ipairs(patterns) do
-        if pattern ~= "" then
-            local cleaned = pattern:lower()
-            if cleaned:find("*", 1, true) then
-                local p = cleaned:gsub("([%^%$%(%)%%%.%[%+%-%?])", "%%%1")
-                p = p:gsub("%*", ".*")
-                table.insert(compiled, "^" .. p .. "$")
-            else
-                local p = cleaned:gsub("([%^%$%(%)%%%.%[%+%-%?])", "%%%1")
-                table.insert(compiled, p)
-            end
-        end
-    end
-    return compiled
-end
-
 function this.ItemMatchesCompiledRule(lowerName, rule, bagId, slotIndex, markerAnswers, filterFacts)
     if lowerName == nil or rule.isInactive then return false end
     local conditions = rule.markerConditions
@@ -2837,13 +2818,9 @@ function this.ItemMatchesCompiledRule(lowerName, rule, bagId, slotIndex, markerA
         local _, answers = this.FCOItemSaver.ReadMarkers(ids, bagId, slotIndex)
         markerAnswers = answers
     end
-    local included = false
-    for _, pattern in ipairs(rule.compiledPatterns) do
-        if lowerName:match(pattern) ~= nil then
-            included = true
-            break
-        end
-    end
+    -- Many groups have no patterns, and this runs for every item and group, so skip the call for those.
+    local included = next(rule.compiledPatterns) ~= nil
+        and LibTimsUtilities.Text.MatchesWildcards(lowerName, rule.compiledPatterns)
     if not included and conditions and supportsMarkers then
         for _, markerId in ipairs(conditions.include) do
             if markerAnswers[markerId] then included = true; break end
@@ -2866,9 +2843,8 @@ function this.ItemMatchesCompiledRule(lowerName, rule, bagId, slotIndex, markerA
     end
     if not included then return false end
 
-    for _, pattern in ipairs(rule.compiledExcludedPatterns) do
-        if lowerName:match(pattern) ~= nil then return false end
-    end
+    if next(rule.compiledExcludedPatterns) ~= nil
+        and LibTimsUtilities.Text.MatchesWildcards(lowerName, rule.compiledExcludedPatterns) then return false end
     if conditions and supportsMarkers then
         for _, markerId in ipairs(conditions.exclude) do
             if markerAnswers[markerId] then return false end
@@ -2893,9 +2869,7 @@ end
 function this.ItemMatchesRule(itemLink, pattern)
     local name = GetItemLinkName(itemLink)
     if not name then return false end
-    local compiled = CompilePatterns({pattern})
-    if not compiled[1] then return false end
-    return name:lower():match(compiled[1]) ~= nil
+    return LibTimsUtilities.Text.MatchesWildcards(name, LibTimsUtilities.Text.PrepareWildcards({ pattern }))
 end
 
 function this.ItemMatchesAnyRule(itemLink, patterns)
