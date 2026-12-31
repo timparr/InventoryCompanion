@@ -116,7 +116,7 @@ local function RunBankItems(arguments)
                 d(string.format(
                     "  x%s %s (item ID %s, slot %s)",
                     tostring(item.count),
-                    GetItemLinkName(item.link) or item.link,
+                    GetItemLinkName(item.link),
                     tostring(item.itemId),
                     tostring(item.slotIndex)
                 ))
@@ -133,17 +133,10 @@ local function RunCleanup()
         return
     end
 
-    local pruneOk, removedDiagnosticCount = pcall(function()
-        return this.PruneDiagnosticSavedVariables(this.accountWide, this.character)
-    end)
-    if pruneOk then
-        d(string.format(
-            "[InventoryCompanion cleanup] Removed %d known diagnostic saved-variable entries.",
-            removedDiagnosticCount
-        ))
-    else
-        d("[InventoryCompanion cleanup] Failed to prune diagnostic entries: " .. tostring(removedDiagnosticCount))
-    end
+    d(string.format(
+        "[InventoryCompanion cleanup] Removed %d known diagnostic saved-variable entries.",
+        this.PruneDiagnosticSavedVariables(this.accountWide, this.character)
+    ))
 
     local currencyAuditOk, currencyCount, changedCurrencyNames = pcall(function()
         local count, changes = AuditCurrencyNames(this.accountWide)

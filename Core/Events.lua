@@ -170,22 +170,16 @@ local eventRegistry = {
     [EVENT_CURRENCY_CAPS_CHANGED]          = { name = "CurrencyCapsChanged", condition = ShouldListenCurrencyCapUpdates, handler = OnCurrencyCapsChanged },
     [EVENT_INVENTORY_BAG_CAPACITY_CHANGED] = { name = "BagCapacity",  condition = ShouldListenBagCapacity,  handler = OnCapacityChanged },
     [EVENT_INVENTORY_BANK_CAPACITY_CHANGED]= { name = "BankCapacity", condition = ShouldListenBankCapacity, handler = OnCapacityChanged },
-}
-if EVENT_INVENTORY_FULL_UPDATE then
-    eventRegistry[EVENT_INVENTORY_FULL_UPDATE] = {
+    [EVENT_INVENTORY_FULL_UPDATE] = {
         name = "FullInventoryUpdate", condition = ShouldListenFullInventoryUpdate, handler = OnFullInventoryUpdate,
-    }
-end
-if EVENT_CLOSE_BANK then
-    eventRegistry[EVENT_CLOSE_BANK] = {
+    },
+    [EVENT_CLOSE_BANK] = {
         name = "CloseBank", condition = ShouldListenCloseBank, handler = OnSnapshotContextChanged,
-    }
-end
-if EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED then
-    eventRegistry[EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED] = {
+    },
+    [EVENT_ESO_PLUS_FREE_TRIAL_STATUS_CHANGED] = {
         name = "ESOPlusStatusChanged", condition = ShouldListenCloseBank, handler = OnSnapshotContextChanged,
-    }
-end
+    },
+}
 
 function this.UpdateEventRegistry()
     local desiredListeners = {}

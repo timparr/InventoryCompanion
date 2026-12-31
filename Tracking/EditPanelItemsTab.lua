@@ -148,7 +148,7 @@ local function CollectTrackedItems(trackedList, seenItemIds, sortedEntries)
             key = itemId,
             isRule = false,
             isUntracked = false,
-            name = GetItemLinkName(data.link) or "",
+            name = GetItemLinkName(data.link),
             data = data,
         })
     end
@@ -199,7 +199,7 @@ local function CollectUntrackedItems(trackedRules, seenItemIds, sortedEntries)
             key = item.itemId,
             isRule = false,
             isUntracked = true,
-            name = GetItemLinkName(item.link) or "No LINK!",
+            name = GetItemLinkName(item.link),
             data = {
                 link = item.link,
                 icon = item.icon,                

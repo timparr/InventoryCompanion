@@ -503,7 +503,7 @@ local function CreateRowIdentity(sourceRuleName, itemId)
 end
 
 local function CreateMiscRow(itemId, itemData, display, sourceRuleName, displayName, duplicate)
-    local linkName = GetItemLinkName(itemData.link) or ""
+    local linkName = GetItemLinkName(itemData.link)
     local displayLabel
     if duplicate then
         displayLabel = string.format("[%s]:%s", displayName, linkName)
@@ -643,7 +643,7 @@ local function ProcessGroupsAndMembers(sortedGroupNames, activeRules, snapshot, 
                             showBackpack = itemShowBackpack,
                             showBank = itemShowBank,
                             bankCount = itemData.bankCount,
-                            sortName = GetItemLinkName(itemData.link) or "",
+                            sortName = GetItemLinkName(itemData.link),
                             sourceRuleName = ruleName,
                             rowIdentity = CreateRowIdentity(ruleName, itemId),
                             isGroupMember = true,
@@ -709,7 +709,7 @@ local function CollectAllVisibleItems(snapshot, activeRules, trackedItems, showE
                                 showBackpack = showBackpack,
                                 showBank = showBank,
                                 bankCount = itemData.bankCount,
-                                sortName = GetItemLinkName(itemData.link) or "",
+                                sortName = GetItemLinkName(itemData.link),
                             })
                         end
                     end
@@ -744,7 +744,7 @@ local function CollectAllVisibleItems(snapshot, activeRules, trackedItems, showE
                         showBackpack = display.showBackpack,
                         showBank = showBank,
                         bankCount = bankCount,
-                        sortName = GetItemLinkName(itemData.link) or "",
+                        sortName = GetItemLinkName(itemData.link),
                     })
                 end
             end
