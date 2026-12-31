@@ -1007,7 +1007,8 @@ local function PopulateSingleGroupPane(activeRules)
             assert(not current.iconAutomatic or iconDraftGroup == groupKey and iconDraftProfile == profile,
                 "Choose icon is disabled in automatic mode")
             iconPickerGroup, iconPickerProfile = groupKey, profile
-            this.IconPicker.Open(current.icon, current.iconColor, function(icon, color)
+            LibTimsUtilities.IconPicker.Open(InventoryCompanion_GroupsWindow, "Select Group Icon",
+                current.icon, current.iconColor, function(icon, color)
                 assert(selectedGroupName == groupKey and this.GetSettingsProfile() == profile,
                     "Group icon selection targets a previous selection")
                 iconPickerGroup, iconPickerProfile = nil, nil
@@ -1334,7 +1335,7 @@ function this.RefreshGroupsEditor()
     end
     if iconPickerGroup and (iconPickerGroup ~= selectedGroupName
         or iconPickerProfile ~= this.GetSettingsProfile()) then
-        this.IconPicker.Cancel()
+        LibTimsUtilities.IconPicker.Cancel()
         iconPickerGroup, iconPickerProfile = nil, nil
     end
     ClearDepartedMarkerDrafts(selectedGroupName, this.GetSettingsProfile())
@@ -1386,8 +1387,8 @@ end)
 
 InventoryCompanion_GroupsWindow:SetHandler("OnEffectivelyHidden", function()
     iconDraftGroup, iconDraftProfile = nil, nil
-    if this.SettingsVersion >= 17 then
-        this.IconPicker.Cancel()
+    if iconPickerGroup then -- The picker is shared: leave one that another addon opened.
+        LibTimsUtilities.IconPicker.Cancel()
         iconPickerGroup, iconPickerProfile = nil, nil
     end
     ClearMarkerDrafts()

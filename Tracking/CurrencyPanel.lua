@@ -2056,7 +2056,7 @@ function this.RefreshCurrencyPanel()
             cell.icon:SetTexture(entry.texture or "")
             cell.icon:SetTextureCoords(0, 1, 0, 1)
         else
-            this.IconPicker.SetSummaryTexture(cell.icon, entry.texture or "")
+            LibTimsUtilities.IconPicker.SetSummaryTexture(cell.icon, entry.texture or "")
         end
         if entry.iconColor then cell.icon:SetColor(unpack(entry.iconColor))
         else cell.icon:SetColor(1, 1, 1, 1) end

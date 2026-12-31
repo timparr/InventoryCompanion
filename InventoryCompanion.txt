@@ -36,7 +36,6 @@ Tracking/EditPanelCurrenciesTab.xml
 Tracking/EditPanelGroupsTab.xml
 Tracking/EditPanelAutoCategoryTab.xml
 Tracking/CurrencyPanel.xml
-Tracking/IconPicker.xml
 
 Tracking/ItemFilters.lua
 Tracking/ItemDatabase.lua
@@ -47,9 +46,6 @@ Tracking/TTCViewKeybind.lua
 Tracking/EditPanelTabManager.lua
 Tracking/EditPanelCurrenciesTab.lua
 Tracking/EditPanelItemsTab.lua
-Tracking/IconPickerCatalog.lua
-Tracking/IconTextureBounds.lua
-Tracking/IconPicker.lua
 Tracking/EditPanelGroupsTab.lua
 Tracking/EditPanelAutoCategoryTab.lua
 
