@@ -2025,7 +2025,6 @@ local function BuildPlans(orderOverride, setupRules, preset, repairAssignments)
             assignments = planned,
             orders = resolved,
             templates = model.templates,
-            forceRefresh = forceRefreshContexts and forceRefreshContexts[context.key] == true,
         }
         reconciled.contexts[context.key] = {
             hidden = resolved.hidden, displayPositions = resolved.displayPositions,

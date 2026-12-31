@@ -551,7 +551,7 @@ local function GetDefaultName(ruleName, base)
 end
 
 function this.InvalidateRuleCache()
-    if candidateSavedRules == nil then cacheInvalid = true end
+    cacheInvalid = true
 end
 
 -- Items

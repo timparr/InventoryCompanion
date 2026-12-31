@@ -291,11 +291,12 @@ local function RunFilterPerformanceComparison(onComplete)
         if onComplete then return onComplete(report) end
         error(report, 0)
     end
-    local function Watch(code, suffix)
+    local function Watch(code, suffix, bagId)
         if code then
             local name = this.Name .. "_FilterPerformance_" .. suffix
             EVENT_MANAGER:RegisterForEvent(name, code, function() changed = true end)
             eventNames[#eventNames + 1] = { name = name, code = code }
+            if bagId then EVENT_MANAGER:AddFilterForEvent(name, code, REGISTER_FILTER_BAG_ID, bagId) end
         end
     end
 
@@ -347,7 +348,9 @@ local function RunFilterPerformanceComparison(onComplete)
     if not setupOk then return Finish("Setup failed: " .. tostring(setup)) end
     local watchOk, watchError = pcall(function()
         assert(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, "Inventory slot update event is unavailable")
-        Watch(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, "Slot")
+        for _, bagId in ipairs(setup.bagIds) do
+            Watch(EVENT_INVENTORY_SINGLE_SLOT_UPDATE, "Slot" .. bagId, bagId)
+        end
         Watch(EVENT_INVENTORY_FULL_UPDATE, "Full")
     end)
     if not watchOk then return Finish("Could not observe inventory updates: " .. tostring(watchError)) end
