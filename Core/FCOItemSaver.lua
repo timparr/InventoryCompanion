@@ -59,12 +59,6 @@ function adapter.GetGroups()
     return groups
 end
 
-function adapter.GetRuleKeyForMarker(markerId)
-    for _, group in ipairs(groups) do
-        if ResolveMarker(group) == markerId then return group.key end
-    end
-end
-
 function adapter.GetMarkerId(ruleKey)
     for _, group in ipairs(groups) do
         if group.key == ruleKey then return ResolveMarker(group) end
@@ -200,10 +194,6 @@ function adapter.GetConditionsInactiveReason(conditions)
             if not available then return reason end
         end
     end
-end
-
-function adapter.IsGroupActive(ruleKey)
-    return adapter.GetInactiveReason(ruleKey) == nil
 end
 
 function adapter.GetActiveMarkerIds(activeRules)

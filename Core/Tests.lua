@@ -7,12 +7,6 @@ local function Check(condition, message)
     end
 end
 
-local function CheckEqual(actual, expected, message)
-    if actual ~= expected then
-        error(string.format("%s (expected %s, got %s)", message, tostring(expected), tostring(actual)), 2)
-    end
-end
-
 function this.PruneDiagnosticSavedVariables(accountWide, character)
     local removedCount = 0
     local visited = {}

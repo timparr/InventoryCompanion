@@ -101,7 +101,6 @@ local timing = {
 integration.Timing = timing
 local activeAction
 local nextFrameCheck = 0
-local currentReconcileReason
 local unpackValues = unpack or table.unpack
 
 local function PackValues(...)
@@ -264,9 +263,6 @@ end
 local function GetLastErrorReport()
     assert(integration.IsFaulted(), "AutoCategory has no stored integration error")
     local report = this.autoCategoryFailureTraceback or this.autoCategoryFailure
-    if integration.failureDiagnostics then
-        report = report .. "\n\n" .. integration.failureDiagnostics
-    end
     return report
 end
 
@@ -308,10 +304,6 @@ local function ScheduleErrorWindow(message)
         EVENT_MANAGER:UnregisterForUpdate(updateName)
         error(message, 0)
     end)
-end
-
-function integration.ShowLastError()
-    error(GetLastErrorReport(), 0)
 end
 
 function integration.Run(operation, ...)
@@ -753,9 +745,6 @@ function integration.BuildDebugReport()
     if this.autoCategoryFailureTraceback ~= nil then
         lines[#lines + 1] = "Stored AutoCategory traceback:\n" .. tostring(this.autoCategoryFailureTraceback)
     end
-    if integration.failureDiagnostics ~= nil then
-        lines[#lines + 1] = "AutoCategory failure diagnostics:\n" .. tostring(integration.failureDiagnostics)
-    end
     return table.concat(lines, "\n")
 end
 
@@ -938,9 +927,6 @@ local function RaiseDebugFailure(message, traceback)
     if this.accountWide == nil or this.accountWide.debugEnabled ~= true then return end
     local report = "[InventoryCompanion] AutoCategory synchronization stopped after this failure (Debug Mode report):\n"
         .. (traceback or debug.traceback(message, 3))
-    if integration.failureDiagnostics then
-        report = report .. "\n\n" .. integration.failureDiagnostics
-    end
     integration.lastFailureReport = report
     ScheduleErrorWindow(report)
 end
@@ -1082,14 +1068,12 @@ function integration.ApplySavedDataCleanup(removals)
     return count
 end
 
-local function ScheduleReconcile(reason, refreshOnly)
+local function ScheduleReconcile(refreshOnly)
     if AutoCategory == nil or status.state == "absent" or not this.GetAutoCategoryState().enabled then return end
     pendingFullReconcile = pendingFullReconcile or not refreshOnly
     pendingGeneration = pendingGeneration + 1
     local generation = pendingGeneration
     zo_callLater(function()
-        local previousReason = currentReconcileReason
-        currentReconcileReason = reason
         integration.Run(function()
             if generation ~= pendingGeneration or not this.GetAutoCategoryState().enabled then return end
             if AutoCategory.Inited ~= true then return end
@@ -1103,7 +1087,6 @@ local function ScheduleReconcile(reason, refreshOnly)
                 integration.ProjectAutoCategory()
             end
         end)
-        currentReconcileReason = previousReason
     end, 100)
 end
 
@@ -1119,7 +1102,7 @@ function integration.OnRuleMutation(kind, ruleKey)
         integration.ProjectAutoCategory()
         return
     end
-    ScheduleReconcile(kind, kind == "patterns")
+    ScheduleReconcile(kind == "patterns")
 end
 
 function integration.OnProfileChanged()
@@ -1140,7 +1123,7 @@ function integration.OnProfileChanged()
             integration.RetrySynchronization()
             return
         end
-        ScheduleReconcile("profile", false)
+        ScheduleReconcile(false)
     else
         integration.unavailableAssignments = {}
         RemoveOwnedAssignments(AutoCategory.Inited == true)
@@ -1158,7 +1141,7 @@ function integration.OnEnablementChanged(enabled)
     end
     if enabled then
         InstallExternalHooks()
-        ScheduleReconcile("enabled", false)
+        ScheduleReconcile(false)
     else
         integration.unavailableAssignments = {}
         RemoveOwnedAssignments(AutoCategory.Inited == true)
@@ -1196,10 +1179,10 @@ InstallExternalHooks = function()
         end
     end) end)
     ZO_PostHook(ac, "cacheInitBag", function() integration.Run(function()
-        if not reconciling and this.GetAutoCategoryState().enabled then ScheduleReconcile("external-heading-edit", false) end
+        if not reconciling and this.GetAutoCategoryState().enabled then ScheduleReconcile(false) end
     end) end)
     ZO_PostHook(ac, "cacheInitialize", function() integration.Run(function()
-        if not reconciling and this.GetAutoCategoryState().enabled then ScheduleReconcile("external-heading-edit", false) end
+        if not reconciling and this.GetAutoCategoryState().enabled then ScheduleReconcile(false) end
     end) end)
     hooksInstalled = true
 end
@@ -1273,7 +1256,7 @@ local function RegisterPlugin()
         end)
         if this.GetAutoCategoryState().enabled then
             -- AutoCategory sets Inited synchronously after plugin initializers, before this deferred call runs.
-            ScheduleReconcile("autocategory-initialized", false)
+            ScheduleReconcile(false)
         else
             RemoveOwnedAssignments(false)
         end
@@ -1327,13 +1310,6 @@ local function GetManagedRuleKey(assignment, definitionsByName)
     return definition.icRuleKey
 end
 
-local function CountEntries(values)
-    if type(values) ~= "table" then return 0 end
-    local count = 0
-    for _ in pairs(values) do count = count + 1 end
-    return count
-end
-
 CopySavedValue = function(value, activeTables)
     local valueType = type(value)
     assert(valueType == "table" or valueType == "boolean" or valueType == "number" or valueType == "string",
@@ -1363,47 +1339,6 @@ local function ValidateAutoCategoryAssignment(assignment, context)
     assert(type(assignment.showpriority) == "number" and assignment.showpriority == assignment.showpriority
         and math.abs(assignment.showpriority) < math.huge,
         "AutoCategory display priority is invalid in " .. context .. ": " .. assignment.name)
-end
-
-local function RestoreArchivedAssignments(ac)
-    local archive = this.accountWide.debug.autoCategoryRemovedLines
-    local restoredContexts = {}
-    for _, record in ipairs(archive) do
-        if record.restored ~= true then
-            local context = contextByKey[record.context]
-            assert(context ~= nil and context.bagType() == record.bagType,
-                "AutoCategory recovery archive has an invalid context or bag type")
-            local bag = ac.saved.bags[record.bagType]
-            assert(type(bag) == "table" and type(bag.rules) == "table",
-                "AutoCategory recovery target is unavailable for " .. context.title)
-            local alreadyPresent = false
-            for _, assignment in ipairs(bag.rules) do
-                assert(type(assignment) == "table",
-                    "AutoCategory assignment is malformed in " .. context.title)
-                if assignment.icOwned == true and assignment.icRuleKey == record.line.icRuleKey then
-                    alreadyPresent = true
-                    break
-                end
-            end
-            if not alreadyPresent then
-                table.insert(bag.rules, math.min(record.index, #bag.rules + 1), CopySavedValue(record.line))
-                restoredContexts[context.key] = true
-            end
-            record.restored = true
-        end
-    end
-    if next(restoredContexts) ~= nil then
-        local wasReconciling = reconciling
-        reconciling = true
-        local ok, failure = xpcall(function()
-            RefreshContexts(ac, restoredContexts, true)
-        end, function(errorValue)
-            reconciling = wasReconciling
-            return errorValue
-        end)
-        reconciling = wasReconciling
-        if not ok then error(failure) end
-    end
 end
 
 local function FindUnavailableAssignments(ac, definitions, rules)
@@ -1477,81 +1412,6 @@ function integration.GetOrphanedAssignmentReport(veryVerbose)
         end
     end
     return lines
-end
-
-local function DescribeSavedAssignments(profile, ruleKey, assignmentName)
-    if type(profile) ~= "table" or type(profile.bags) ~= "table" then return "unavailable" end
-    local count, foundContexts = 0, {}
-    for _, context in ipairs(contexts) do
-        local bag = profile.bags[context.bagType()]
-        if type(bag) == "table" and type(bag.rules) == "table" then
-            for _, candidate in ipairs(bag.rules) do
-                if type(candidate) == "table" and candidate.icOwned == true
-                    and (candidate.icRuleKey == ruleKey
-                        or candidate.icRuleKey == nil and candidate.name == assignmentName) then
-                    count = count + 1
-                    foundContexts[#foundContexts + 1] = context.key
-                end
-            end
-        end
-    end
-    return tostring(count) .. (count > 0 and " in " .. table.concat(foundContexts, ",") or "")
-end
-
-local function CaptureMissingGroupDiagnostics(context, assignment, ruleKey, rules, definitions)
-    local ac = AutoCategory
-    local runtime = this.GetRuntimeRuleDiagnostics(ruleKey)
-    local accountAssignments = DescribeSavedAssignments(ac.acctSaved, ruleKey, assignment.name)
-    local characterAssignments = DescribeSavedAssignments(ac.charSaved, ruleKey, assignment.name)
-    local activeAssignments = DescribeSavedAssignments(ac.saved, ruleKey, assignment.name)
-    local activeAutoCategoryProfile = "unidentified"
-    if ac.saved == ac.acctSaved then
-        activeAutoCategoryProfile = "account"
-    elseif ac.saved == ac.charSaved then
-        activeAutoCategoryProfile = "character"
-    end
-    local first = runtime.firstAccess
-    local lines = {
-        "Inventory Companion AutoCategory diagnostic (read-only; no saved variables changed):",
-        "Reconcile trigger: " .. tostring(currentReconcileReason or "direct projection"),
-        "IC fully loaded: " .. tostring(this.state.isLoaded == true)
-            .. "; selected list: " .. runtime.selectedProfile,
-        "IC saved rule counts: account-wide=" .. tostring(runtime.accountSavedRuleCount)
-            .. ", character-specific=" .. tostring(runtime.characterSavedRuleCount)
-            .. "; target present: account-wide=" .. tostring(runtime.accountHasRule)
-            .. ", character-specific=" .. tostring(runtime.characterHasRule),
-        "IC built-in rules: " .. tostring(runtime.baselineRuleCount)
-            .. "; target built-in=" .. tostring(runtime.baselineHasRule),
-        "IC runtime cache: built=" .. tostring(runtime.cacheBuilt)
-            .. ", invalid=" .. tostring(runtime.cacheInvalid)
-            .. ", matches active saved rules=" .. tostring(runtime.cacheMatchesActiveRules)
-            .. ", matches current baselines=" .. tostring(runtime.cacheMatchesBaselines)
-            .. ", count=" .. tostring(runtime.runtimeRuleCount)
-            .. ", target present=" .. tostring(runtime.runtimeHasRule),
-        "BuildContextModel input: rules=" .. tostring(CountEntries(rules))
-            .. ", definitions=" .. tostring(#definitions)
-            .. ", target definition present=false",
-        "AutoCategory initialized: " .. tostring(ac.Inited == true)
-            .. "; active profile: " .. activeAutoCategoryProfile
-            .. "; target assignments: active=" .. activeAssignments
-            .. ", account=" .. accountAssignments .. ", character=" .. characterAssignments,
-        "Failing assignment: context=" .. context.key .. ", name=" .. tostring(assignment.name)
-            .. ", icRuleKey=" .. ruleKey .. ", runpriority=" .. tostring(assignment.runpriority)
-            .. ", showpriority=" .. tostring(assignment.showpriority),
-    }
-    if first then
-        lines[#lines + 1] = "First natural GetRuntimeRules call: caller=" .. tostring(first.caller)
-            .. ", profile=" .. tostring(first.selectedProfile)
-            .. ", cacheInvalid=" .. tostring(first.cacheInvalid)
-            .. ", cacheBuilt=" .. tostring(first.cacheBuilt)
-            .. ", baselines=" .. tostring(first.baselineRuleCount)
-            .. ", savedRules=" .. tostring(first.savedRuleCount)
-            .. ", cachePath=" .. tostring(first.cachePath)
-            .. ", returnedRules=" .. tostring(first.returnedRuleCount)
-    else
-        lines[#lines + 1] = "First natural GetRuntimeRules call: not observed."
-    end
-    integration.failureDiagnostics = table.concat(lines, "\n")
 end
 
 local function SortAssignments(entries, mode)
@@ -2420,7 +2280,6 @@ function integration.RetrySynchronization()
     pendingGeneration = pendingGeneration + 1
     this.autoCategoryFailure = nil
     this.autoCategoryFailureTraceback = nil
-    integration.failureDiagnostics = nil
     integration.lastFailureReport = nil
     status = { state = "pending", message = "Retrying AutoCategory synchronization." }
     local recovered = integration.Run(function()
@@ -2502,7 +2361,6 @@ function integration.RepairAffectedAssignments(expectedProfile, expectedSaved, e
     local originalOrder = expectedProfile.autoCategoryOrder
     this.autoCategoryFailure = nil
     this.autoCategoryFailureTraceback = nil
-    integration.failureDiagnostics = nil
     status = { state = "pending", message = "Repairing AutoCategory assignments." }
     for _, plan in pairs(prepared.plans) do plan.forceRefresh = true end
     ClearAutoCategoryItemCache()
@@ -2623,7 +2481,6 @@ function integration.ResetIntegration(expected, preset)
         this.ValidateAutoCategoryRecoveryData()
         this.autoCategoryFailure = nil
         this.autoCategoryFailureTraceback = nil
-        integration.failureDiagnostics = nil
         integration.lastFailureReport = nil
         integration.unavailableAssignments = {}
         status = { state = "pending", message = "Rebuilding AutoCategory integration." }
@@ -3157,7 +3014,7 @@ InstallExternalHooks = function()
                 end
             end
         end
-        ScheduleReconcile("native-category-renamed", false)
+        ScheduleReconcile(false)
     end) end)
     renameHookInstalled = true
 end

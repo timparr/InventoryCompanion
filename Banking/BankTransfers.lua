@@ -97,10 +97,6 @@ local function TransferWorkIsBusy()
         or guildBankPartialDeposit ~= nil or guildBankPartialWithdrawal ~= nil
 end
 
-function this.IsItemTransferWorkBusy()
-    return TransferWorkIsBusy()
-end
-
 local function ExecuteGuildBankAction(functionName, ...)
     if IsProtectedFunction(functionName) then
         local succeeded, failure = CallSecureProtected(functionName, ...)

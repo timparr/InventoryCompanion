@@ -143,28 +143,6 @@ local function CheckMarkerConditions(conditions, context)
     assert(#conditions.include + #conditions.exclude > 0, context .. " must contain a marker")
 end
 
-local function CheckAutoCategoryPlacement(placement, context, allowPartial)
-    assert(type(placement) == "table", context .. " must be a table")
-    for key, value in pairs(placement) do
-        assert(key == "anchor" or key == "rank", context .. " has an unknown field: " .. tostring(key))
-        if key == "anchor" then
-            assert(type(value) == "string" and value ~= "", context .. ".anchor must be a non-empty string")
-        else
-            assert(type(value) == "number" and value == math.floor(value) and value > 0 and value <= 0xFFFFFF,
-                context .. ".rank must be an integer from 1 to 16777215")
-        end
-    end
-    if allowPartial then
-        assert(next(placement) ~= nil, context .. " must override an anchor or rank")
-    else
-        assert(type(placement.anchor) == "string" and placement.anchor ~= "",
-            context .. ".anchor must be a non-empty string")
-        assert(type(placement.rank) == "number" and placement.rank == math.floor(placement.rank)
-            and placement.rank > 0 and placement.rank <= 0xFFFFFF,
-            context .. ".rank must be an integer from 1 to 16777215")
-    end
-end
-
 local function CheckAutoCategoryOrder(order, context, trackedRules)
     assert(type(order) == "table", context .. " must be a table")
     for key in pairs(order) do
