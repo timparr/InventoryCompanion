@@ -1006,7 +1006,6 @@ local function PopulateSingleGroupPane(activeRules)
             local current = assert(this.GetRuntimeRules()[groupKey], "Group icon target disappeared")
             assert(not current.iconAutomatic or iconDraftGroup == groupKey and iconDraftProfile == profile,
                 "Choose icon is disabled in automatic mode")
-            iconPickerGroup, iconPickerProfile = groupKey, profile
             LibTimsUtilities.IconPicker.Open(InventoryCompanion_GroupsWindow, "Select Group Icon",
                 current.icon, current.iconColor, function(icon, color)
                 assert(selectedGroupName == groupKey and this.GetSettingsProfile() == profile,
@@ -1024,6 +1023,8 @@ local function PopulateSingleGroupPane(activeRules)
                     end
                 end
             end)
+            -- Only now is the picker ours: Open fails while another addon has it open.
+            iconPickerGroup, iconPickerProfile = groupKey, profile
         end)
     end
 
