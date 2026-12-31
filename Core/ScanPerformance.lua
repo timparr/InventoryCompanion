@@ -465,7 +465,7 @@ local function RunFilterPerformanceComparison(onComplete)
         local markerIds = this.FCOItemSaver.GetActiveMarkerIds(variants.conditioned)
         local contextOk, initial = pcall(CaptureContext, markerIds, variants.conditioned)
         if not contextOk then return Finish("Context capture failed: " .. tostring(initial)) end
-        if not this.SavedValuesEqual(setup.bagIds, initial.bagIds)
+        if not LibTimsUtilities.ValuesEqual(setup.bagIds, initial.bagIds)
             or this.accountWide.fcoIntegrationState ~= setup.fcoState then
             return Finish("Aborted: storage or FCO context changed during the comparison.")
         end
@@ -481,8 +481,8 @@ local function RunFilterPerformanceComparison(onComplete)
             if changed then return Finish("Aborted: inventory changed during the comparison.") end
             local unchanged = this.GetSettingsProfile() == setup.profile
                 and this.accountWide.fcoIntegrationState == setup.fcoState
-                and this.SavedValuesEqual(setup.profile.trackedRules, setup.savedRules)
-                and this.SavedValuesEqual(this.GetActiveTrackedItems(), setup.savedItems)
+                and LibTimsUtilities.ValuesEqual(setup.profile.trackedRules, setup.savedRules)
+                and LibTimsUtilities.ValuesEqual(this.GetActiveTrackedItems(), setup.savedItems)
             if not unchanged then return Finish("Aborted: tracked groups or profile changed during the comparison.") end
             local variant = ((iteration + run + step) % 3) + 1
             local ok, snapshot, elapsed = pcall(function()
@@ -505,7 +505,7 @@ local function RunFilterPerformanceComparison(onComplete)
             if step == 3 then
                 local captureOk, current = pcall(CaptureContext, markerIds, variants.conditioned)
                 if not captureOk then return Finish("Context capture failed: " .. tostring(current)) end
-                if changed or not this.SavedValuesEqual(initial, current) then
+                if changed or not LibTimsUtilities.ValuesEqual(initial, current) then
                     return Finish("Aborted: inventory, markers or storage context changed during the comparison.")
                 end
                 step, iteration = 0, iteration + 1

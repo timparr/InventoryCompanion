@@ -32,18 +32,8 @@ local constants = {
 }
 
 ------------------------------------------------------------------
--- Sanitization & Commit Logic
+-- Group Names
 ------------------------------------------------------------------
-local function SanitizeGroupName(name)
-    -- Trim whitespace
-    name = name:match("^%s*(.-)%s*$")
-    -- Strip control characters (\0-\31, \127)
-    name = name:gsub("[%z\1-\31\127]", "")
-    -- Escape pipes (| to ||) to prevent ESO formatting injection
-    name = LibTimsUtilities.Text.EscapeEsoMarkup(name)
-    return name
-end
-
 local function GetSortedGroupNames()
     local activeRules = this.GetActiveTrackedRules(true)
     local groupNames = {}
@@ -246,7 +236,8 @@ end
 
 local function CommitGroupNameEdit(editBox, titleLabel, pencilBtn)
     local rawText = editBox:GetText()
-    local sanitized = SanitizeGroupName(rawText)
+    -- The "|" is escaped, so that a name can't change the game's formatting.
+    local sanitized = LibTimsUtilities.Text.EscapeEsoMarkup(LibTimsUtilities.Text.Clean(rawText))
 
     if sanitized == "" then
         LibTimsUtilities.Messages.UserWarning(this.LibraryRegistration, "Group name cannot be empty. Changes reverted.")

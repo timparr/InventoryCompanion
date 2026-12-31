@@ -2403,7 +2403,7 @@ function this.SetRuleIcon(ruleName, icon, color)
     ValidateGroupPresentation({ icon = icon, iconColor = color }, "Group icon")
     local rule = this.GetRuntimeRules()[ruleName]
     assert(rule ~= nil, "Unknown group: " .. tostring(ruleName))
-    if rule.icon == icon and this.SavedValuesEqual(rule.iconColor, color)
+    if rule.icon == icon and LibTimsUtilities.ValuesEqual(rule.iconColor, color)
         and (icon == nil or not rule.iconAutomatic) then return end
     local savedRules = GetRawSavedRules()
     if savedRules[ruleName] == nil then savedRules[ruleName] = {} end
@@ -2619,16 +2619,6 @@ function this.CopyProfile(sourceKey)
     trackerContextRevision = trackerContextRevision + 1
     this.AutoCategoryIntegration.OnProfileChanged()
     this.StartTrackerMarkerPolling()
-    return true
-end
-
-function this.SavedValuesEqual(left, right)
-    if type(left) ~= type(right) then return false end
-    if type(left) ~= "table" then return left == right end
-    for key, value in pairs(left) do
-        if not this.SavedValuesEqual(value, right[key]) then return false end
-    end
-    for key in pairs(right) do if left[key] == nil then return false end end
     return true
 end
 
