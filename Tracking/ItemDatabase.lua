@@ -2798,7 +2798,7 @@ function this.RestoreEditorState(panel, snapshot, contextKey, mode)
             for _, orderMode in ipairs({ "display", "matching" }) do
                 for _, reference in ipairs(order[orderMode]) do
                     if reference:sub(1, 3) == "ac:" and not available[reference] then
-                        this.Utils.UserError("A category in the opening state no longer exists. Close and reopen the editor.",
+                        LibTimsUtilities.Messages.UserError(this.LibraryRegistration, "A category in the opening state no longer exists. Close and reopen the editor.",
                             "Undo changes unavailable")
                         return false
                     end
@@ -3015,7 +3015,7 @@ function this.HandleTrackedItemInventoryUpdate(bagId, slotIndex, stackCountChang
 
         if gained > 0 and not this.IsItemTransferNotificationSuppressed() then
 		
-			local formattedCount = this.Utils.FormatBigNumber(currentCount)
+			local formattedCount = LibTimsUtilities.Text.FormatBigNumber(currentCount)
 			local currentString = tostring(currentCount)
 
 			local messageText = (formattedCount == currentString) and "You now have" or "You have about "
@@ -3023,7 +3023,7 @@ function this.HandleTrackedItemInventoryUpdate(bagId, slotIndex, stackCountChang
 			local hud = string.format("Gained %d x %s. %s %s.", gained, itemLink, messageText, formattedCount)
 			local chat = string.format("%d x %s (%s total)", gained, itemLink, currentString)
 
-            this.Utils.UserWarning(notifyChat and chat or nil, notifyHud and hud or nil, true)
+            LibTimsUtilities.Messages.UserWarning(this.LibraryRegistration, notifyChat and chat or nil, notifyHud and hud or nil, true)
         end
 
         itemCountsCache[itemId] = currentCount

@@ -223,11 +223,11 @@ local function GetCountText(item)
     local counts = {}
     if item.showBank then
         counts[#counts + 1] = "|t16:16:EsoUI/Art/Tooltips/icon_bank.dds|t "
-            .. this.Utils.FormatBigNumber(item.bankCount - item.count)
+            .. LibTimsUtilities.Text.FormatBigNumber(item.bankCount - item.count)
     end
     if item.showBackpack ~= false then
         counts[#counts + 1] = "|t16:16:EsoUI/Art/Tooltips/icon_bag.dds|t "
-            .. this.Utils.FormatBigNumber(item.count)
+            .. LibTimsUtilities.Text.FormatBigNumber(item.count)
     end
     return table.concat(counts, "  ")
 end

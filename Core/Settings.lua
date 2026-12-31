@@ -49,11 +49,11 @@ local function GetProfileControls()
                 local destination = this.GetSettingsProfile()
                 local source = this.GetSavedAccountProfiles()[selected]
                 if source == nil then
-                    this.Utils.UserError("The selected source profile is no longer available.", "Profile Copy")
+                    LibTimsUtilities.Messages.UserError(this.LibraryRegistration, "The selected source profile is no longer available.", "Profile Copy")
                     return
                 end
                 if source.trackedRules == destination.trackedRules then
-                    this.Utils.UserError("Choose a different source profile.", "Profile Copy")
+                    LibTimsUtilities.Messages.UserError(this.LibraryRegistration, "Choose a different source profile.", "Profile Copy")
                     return
                 end
                 ZO_Dialogs_ShowDialog("InventoryCompanion_CONFIRM_PROFILE_COPY",
@@ -174,9 +174,9 @@ local function RegisterProfileCopyDialog()
                 assert(dialog.data.destination == this.GetSettingsProfile(), "Profile copy destination changed")
                 if this.CopyProfile(dialog.data.source) then
                     this.RefreshProfileSettings()
-                    this.Utils.UserMessage("Full profile replaced.", "Profile Copy")
+                    LibTimsUtilities.Messages.UserMessage(this.LibraryRegistration, "Full profile replaced.", "Profile Copy")
                 else
-                    this.Utils.UserError("Source profile is unavailable or invalid.", "Profile Copy")
+                    LibTimsUtilities.Messages.UserError(this.LibraryRegistration, "Source profile is unavailable or invalid.", "Profile Copy")
                 end
             end },
             { text = SI_DIALOG_CANCEL },
@@ -364,7 +364,7 @@ function this.CreateSettingsPanel()
     RegisterTTCDialogs()
     RegisterFCOTestGroupDialogs()
     local LAM = LibAddonMenu2
-    local panelName = this.Utils.DisplayName()
+    local panelName = this.DisplayName
 
     local panelData = {
         type = "panel",
@@ -645,7 +645,7 @@ function this.CreateSettingsPanel()
                     getFunc = function() return tostring(this.accountWide.ttcIntegration[key]) end,
                     setFunc = function(value)
                         if not this.TamrielTradeCentre.SetThreshold(key, tonumber(value)) then
-                            this.Utils.UserWarning("Invalid TTC threshold; the previous value was retained.")
+                            LibTimsUtilities.Messages.UserWarning(this.LibraryRegistration, "Invalid TTC threshold; the previous value was retained.")
                         end
                         this.RefreshSettingsPanel()
                     end,

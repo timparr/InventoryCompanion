@@ -249,7 +249,7 @@ local function CommitGroupNameEdit(editBox, titleLabel, pencilBtn)
     local sanitized = SanitizeGroupName(rawText)
 
     if sanitized == "" then
-        this.Utils.UserWarning("Group name cannot be empty. Changes reverted.")
+        LibTimsUtilities.Messages.UserWarning(this.LibraryRegistration, "Group name cannot be empty. Changes reverted.")
         editBox:SetHidden(true)
         titleLabel:SetHidden(false)
         pencilBtn:SetHidden(false)
@@ -260,7 +260,7 @@ local function CommitGroupNameEdit(editBox, titleLabel, pencilBtn)
     local finalName = GenerateUniqueGroupName(sanitized, selectedGroupName)
 
     if finalName ~= sanitized then
-        this.Utils.UserMessage(string.format("Group name already exists. Automatically renamed to '%s'.", finalName))
+        LibTimsUtilities.Messages.UserMessage(this.LibraryRegistration, string.format("Group name already exists. Automatically renamed to '%s'.", finalName))
     end
 
     this.UpdateRuleProperty(selectedGroupName, "displayName", finalName)
@@ -380,7 +380,7 @@ local function HandlePatternFocusLost(self, row, rows, targetGroup)
     local pattern = self:GetText()
     local suffix = this.constants.RULE_PATTERN_EXCLUSION_SUFFIX
     if pattern:sub(-#suffix) == suffix then
-        this.Utils.UserWarning("Pattern text cannot end with the reserved exclusion marker.")
+        LibTimsUtilities.Messages.UserWarning(this.LibraryRegistration, "Pattern text cannot end with the reserved exclusion marker.")
         row.pattern = row.lastSavedPattern
         self:SetText(row.pattern)
         patternDrafts[PatternDraftKey(row)] = nil
@@ -537,7 +537,7 @@ local function PopulateMarkerRow(row, marker, choices, groupName)
                 assert(itemData and itemData.markerId, "Marker selection is missing its ID")
                 if this.accountWide.fcoIntegrationState ~= "enabled" or not this.FCOItemSaver.IsReady()
                     or not this.FCOItemSaver.IsMarkerIdAvailable(itemData.markerId) then
-                    this.Utils.UserError("The selected FCO marker is no longer available.", "FCO")
+                    LibTimsUtilities.Messages.UserError(this.LibraryRegistration, "The selected FCO marker is no longer available.", "FCO")
                     this.RefreshGroupsEditor()
                     return
                 end
@@ -624,7 +624,7 @@ end
 local function GetFilterRoster()
     local names, reason = this.ItemFilters.GetCharacterNames()
     if not names then
-        this.Utils.UserError(reason)
+        LibTimsUtilities.Messages.UserError(this.LibraryRegistration, reason)
         return nil
     end
     table.sort(names)
@@ -648,7 +648,7 @@ local function PopulateFilterRow(row, filter, definitions, groupName, groupFilte
     local function IsCurrentRow()
         if row.filterToken ~= token or selectedGroupName ~= groupName
             or this.GetSettingsProfile() ~= profile or profile.trackedRules ~= rules then
-            this.Utils.UserError("The group changed while editing the filter. Please try again.")
+            LibTimsUtilities.Messages.UserError(this.LibraryRegistration, "The group changed while editing the filter. Please try again.")
             return false
         end
         return true
@@ -1070,7 +1070,7 @@ local function PopulateSingleGroupPane(activeRules)
             if not choices then
                 assert(type(reason) == "string" and reason ~= "", "Missing FCO marker metadata error")
                 if lastMarkerMetadataError ~= reason then
-                    this.Utils.UserError(reason, "FCO")
+                    LibTimsUtilities.Messages.UserError(this.LibraryRegistration, reason, "FCO")
                     lastMarkerMetadataError = reason
                 end
                 choices = {}
@@ -1083,7 +1083,7 @@ local function PopulateSingleGroupPane(activeRules)
         btnAddMarker:SetEnabled(canSelect)
         btnAddMarker:SetHandler("OnClicked", function()
             if this.accountWide.fcoIntegrationState ~= "enabled" or not this.FCOItemSaver.IsReady() then
-                this.Utils.UserError("FCO ItemSaver is no longer available.", "FCO")
+                LibTimsUtilities.Messages.UserError(this.LibraryRegistration, "FCO ItemSaver is no longer available.", "FCO")
                 this.RefreshGroupsEditor()
                 return
             end

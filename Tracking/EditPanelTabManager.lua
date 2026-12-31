@@ -157,7 +157,7 @@ function this.RefreshEditorChrome(window, panel, contextKey, mode)
             return
         end
         if this.AutoCategoryIntegration.NeedsRecovery() then
-            this.Utils.UserError("Resolve the AutoCategory problem before restoring the opening state.",
+            LibTimsUtilities.Messages.UserError(this.LibraryRegistration, "Resolve the AutoCategory problem before restoring the opening state.",
                 "Undo changes unavailable")
             return
         end

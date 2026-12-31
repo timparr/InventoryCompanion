@@ -559,7 +559,7 @@ SLASH_COMMANDS["/icfilterperf"] = function()
         for line in (report .. "\n"):gmatch("(.-)\n") do reportLines[#reportLines + 1] = line end
         local recorded, reason = this.DiagnosticLog.RecordTestReport(reportLines)
         if not recorded then
-            this.Utils.UserError("Filter timing report could not be saved: " .. tostring(reason), "Filter timing")
+            LibTimsUtilities.Messages.UserError(this.LibraryRegistration, "Filter timing report could not be saved: " .. tostring(reason), "Filter timing")
             return
         end
         d(string.format("[InventoryCompanion filter timing] Report #%d recorded. /reloadui or log out to save it to disk.",

@@ -258,7 +258,7 @@ function this.RunWritInvestigation()
     lines[#lines + 1] = "[InventoryCompanion investigation] Same-ID candidates are not proof of a match or readiness."
     local report, reason = this.DiagnosticLog.RecordTestReport(lines)
     if not report then
-        this.Utils.UserError("Writ investigation report could not be saved: " .. tostring(reason), "Writ investigation")
+        LibTimsUtilities.Messages.UserError(this.LibraryRegistration, "Writ investigation report could not be saved: " .. tostring(reason), "Writ investigation")
         return
     end
     d(string.format("[InventoryCompanion investigation] Report #%d recorded. /reloadui or log out to save it to disk.",

@@ -405,7 +405,7 @@ function prepared.AdoptSlotIndex(slotIndex, freshSnapshot, trackedItems, activeR
         if bulkResync then
             this.DiagnosticLog.Event("trackerResync", "Tracker resynchronised after a full inventory update", differences)
         elseif this.DiagnosticLog.Event("trackerMismatch", "Incremental tracker differs from a fresh scan", differences) == true then
-            this.Utils.UserError("Tracker mismatch logged (TODO F16). Reload the UI, then ask Copilot to analyse the diagnostic log.",
+            LibTimsUtilities.Messages.UserError(this.LibraryRegistration, "Tracker mismatch logged (TODO F16). Reload the UI, then ask Copilot to analyse the diagnostic log.",
                 "Tracker mismatch logged - see TODO F16")
         end
     end
