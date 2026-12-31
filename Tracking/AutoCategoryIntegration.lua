@@ -2531,17 +2531,11 @@ function integration.ShowAssignmentRepair()
         return false
     end
     if not repairDialogRegistered then
-        ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_AUTOCATEGORY_REPAIR", {
-            gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
-            title = { text = "Repair AutoCategory Assignments" },
-            mainText = { text = function(dialog) return dialog.data.summary end },
-            buttons = {
-                { text = SI_DIALOG_CONFIRM, callback = function(dialog)
-                    local data = dialog.data
-                    integration.RepairAffectedAssignments(data.profile, data.saved, data.rows)
-                end },
-                { text = SI_DIALOG_CANCEL },
-            },
+        LibTimsUtilities.RegisterConfirmation("InventoryCompanion_AUTOCATEGORY_REPAIR", {
+            title = "Repair AutoCategory Assignments",
+            text = function(data) return data.summary end,
+            confirmText = SI_DIALOG_CONFIRM,
+            onConfirm = function(data) integration.RepairAffectedAssignments(data.profile, data.saved, data.rows) end,
         })
         repairDialogRegistered = true
     end
@@ -2672,14 +2666,11 @@ function integration.ShowIntegrationReset()
         return false
     end
     if not resetDialogRegistered then
-        ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_AUTOCATEGORY_RESET", {
-            gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
-            title = { text = "Reset AutoCategory Integration" },
-            mainText = { text = function(dialog) return dialog.data.summary end },
-            buttons = {
-                { text = SI_DIALOG_CONFIRM, callback = function(dialog) integration.ShowInitialSetup(dialog.data) end },
-                { text = SI_DIALOG_CANCEL },
-            },
+        LibTimsUtilities.RegisterConfirmation("InventoryCompanion_AUTOCATEGORY_RESET", {
+            title = "Reset AutoCategory Integration",
+            text = function(data) return data.summary end,
+            confirmText = SI_DIALOG_CONFIRM,
+            onConfirm = function(data) integration.ShowInitialSetup(data) end,
         })
         resetDialogRegistered = true
     end
@@ -2758,32 +2749,27 @@ function integration.ShowTestMutation(action, scenario)
         "Unknown AutoCategory injection scenario")
     GetTestAssignmentList()
     if not testMutationDialogRegistered then
-        ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_AUTOCATEGORY_TEST_MUTATION", {
-            gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
-            title = { text = "Modify AutoCategory Test Data" },
-            mainText = { text = function(dialog)
-                if dialog.data.action == "inject" then
+        LibTimsUtilities.RegisterConfirmation("InventoryCompanion_AUTOCATEGORY_TEST_MUTATION", {
+            title = "Modify AutoCategory Test Data",
+            text = function(data)
+                if data.action == "inject" then
                     return "Insert deliberately malformed test assignments into the current AutoCategory profile?"
                         .. "\nThis modifies saved settings and may put the integration into recovery."
                         .. "\nBack up your settings first. Use /icactest remove to clean up test assignments."
                 end
                 return "Remove reserved Inventory Companion test assignments from the current AutoCategory profile?"
                     .. "\nThis modifies saved settings and may retry synchronization. Other assignments are preserved."
-            end },
-            buttons = {
-                { text = SI_DIALOG_CONFIRM, callback = function(dialog)
-                    assert(dialog.data.profile == this.GetAutoCategoryProfile(),
-                        "AutoCategory test IC profile changed")
-                    assert(dialog.data.autoCategoryProfile == AutoCategory.saved,
-                        "AutoCategory test AC profile changed")
-                    if dialog.data.action == "inject" then
-                        integration.InjectTestAssignment(dialog.data.scenario)
-                    else
-                        integration.RemoveTestAssignment()
-                    end
-                end },
-                { text = SI_DIALOG_CANCEL },
-            },
+            end,
+            confirmText = SI_DIALOG_CONFIRM,
+            onConfirm = function(data)
+                assert(data.profile == this.GetAutoCategoryProfile(), "AutoCategory test IC profile changed")
+                assert(data.autoCategoryProfile == AutoCategory.saved, "AutoCategory test AC profile changed")
+                if data.action == "inject" then
+                    integration.InjectTestAssignment(data.scenario)
+                else
+                    integration.RemoveTestAssignment()
+                end
+            end,
         })
         testMutationDialogRegistered = true
     end

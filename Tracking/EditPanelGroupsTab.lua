@@ -1393,77 +1393,45 @@ end)
 ------------------------------------------------------------------
 -- Custom Confirmation Dialog Registrations
 ------------------------------------------------------------------
-local function DoDeleteGroup(dialog)
-    local data = dialog.data
-    this.DeleteCustomRule(data.groupId)
-    selectedGroupName = nil
-    this.RefreshGroupsEditor()
-    this.RefreshItemTrackerPanel()
-    
+local function RestoreCursor()
     zo_callLater(function() SetGameCameraUIMode(true) end, 50)
 end
 
-local function DoResetGroup(dialog)
-    -- Support dialog.data being either a table with .groupId or a direct string key
-    local groupId = type(dialog.data) == "table" and dialog.data.groupId or dialog.data
-    assert(type(groupId) == "string" and groupId ~= "", "Reset dialog requires a group ID")
-    
-    this.ResetRule(groupId)
-    
-    this.RefreshGroupsEditor()
-    this.RefreshItemTrackerPanel()
-    
-    zo_callLater(function() SetGameCameraUIMode(true) end, 50)
-end
-
-ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_CONFIRM_DELETE_GROUP_DIALOG", {
-    gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
-    title = { text = "Confirm Group Deletion" },
-    mainText = {
-        text = function(dialog)
-            local data = dialog.data
-            return string.format(
-                "Are you sure you want to delete the custom group '%s'?\n\n|cFF5252This action cannot be undone.|r",
-                data.groupName
-            )
-        end
-    },
-    buttons = {
-        [1] = {
-            text = "Delete",
-            callback = DoDeleteGroup
-        },
-        [2] = {
-            text = SI_DIALOG_CANCEL,
-            callback = function(dialog)
-                zo_callLater(function() SetGameCameraUIMode(true) end, 50)
-            end
-        }
-    }
+LibTimsUtilities.RegisterConfirmation("InventoryCompanion_CONFIRM_DELETE_GROUP_DIALOG", {
+    title = "Confirm Group Deletion",
+    text = function(data)
+        return string.format(
+            "Are you sure you want to delete the custom group '%s'?\n\n|cFF5252This action cannot be undone.|r",
+            data.groupName
+        )
+    end,
+    confirmText = "Delete",
+    onConfirm = function(data)
+        this.DeleteCustomRule(data.groupId)
+        selectedGroupName = nil
+        this.RefreshGroupsEditor()
+        this.RefreshItemTrackerPanel()
+        RestoreCursor()
+    end,
+    onDecline = RestoreCursor,
 })
 
-ZO_Dialogs_RegisterCustomDialog("InventoryCompanion_CONFIRM_RESET_GROUP_DIALOG", {
-    gamepadInfo = { dialogType = GAMEPAD_DIALOGS.BASIC },
-    title = { text = "Confirm Group Reset" },
-    mainText = {
-        text = function(dialog)
-            local data = dialog.data
-            return string.format(
-                "Are you sure you want to reset the name, patterns and markers for '%s' to their defaults?\n\n|cFF5252Its custom name, pattern and marker edits will be cleared. Display settings will be kept.|r",
-                data.groupName
-            )
-        end
-    },
-    buttons = {
-        [1] = {
-            text = "Reset",
-            callback = DoResetGroup
-        },
-        [2] = {
-            text = SI_DIALOG_CANCEL,
-            callback = function(dialog)
-                zo_callLater(function() SetGameCameraUIMode(true) end, 50)
-            end
-        }
-    }
+LibTimsUtilities.RegisterConfirmation("InventoryCompanion_CONFIRM_RESET_GROUP_DIALOG", {
+    title = "Confirm Group Reset",
+    text = function(data)
+        return string.format(
+            "Are you sure you want to reset the name, patterns and markers for '%s' to their defaults?\n\n|cFF5252Its custom name, pattern and marker edits will be cleared. Display settings will be kept.|r",
+            data.groupName
+        )
+    end,
+    confirmText = "Reset",
+    onConfirm = function(data)
+        local groupId = data.groupId
+        assert(type(groupId) == "string" and groupId ~= "", "Reset dialog requires a group ID")
+        this.ResetRule(groupId)
+        this.RefreshGroupsEditor()
+        this.RefreshItemTrackerPanel()
+        RestoreCursor()
+    end,
+    onDecline = RestoreCursor,
 })
