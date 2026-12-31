@@ -4,14 +4,7 @@ local this = InventoryCompanion
 local itemCountsCache = {}
 local cacheInvalid = true
 local runtimeRules, cachedSavedRules, cachedBaseline
-local runtimeRuleDiagnostics = {}
 
-local function CountEntries(values)
-    if type(values) ~= "table" then return 0 end
-    local count = 0
-    for _ in pairs(values) do count = count + 1 end
-    return count
-end
 local function SplitStoredPatterns(patterns)
     local includes, excludes = {}, {}
     local suffix = this.constants.RULE_PATTERN_EXCLUSION_SUFFIX
@@ -668,14 +661,14 @@ local trackerContextRevision = 0
 function this.RunWithIsolatedRuleState(callback)
     local counts, invalid = itemCountsCache, cacheInvalid
     local rules, saved, baseline = runtimeRules, cachedSavedRules, cachedBaseline
-    local diagnostics, revision = runtimeRuleDiagnostics, trackerContextRevision
+    local revision = trackerContextRevision
     itemCountsCache, cacheInvalid = {}, true
     runtimeRules, cachedSavedRules, cachedBaseline = nil, nil, nil
-    runtimeRuleDiagnostics, trackerContextRevision = {}, 0
+    trackerContextRevision = 0
     local ok, result = pcall(callback)
     itemCountsCache, cacheInvalid = counts, invalid
     runtimeRules, cachedSavedRules, cachedBaseline = rules, saved, baseline
-    runtimeRuleDiagnostics, trackerContextRevision = diagnostics, revision
+    trackerContextRevision = revision
     if not ok then error(result, 0) end
     return result
 end
@@ -988,25 +981,6 @@ function this.SavePanelLayout(panelKey, layoutKey, characterId, offsetX, offsetY
     end
     assert(type(position) == "table", "Panel scene position must be a table")
     position.offsetX, position.offsetY = offsetX, offsetY
-end
-
-function this.ResetPanelLayouts(panelKey)
-    assert(IsKnownPanelKey(panelKey), "Unknown panel ID: " .. tostring(panelKey))
-    local panel = this.GetPanelSettings(panelKey)
-    local normalDefaults
-    if panelKey == "Tracker" or panelKey == "Currency" then
-        normalDefaults = this.defaultsAccount.PanelSettings[panelKey].Layout_NoScene
-    else
-        for _, resource in ipairs(this.GetProgressBarResources()) do
-            if resource.key == panelKey then
-                normalDefaults = { offsetX = resource.defaultOffsetX, offsetY = resource.defaultOffsetY }
-                break
-            end
-        end
-        assert(normalDefaults ~= nil, "No default position is registered for panel " .. panelKey)
-    end
-    panel.Layout_NoScene = CopySavedValue(normalDefaults)
-    for layoutKey in pairs(knownSceneLayouts) do panel[layoutKey] = nil end
 end
 
 local function ValidateResourcePreference(preference, context)
@@ -1900,33 +1874,7 @@ function this.GetRuntimeRules(candidateSavedRules, candidateFCOCreated)
     if fcoGroupsCreated == nil and candidateSavedRules == nil then
         fcoGroupsCreated = this.GetAutoCategoryProfile().fcoTestGroupsCreated == true
     end
-    local firstAccess
-    if candidateSavedRules == nil and runtimeRuleDiagnostics.firstAccess == nil then
-        local caller = "unavailable"
-        if type(debug) == "table" and type(debug.getinfo) == "function" then
-            local callerInfo = debug.getinfo(2, "Sl")
-            if callerInfo then
-                caller = tostring(callerInfo.short_src) .. ":" .. tostring(callerInfo.currentline)
-            end
-        end
-        firstAccess = {
-            caller = caller,
-            selectedProfile = this.character.useCharacterItemList and "character-specific" or "account-wide",
-            cacheInvalid = cacheInvalid,
-            cacheBuilt = runtimeRules ~= nil,
-            cacheMatchesSavedRules = cachedSavedRules == savedRules,
-            cacheMatchesBaselines = cachedBaseline == this.preLoadedRulesets,
-            baselineRuleCount = CountEntries(this.preLoadedRulesets),
-            savedRuleCount = CountEntries(savedRules),
-            cachedRuleCount = CountEntries(runtimeRules),
-        }
-        runtimeRuleDiagnostics.firstAccess = firstAccess
-    end
     if candidateSavedRules == nil and not cacheInvalid and cachedSavedRules == savedRules and cachedBaseline == this.preLoadedRulesets then
-        if firstAccess then
-            firstAccess.cachePath = "reused"
-            firstAccess.returnedRuleCount = CountEntries(runtimeRules)
-        end
         return runtimeRules
     end
     cacheInvalid = true
@@ -1999,54 +1947,7 @@ function this.GetRuntimeRules(candidateSavedRules, candidateFCOCreated)
     runtimeRules = resolvedRules
     cachedSavedRules, cachedBaseline = savedRules, this.preLoadedRulesets
     cacheInvalid = false
-    if firstAccess then
-        firstAccess.cachePath = "built"
-        firstAccess.returnedRuleCount = CountEntries(runtimeRules)
-    end
     return runtimeRules
-end
-
-function this.GetRuntimeRuleDiagnostics(ruleKey)
-    assert(type(ruleKey) == "string" and ruleKey ~= "", "Runtime rule diagnostic requires a rule key")
-    assert(type(this.accountWide) == "table" and type(this.character) == "table",
-        "Saved profiles are required for runtime rule diagnostics")
-    assert(type(this.character.useCharacterItemList) == "boolean",
-        "Character list preference must be validated before runtime rule diagnostics")
-    local accountRules = this.accountWide.trackedRules
-    local characterRules = this.character.trackedRules
-    local activeRules = this.character.useCharacterItemList and characterRules or accountRules
-    local firstAccess = runtimeRuleDiagnostics.firstAccess
-    return {
-        selectedProfile = this.character.useCharacterItemList and "character-specific" or "account-wide",
-        accountSavedRuleCount = CountEntries(accountRules),
-        characterSavedRuleCount = CountEntries(characterRules),
-        activeSavedRuleCount = CountEntries(activeRules),
-        accountHasRule = type(accountRules) == "table" and rawget(accountRules, ruleKey) ~= nil,
-        characterHasRule = type(characterRules) == "table" and rawget(characterRules, ruleKey) ~= nil,
-        activeHasRule = type(activeRules) == "table" and rawget(activeRules, ruleKey) ~= nil,
-        baselineRuleCount = CountEntries(this.preLoadedRulesets),
-        baselineHasRule = type(this.preLoadedRulesets) == "table"
-            and rawget(this.preLoadedRulesets, ruleKey) ~= nil,
-        cacheBuilt = runtimeRules ~= nil,
-        cacheInvalid = cacheInvalid,
-        cacheMatchesActiveRules = cachedSavedRules == activeRules,
-        cacheMatchesBaselines = cachedBaseline == this.preLoadedRulesets,
-        runtimeRuleCount = CountEntries(runtimeRules),
-        runtimeHasRule = type(runtimeRules) == "table" and rawget(runtimeRules, ruleKey) ~= nil,
-        firstAccess = firstAccess and {
-            caller = firstAccess.caller,
-            selectedProfile = firstAccess.selectedProfile,
-            cacheInvalid = firstAccess.cacheInvalid,
-            cacheBuilt = firstAccess.cacheBuilt,
-            cacheMatchesSavedRules = firstAccess.cacheMatchesSavedRules,
-            cacheMatchesBaselines = firstAccess.cacheMatchesBaselines,
-            baselineRuleCount = firstAccess.baselineRuleCount,
-            savedRuleCount = firstAccess.savedRuleCount,
-            cachedRuleCount = firstAccess.cachedRuleCount,
-            cachePath = firstAccess.cachePath,
-            returnedRuleCount = firstAccess.returnedRuleCount,
-        } or nil,
-    }
 end
 
 function this.GetActiveTrackedRules(includeHidden)
@@ -2117,46 +2018,6 @@ function this.ValidateAutoCategoryRecoveryData()
         validatedAutoCategoryProfiles[profile] = profile.trackedRules
     end
     this.InvalidateRuleCache()
-end
-
-function this.SetAutoCategoryParticipation(ruleKey, enabled)
-    assert(type(enabled) == "boolean", "AutoCategory participation must be boolean")
-    assert(not this.AutoCategoryIntegration.NeedsRecovery(),
-        "AutoCategory participation cannot change while integration needs recovery")
-    local runtimeRule = this.GetRuntimeRules()[ruleKey]
-    assert(runtimeRule ~= nil and ruleKey ~= "miscellaneous",
-        "AutoCategory participation requires an ordinary group: " .. tostring(ruleKey))
-    if this.AutoCategoryIntegration.IsEditorActive() then
-        for contextKey in pairs(autoCategoryContexts) do
-            if not this.AutoCategoryIntegration.SetEntryIncluded("ic:" .. ruleKey, contextKey, enabled) then return false end
-        end
-        return true
-    end
-    local savedRules = GetRawSavedRules()
-    local saved = savedRules[ruleKey] or {}
-    savedRules[ruleKey] = saved
-    saved.autoCategoryEnabled = enabled and true or nil
-    for _, orders in pairs(this.GetAutoCategoryProfile().autoCategoryOrder.contexts) do
-        orders.hidden["ic:" .. ruleKey] = not enabled and true or nil
-    end
-    ValidateSavedRules(savedRules, "AutoCategory participation")
-    PruneRule(savedRules, ruleKey)
-    this.InvalidateRuleCache()
-    this.AutoCategoryIntegration.OnRuleMutation("participation", ruleKey)
-end
-
-function this.SetAutoCategoryContextOrder(contextKey, mode, sequence)
-    assert(autoCategoryContexts[contextKey], "Unknown AutoCategory context: " .. tostring(contextKey))
-    assert(mode == "display" or mode == "matching", "Unknown AutoCategory ordering mode: " .. tostring(mode))
-    assert(type(sequence) == "table", "AutoCategory ordering sequence must be a list")
-    local prepared, failure = this.AutoCategoryIntegration.PreflightAutoCategory({
-        [contextKey] = { [mode] = sequence },
-    })
-    if prepared == nil then
-        this.AutoCategoryIntegration.Fail(failure)
-        return false
-    end
-    return this.AutoCategoryIntegration.ProjectAutoCategory(prepared) ~= false
 end
 
 function this.SetAutoCategoryIntegrationEnabled(enabled)
@@ -2814,22 +2675,6 @@ function this.ItemMatchesRuntimeRule(itemLink, rule, bagId, slotIndex)
     if not name then return false end
     local facts = rule.itemFilters and this.ItemFilters.NewFacts(itemLink, bagId, slotIndex) or nil
     return this.ItemMatchesCompiledRule(name:lower(), rule, bagId, slotIndex, nil, facts)
-end
-
-function this.ItemMatchesRule(itemLink, pattern)
-    local name = GetItemLinkName(itemLink)
-    if not name then return false end
-    return LibTimsUtilities.Text.MatchesWildcards(name, LibTimsUtilities.Text.PrepareWildcards({ pattern }))
-end
-
-function this.ItemMatchesAnyRule(itemLink, patterns)
-    if not patterns then return false end
-    for _, pattern in ipairs(patterns) do
-        if this.ItemMatchesRule(itemLink, pattern) then
-            return true
-        end
-    end
-    return false
 end
 
 ------------------------------------------------------------------

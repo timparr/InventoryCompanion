@@ -363,18 +363,6 @@ function this.SetProgressBarSetting(resourceKey, setting, value)
 
 end
 
-function this.SetProgressBarPosition(resourceKey, offsetX, offsetY)
-    local resource = FindProgressBarResource(resourceKey)
-    assert(resource, "Unknown progress bar resource: " .. tostring(resourceKey))
-    assert(
-        type(offsetX) == "number" and offsetX >= 0 and offsetX < math.huge
-            and type(offsetY) == "number" and offsetY >= 0 and offsetY < math.huge,
-        "Progress bar position must contain non-negative numeric offsets"
-    )
-
-    this.SavePanelLayout(resourceKey, "Layout_NoScene", nil, offsetX, offsetY)
-end
-
 function this.InitializeProgressBarResources()
     EnsurePreferences()
     progressBarResources = BuildProgressBarResourceList()

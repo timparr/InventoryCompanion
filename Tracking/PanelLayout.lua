@@ -589,13 +589,4 @@ function layout.OnMoveStop(key)
     drag = nil
     if position ~= dropped then layout.ApplyPanelPosition(key) end
 end
-
-function layout.ResetPanelPosition(key)
-    this.ResetPanelLayouts(key)
-    positions[key] = CopyPosition(this.GetPanelLayout(key, NORMAL))
-    local context, window = ResolveContext()
-    if IsWindowLayout(context) then
-        CorrectPositions(CollectObstacles(context, window), key)
-    end
-    layout.ApplyPanelPosition(key)
-end
+

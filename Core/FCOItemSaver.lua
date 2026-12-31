@@ -533,27 +533,6 @@ function adapter.AddOverlappingTestGroups()
     return count > 0
 end
 
-function adapter.RemoveTestGroups()
-    local profile = this.GetAutoCategoryProfile()
-    local keys = {}
-    for _, group in ipairs(groups) do
-        keys[group.key] = true
-        profile.trackedRules[group.key] = nil
-    end
-    for _, context in pairs(profile.autoCategoryOrder.contexts) do
-        for key in pairs(keys) do
-            local reference = "ic:" .. key
-            RemoveReference(context.display, reference)
-            RemoveReference(context.matching, reference)
-            context.hidden[reference] = nil
-            context.displayPositions[reference] = nil
-        end
-    end
-    profile.fcoTestGroupsCreated = false
-    InvalidateFCOChanges()
-    return true
-end
-
 local function CollectProfileCleanup(profile, path, cleanup, visited, matches, removeFCOGroups)
     assert(type(profile) == "table", path .. " must be a table")
     if visited[profile] then return end

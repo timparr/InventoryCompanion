@@ -751,11 +751,6 @@ function this.SetCurrencyNotificationDestinations(currencyType, chat, hud)
     end
 end
 
-function this.SetCurrencyNotificationEnabled(currencyType, enabled)
-    assert(type(enabled) == "boolean", "Currency notification state must be boolean")
-    this.SetCurrencyNotificationDestinations(currencyType, enabled, enabled)
-end
-
 function this.GetCapacityNotificationDestinations(resourceKey)
     EnsurePreferences()
     local preference = GetCapacityPreference(resourceKey, false)
@@ -780,11 +775,6 @@ function this.SetCapacityNotificationDestinations(resourceKey, chat, hud)
     if chat or hud then
         this.SeedCapacityNotificationBaselines()
     end
-end
-
-function this.SetCapacityNotificationEnabled(resourceKey, enabled)
-    assert(type(enabled) == "boolean", "Capacity notification state must be boolean")
-    this.SetCapacityNotificationDestinations(resourceKey, enabled, enabled)
 end
 
 -- Last-known balances per currency/location. ESO reports login balances as changes from 0,

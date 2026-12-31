@@ -349,15 +349,6 @@ function integration.GetContexts()
     return result
 end
 
-function integration.GetHeadingDetails(name)
-    assert(type(name) == "string" and name ~= "", "AutoCategory heading name must be non-empty")
-    local definition = AutoCategory.GetRuleByName(name)
-    if definition == nil then return nil end
-    assert(type(definition) == "table" and type(definition.rule) == "string",
-        "AutoCategory heading definition is malformed: " .. name)
-    return { name = name, rule = definition.rule }
-end
-
 local function GetRuntimeRules()
     local rules = this.GetRuntimeRules()
     local profile = this.GetAutoCategoryProfile()
@@ -2150,32 +2141,6 @@ function integration.SetEntryIncluded(reference, contextKey, included)
     return true
 end
 
-function integration.IsEntryIncluded(reference, contextKey)
-    assert(contextByKey[contextKey], "Unknown AutoCategory context")
-    assert(reference:sub(1, 3) == "ic:" and reference ~= "ic:" .. otherRuleKey
-        and IsOrdinaryRule(reference:sub(4), assert(GetRuntimeRules()[reference:sub(4)], "Unknown IC group")),
-        "Area selection requires an ordinary IC group")
-    local _, order = GetCurrentOrderData()
-    return order.contexts[contextKey].hidden[reference] ~= true
-end
-
-function integration.GetAreaSummary(reference, fits)
-    local enabled, disabled = {}, {}
-    for _, context in ipairs(contexts) do
-        local names = integration.IsEntryIncluded(reference, context.key) and enabled or disabled
-        names[#names + 1] = context.title
-    end
-    if #enabled == 7 then return "All" end
-    if #enabled == 0 then return "None" end
-    if #enabled == 1 then return enabled[1] end
-    if #disabled == 1 then return "Not: " .. disabled[1] end
-    local text = table.concat(enabled, ", ")
-    if fits(text) then return text end
-    text = "Not: " .. table.concat(disabled, ", ")
-    if fits(text) then return text end
-    return ({ [2] = "Two Areas", [3] = "Three Areas", [4] = "Four Areas", [5] = "Five Areas" })[#enabled]
-end
-
 local function ClearAutoCategoryItemCache()
     local function ClearBag(bagSlots)
         if type(bagSlots) ~= "table" then return end
@@ -2916,32 +2881,6 @@ function integration.MoveEntries(selection, contextKey, mode, movement)
     return ApplyOrderOverride({ [contextKey] = { [mode] = sequence } })
 end
 
-function integration.MoveEntry(reference, contextKey, mode, direction)
-    assert(direction == -1 or direction == 1, "AutoCategory move direction must be -1 or 1")
-    return integration.MoveEntries({ [reference] = true }, contextKey, mode, direction)
-end
-
-function integration.UseOtherOrder(contextKey, activeMode)
-    assert(contextByKey[contextKey], "Unknown AutoCategory context: " .. tostring(contextKey))
-    assert(activeMode == "display" or activeMode == "matching", "Unknown AutoCategory ordering mode")
-    local _, order = GetCurrentOrderData()
-    local sourceMode = activeMode == "display" and "matching" or "display"
-    local sequence, otherPosition = {}, nil
-    for index, reference in ipairs(order.contexts[contextKey].display) do
-        if reference == "ic:" .. otherRuleKey then otherPosition = index; break end
-    end
-    for _, reference in ipairs(order.contexts[contextKey][sourceMode]) do
-        if reference ~= "ic:" .. otherRuleKey then sequence[#sequence + 1] = reference end
-    end
-    if activeMode == "display" then
-        assert(otherPosition, "Other is missing from Display")
-        table.insert(sequence, math.min(otherPosition, #sequence + 1), "ic:" .. otherRuleKey)
-    end
-    return ApplyOrderOverride({
-        [contextKey] = { [activeMode] = sequence },
-    })
-end
-
 local function MergeDestinationSlots(source, destination)
     local destinationSet, sourceSet, shared, result = {}, {}, {}, {}
     for _, reference in ipairs(destination) do destinationSet[reference] = true end
@@ -3020,7 +2959,7 @@ end
 
 for _, name in ipairs({
     "Initialize", "OnRuleMutation", "OnProfileChanged", "OnEnablementChanged",
-    "ProjectAutoCategory", "MoveEntry", "MoveEntries", "UseOtherOrder", "CopyBothOrders", "GetHeadingDetails",
+    "ProjectAutoCategory", "MoveEntries", "CopyBothOrders",
     "CompleteInitialSetup",
     "SetEntryIncluded",
 }) do
