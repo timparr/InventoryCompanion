@@ -7,41 +7,6 @@ local runtimeRules, cachedSavedRules, cachedBaseline
 local runtimeRuleDiagnostics = {}
 local CompilePatterns
 
-function this.GetMovedSequence(sequence, selection, movement)
-    assert(movement == "top" or movement == "bottom"
-        or movement == -1 or movement == 1 or movement == -5 or movement == 5
-        or movement == -10 or movement == 10, "Unknown sequence movement")
-    local present = {}
-    for _, key in ipairs(sequence) do present[key] = true end
-    for key, selected in pairs(selection) do
-        assert(selected == true and present[key], "Selection references a missing entry: " .. tostring(key))
-    end
-    local result = {}
-    if movement == "top" or movement == "bottom" then
-        for _, selected in ipairs({ movement == "top", movement ~= "top" }) do
-            for _, key in ipairs(sequence) do
-                if (selection[key] == true) == selected then result[#result + 1] = key end
-            end
-        end
-    else
-        for index, key in ipairs(sequence) do result[index] = key end
-        local first, last, step = 2, #result, 1
-        if movement > 0 then first, last, step = #result - 1, 1, -1 end
-        for _ = 1, math.abs(movement) do
-            for index = first, last, step do
-                local neighbour = index - step
-                if selection[result[index]] and not selection[result[neighbour]] then
-                    result[index], result[neighbour] = result[neighbour], result[index]
-                end
-            end
-        end
-    end
-    for index, key in ipairs(result) do
-        if key ~= sequence[index] then return result, true end
-    end
-    return result, false
-end
-
 local function CountEntries(values)
     if type(values) ~= "table" then return 0 end
     local count = 0

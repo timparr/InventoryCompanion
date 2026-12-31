@@ -3064,14 +3064,10 @@ local function ApplyOrderOverride(orderOverride)
     return integration.ProjectAutoCategory(prepared) ~= false
 end
 
-function integration.GetMovedSequence(sequence, selection, movement)
-    return this.GetMovedSequence(sequence, selection, movement)
-end
-
 function integration.MoveEntries(selection, contextKey, mode, movement)
     assert(contextByKey[contextKey], "Unknown AutoCategory context: " .. tostring(contextKey))
     assert(mode == "display" or mode == "matching", "Unknown AutoCategory ordering mode: " .. tostring(mode))
-    local sequence, changed = integration.GetMovedSequence(integration.GetIncludedSequence(contextKey, mode), selection, movement)
+    local sequence, changed = LibTimsUtilities.MoveSelected(integration.GetIncludedSequence(contextKey, mode), selection, movement)
     if not changed then return false end
     return ApplyOrderOverride({ [contextKey] = { [mode] = sequence } })
 end
