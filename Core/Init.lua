@@ -7,6 +7,10 @@ InventoryCompanion = {
     SettingsName = "InventoryCompanion_SavedVariables",
 }
 local this = InventoryCompanion
+-- The library asks for the debug setting whenever it needs it. It gets a yes or no, never the settings.
+this.LibraryRegistration = LibTimsUtilities.RegisterAddon(this.DisplayName, function()
+    return this.accountWide.debugEnabled == true
+end)
 this.state = {
     isLoaded = false, -- Set to true when it has finished loading so that we can check if it is safe to rely on our defined structures. Note that this is NOT breaking the guarding against our own code - if something has not loaded YET but we don't necessarily expect it to, then that is fine. We mitigated it. If it still fails after the addon is loaded, then we have something we need to fix and that is what the fail hard, fail fast mantra is for
 	

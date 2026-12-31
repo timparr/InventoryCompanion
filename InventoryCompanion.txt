@@ -5,7 +5,7 @@
 ## Version: 1.11.2
 ## AddOnVersion: 11102
 ## SavedVariables: InventoryCompanion_SavedVariables InventoryCompanion_Diagnostics
-## DependsOn: LibAddonMenu-2.0>=43 LibCustomMenu>=730
+## DependsOn: LibAddonMenu-2.0>=43 LibCustomMenu>=730 LibTimsUtilities>=10200
 ## OptionalDependsOn: AutoCategory FCOItemSaver TamrielTradeCentre
 
 Bindings.xml
