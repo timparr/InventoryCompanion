@@ -39,6 +39,8 @@ local rightBackdropWindows = {
     Layout_FenceScene = "ZO_PlayerInventory",
 }
 local NORMAL = "Layout_NoScene"
+-- One of the trackerPlaces is open with a gamepad. This isn't a saved layout: all panels but the tracker are as in NORMAL.
+local GAMEPAD_PLACE = "GamepadPlace"
 local SNAP_DISTANCE = 12
 local SNAP_GAP = 5
 local SETTINGS_RIGHT_CLEARANCE = 8
@@ -50,6 +52,15 @@ local trackerPlaces = {
     [LibTimsUtilities.Interactions.Fence] = true,
     [LibTimsUtilities.Interactions.Inventory] = true,
 }
+
+local function IsTrackerPlaceOpen()
+    return trackerPlaces[LibTimsUtilities.Interactions.GetActive()] == true
+end
+
+-- Whether panels keep clear of a window there, and have positions of their own.
+local function IsWindowLayout(key)
+    return key ~= NORMAL and key ~= GAMEPAD_PLACE
+end
 
 local function CopyPosition(position)
     return { offsetX = position.offsetX, offsetY = position.offsetY }
@@ -224,8 +235,8 @@ end
 local function ResolveContext()
     local editor, window = this.IsEditorWindowOpen()
     if editor then return "Layout_EditorScene", window end
-    -- This feature deliberately does not repair or extend gamepad scene handling.
-    if IsInGamepadPreferredMode() then return NORMAL end
+    -- With a gamepad, only the tracker has a place beside the game's windows.
+    if IsInGamepadPreferredMode() then return IsTrackerPlaceOpen() and GAMEPAD_PLACE or NORMAL end
     if this.state.isCurrencySettingsOpen and SCENE_MANAGER:IsShowing("gameMenuInGame") then
         for _, name in ipairs(relatedWindows.Layout_SettingsScene) do
             local control = _G[name]
@@ -464,11 +475,11 @@ function layout.EnterContext(key, window)
     end
     for _, panelKey in ipairs(order) do
         local saved
-        if key ~= NORMAL then saved = this.GetPanelLayout(panelKey, key, GetCurrentCharacterId()) end
+        if IsWindowLayout(key) then saved = this.GetPanelLayout(panelKey, key, GetCurrentCharacterId()) end
         positions[panelKey] = CopyPosition(saved or this.GetPanelLayout(panelKey, NORMAL))
     end
     geometry = nil
-    if key ~= NORMAL then
+    if IsWindowLayout(key) then
         local obstacles = CollectObstacles(key, window)
         CorrectPositions(obstacles)
         geometry = CaptureGeometry(obstacles)
@@ -477,14 +488,27 @@ function layout.EnterContext(key, window)
     end
 end
 
-local function IsTrackerPlaceOpen()
-    return trackerPlaces[LibTimsUtilities.Interactions.GetActive()] == true
+-- Puts the tracker between the item details and the comparison. Both count as open all the time, so that the tracker stays
+-- put while the player browses. Returns false if it doesn't fit there.
+local function PlaceTrackerInFreeMiddle()
+    if drag and drag.key == "Tracker" then return true end
+    local width, height = panels.Tracker:GetWidth(), panels.Tracker:GetHeight()
+    local left = ZO_GAMEPAD_QUADRANT_2_RIGHT_OFFSET
+    local right = GuiRoot:GetWidth() + ZO_GAMEPAD_QUADRANT_4_LEFT_OFFSET
+    local bottom = GuiRoot:GetHeight() + ZO_GAMEPAD_QUADRANT_BOTTOM_OFFSET
+    if width + 2 * SNAP_GAP > right - left or height > bottom then return false end
+    positions.Tracker = {
+        offsetX = math.floor((left + right - width) / 2),
+        offsetY = Clamp(this.GetPanelLayout("Tracker", NORMAL).offsetY, height, bottom),
+    }
+    layout.ApplyPanelPosition("Tracker")
+    return true
 end
 
 function layout.UpdateVisibility()
     if not ready then return end
     local inCutscene = ZO_CompassFrame and ZO_CompassFrame:IsHidden()
-    local supported = activeKey ~= NORMAL
+    local supported = IsWindowLayout(activeKey)
     local gamepad = IsInGamepadPreferredMode()
     local otherSettings = not this.state.isCurrencySettingsOpen and SCENE_MANAGER:IsShowing("gameMenuInGame")
     -- Keep observing input mode while the currency settings preview can appear.
@@ -495,8 +519,11 @@ function layout.UpdateVisibility()
         needsTicker = needsTicker or visible
         local exception = supported
         if gamepad then
-            exception = key == "Tracker" and
-                (this.IsEditorWindowOpen() or IsTrackerPlaceOpen())
+            exception = key == "Tracker" and this.IsEditorWindowOpen()
+            if key == "Tracker" and activeKey == GAMEPAD_PLACE then
+                exception = PlaceTrackerInFreeMiddle()
+                visible = visible and exception
+            end
             if key == "Currency" and this.state.isCurrencySettingsOpen
                 and this.GetPanelSettings("Currency").showCurrencyPanel ~= false then
                 visible, exception = true, true
@@ -515,7 +542,7 @@ function layout.UpdateContext()
     local key, window = ResolveContext()
     if key ~= activeKey or this.GetSettingsProfile() ~= activeProfile then
         layout.EnterContext(key, window)
-    elseif key ~= NORMAL and not drag and not storageDragging then
+    elseif IsWindowLayout(key) and not drag and not storageDragging then
         local obstacles = CollectObstacles(key, window)
         local snapshot = CaptureGeometry(obstacles)
         if GeometryChanged(snapshot) then
@@ -549,10 +576,16 @@ function layout.OnMoveStop(key)
     if not drag then return end
     assert(drag.key == key and drag.profile == this.GetSettingsProfile() and drag.layout == activeKey,
         "Panel drag context changed")
+    if activeKey == GAMEPAD_PLACE and key == "Tracker" then
+        drag = nil
+        PlaceTrackerInFreeMiddle()
+        return
+    end
     local control = panels[key]
     local dropped = { offsetX = control:GetLeft(), offsetY = control:GetTop() }
     local position = not IsShiftKeyDown() and SnapDrop(key, dropped, control) or dropped
-    this.SavePanelLayout(key, activeKey, GetCurrentCharacterId(), position.offsetX, position.offsetY)
+    this.SavePanelLayout(key, activeKey == GAMEPAD_PLACE and NORMAL or activeKey, GetCurrentCharacterId(),
+        position.offsetX, position.offsetY)
     positions[key] = position
     drag = nil
     if position ~= dropped then layout.ApplyPanelPosition(key) end
@@ -562,7 +595,7 @@ function layout.ResetPanelPosition(key)
     this.ResetPanelLayouts(key)
     positions[key] = CopyPosition(this.GetPanelLayout(key, NORMAL))
     local context, window = ResolveContext()
-    if context ~= NORMAL then
+    if IsWindowLayout(context) then
         CorrectPositions(CollectObstacles(context, window), key)
     end
     layout.ApplyPanelPosition(key)
