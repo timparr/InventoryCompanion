@@ -478,8 +478,7 @@ function layout.EnterContext(key, window)
 end
 
 local function IsTrackerPlaceOpen()
-    local place = LibTimsUtilities.Interactions.GetActive()
-    return place ~= nil and trackerPlaces[place] == true
+    return trackerPlaces[LibTimsUtilities.Interactions.GetActive()] == true
 end
 
 function layout.UpdateVisibility()

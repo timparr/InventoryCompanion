@@ -1080,16 +1080,6 @@ local function CopyTransferValue(value)
     return copy
 end
 
-local function EqualTransferValue(a, b)
-    if type(a) ~= type(b) then return false end
-    if type(a) ~= "table" then return a == b end
-    for key, value in pairs(a) do
-        if not EqualTransferValue(value, b[key]) then return false end
-    end
-    for key in pairs(b) do if a[key] == nil then return false end end
-    return true
-end
-
 local function TransferRuleMembership(rule)
     return {
         patterns = rule.patterns,
@@ -1108,7 +1098,7 @@ local function GroupTransferStillValid(operation)
     if not rule or operation.profile.trackedRules[operation.ruleKey] ~= operation.savedRule then
         return false
     end
-    return EqualTransferValue(operation.membership, TransferRuleMembership(rule))
+    return LibTimsUtilities.ValuesEqual(operation.membership, TransferRuleMembership(rule))
 end
 
 local function CursorIsEmpty()
