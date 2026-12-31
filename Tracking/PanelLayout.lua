@@ -43,6 +43,13 @@ local SNAP_DISTANCE = 12
 local SNAP_GAP = 5
 local SETTINGS_RIGHT_CLEARANCE = 8
 local Intersects, Clamp = LibTimsUtilities.Geometry.Intersects, LibTimsUtilities.Geometry.Clamp
+-- With a gamepad, the tracker stays visible while one of these is open.
+local trackerPlaces = {
+    [LibTimsUtilities.Interactions.Bank] = true,
+    [LibTimsUtilities.Interactions.Store] = true,
+    [LibTimsUtilities.Interactions.Fence] = true,
+    [LibTimsUtilities.Interactions.Inventory] = true,
+}
 
 local function CopyPosition(position)
     return { offsetX = position.offsetX, offsetY = position.offsetY }
@@ -511,6 +518,11 @@ function layout.EnterContext(key, window)
     end
 end
 
+local function IsTrackerPlaceOpen()
+    local place = LibTimsUtilities.Interactions.GetActive()
+    return place ~= nil and trackerPlaces[place] == true
+end
+
 function layout.UpdateVisibility()
     if not ready then return end
     local inCutscene = ZO_CompassFrame and ZO_CompassFrame:IsHidden()
@@ -526,7 +538,7 @@ function layout.UpdateVisibility()
         local exception = supported
         if gamepad then
             exception = key == "Tracker" and
-                (this.IsEditorWindowOpen() or this.Utils.IsItemInteractionActive())
+                (this.IsEditorWindowOpen() or IsTrackerPlaceOpen())
             if key == "Currency" and this.state.isCurrencySettingsOpen
                 and this.GetPanelSettings("Currency").showCurrencyPanel ~= false then
                 visible, exception = true, true

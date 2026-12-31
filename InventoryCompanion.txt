@@ -10,9 +10,8 @@
 
 Bindings.xml
 
--- 1. Core Framework, Utilities & Settings
+-- 1. Core Framework & Settings
 Core/Init.lua
-Core/Utils.lua
 Core/DiagnosticLog.lua
 
 Core/Constants.lua
