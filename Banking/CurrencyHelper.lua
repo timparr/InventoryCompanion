@@ -134,4 +134,3 @@ function this.GetInfoAtLocation(currencyType, location)
         canBeStoredInBank = CanCurrencyBeStoredInLocation(currencyType, CURRENCY_LOCATION_BANK),
     }
 end
-

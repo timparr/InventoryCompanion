@@ -589,4 +589,3 @@ function layout.OnMoveStop(key)
     drag = nil
     if position ~= dropped then layout.ApplyPanelPosition(key) end
 end
-
