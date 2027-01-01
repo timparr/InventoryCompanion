@@ -49,10 +49,14 @@ Tracking/ListsAndUndo.lua
 Tracking/ItemMatching.lua
 Tracking/CurrencyChoices.lua
 Tracking/Notifications.lua
-Tracking/ItemDatabase.lua
 Tracking/TrackingSnapshot.lua
 Tracking/PanelLayout.lua
-Tracking/AutoCategoryIntegration.lua
+Tracking/AutoCategoryState.lua
+Tracking/AutoCategoryGroups.lua
+Tracking/AutoCategoryOrder.lua
+Tracking/AutoCategorySync.lua
+Tracking/AutoCategoryReports.lua
+Tracking/AutoCategoryWindows.lua
 Tracking/TTCViewKeybind.lua
 Tracking/EditPanelTabManager.lua
 Tracking/EditPanelCurrenciesTab.lua
