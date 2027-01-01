@@ -401,7 +401,7 @@ local function ReportProjectionFailure(failure)
 end
 
 function this.GetAutoCategoryState()
-    local profile = this.GetAutoCategoryProfile()
+    local profile = this.GetSettingsProfile()
     local configuredEnabled = this.accountWide.autoCategoryIntegrationEnabled == true
     local failed = this.AutoCategoryIntegration.NeedsRecovery()
     return {

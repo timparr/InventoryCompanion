@@ -105,7 +105,7 @@ function this.ValidateSavedRuleProfiles()
         end
         end
     end
-    this.GetAutoCategoryProfile().itemListInitialized = true
+    this.GetSettingsProfile().itemListInitialized = true
 end
 
 function this.ApplyFirstRunDefaults()

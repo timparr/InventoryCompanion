@@ -409,7 +409,7 @@ end
 function adapter.AddTestGroups()
     assert(this.accountWide.fcoIntegrationState == "enabled", "Enable FCO integration before adding test groups")
     assert(adapter.IsReady(), adapter.GetReadinessReason() or "FCO ItemSaver is not ready")
-    local profile = this.GetAutoCategoryProfile()
+    local profile = this.GetSettingsProfile()
     local rules = profile.trackedRules
     local order = profile.autoCategoryOrder
     assert(type(rules) == "table" and type(order) == "table" and type(order.contexts) == "table",
@@ -436,7 +436,7 @@ function adapter.AddTestGroups()
 end
 
 function adapter.CreateTestGroups(definitions)
-    local profile = this.GetAutoCategoryProfile()
+    local profile = this.GetSettingsProfile()
     local rules, order = profile.trackedRules, profile.autoCategoryOrder
     local existingNames = {}
     for _, rule in pairs(this.GetRuntimeRules()) do existingNames[rule.displayName] = true end

@@ -195,7 +195,7 @@ end
 function this.DeleteCustomRule(ruleName)
     assert(not this.preLoadedRulesets[ruleName], "Built-in rules cannot be deleted")
     GetRawSavedRules()[ruleName] = nil
-    for _, orders in pairs(this.GetAutoCategoryProfile().autoCategoryOrder.contexts) do
+    for _, orders in pairs(this.GetSettingsProfile().autoCategoryOrder.contexts) do
         for _, mode in ipairs({ "display", "matching" }) do
             for index = #orders[mode], 1, -1 do
                 if orders[mode][index] == "ic:" .. ruleName then table.remove(orders[mode], index) end

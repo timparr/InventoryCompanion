@@ -489,7 +489,7 @@ function this.RefreshAutoCategoryEditor()
     end
     if inactive then return end
     Phase("RefreshAutoCategoryEditor", this.AutoCategoryIntegration.Run, function()
-        local profile = this.GetAutoCategoryProfile()
+        local profile = this.GetSettingsProfile()
         if selectionProfile ~= profile then
             selectedReferences = {}
             selectionProfile = profile

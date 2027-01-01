@@ -524,7 +524,7 @@ local function ProjectPlans(plans)
     end)
     reconciling = false
     if not ok then error(failure) end
-    local snapshots = { profile = this.GetAutoCategoryProfile() }
+    local snapshots = { profile = this.GetSettingsProfile() }
     for _, context in ipairs(contexts) do
         snapshots[context.key] = {
             display = CopySequence(plans[context.key].orders.display),
@@ -561,7 +561,7 @@ function integration.ProjectAutoCategory(preflight)
     end
 
     local ac = AutoCategory
-    assert(prepared.profile == this.GetAutoCategoryProfile() and prepared.bags == ac.saved.bags,
+    assert(prepared.profile == this.GetSettingsProfile() and prepared.bags == ac.saved.bags,
         "Active profiles changed after AutoCategory preflight")
     local assignmentSnapshot = CaptureAssignmentState(ac)
     local ok, changed = xpcall(function()
@@ -727,7 +727,7 @@ InstallExternalHooks = function()
         assert(type(oldName) == "string" and oldName ~= "" and type(newName) == "string" and newName ~= "",
             "AutoCategory rename hook supplied invalid names")
         if oldName == newName then return end
-        local profile = this.GetAutoCategoryProfile()
+        local profile = this.GetSettingsProfile()
         local oldReference, newReference = "ac:" .. oldName, "ac:" .. newName
         for _, context in ipairs(contexts) do
             local lists = profile.autoCategoryOrder.contexts[context.key]

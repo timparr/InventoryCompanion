@@ -68,7 +68,7 @@ end
 
 function this.SetUseCharacterItemList(value)
     assert(type(value) == "boolean", "Character list preference must be boolean")
-    local source = this.GetAutoCategoryProfile()
+    local source = this.GetSettingsProfile()
     local destination = value and this.character or this.accountWide
     if destination ~= source then this.AutoCategoryIntegration.SetTTCViewEnabled(false) end
     if value and destination ~= source and destination.itemListInitialized ~= true then

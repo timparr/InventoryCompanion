@@ -308,7 +308,7 @@ local function ValidateCompleteSequence(sequence, members, context, mode)
 end
 
 local function GetCurrentOrderData()
-    local profile = this.GetAutoCategoryProfile()
+    local profile = this.GetSettingsProfile()
     local order = profile.autoCategoryOrder
     assert(type(order) == "table" and type(order.contexts) == "table",
         "Schema-5 AutoCategory context orders are unavailable")
@@ -522,7 +522,7 @@ function integration.SetEntryIncluded(reference, contextKey, included)
     assert(type(included) == "boolean" and type(reference) == "string", "Invalid AutoCategory inclusion change")
     assert(this.GetAutoCategoryState().enabled, "Cannot change inclusion while integration is disabled")
     assert(contextByKey[contextKey], "Inclusion requires an AutoCategory context")
-    local profile = this.GetAutoCategoryProfile()
+    local profile = this.GetSettingsProfile()
     local _, order = BuildPlans()
     local rules = GetRuntimeRules()
     local ruleKey = reference:sub(1, 3) == "ic:" and reference:sub(4) or nil

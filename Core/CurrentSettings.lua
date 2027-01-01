@@ -86,8 +86,3 @@ function this.SavePanelLayout(panelKey, layoutKey, characterId, offsetX, offsetY
     assert(type(position) == "table", "Panel scene position must be a table")
     position.offsetX, position.offsetY = offsetX, offsetY
 end
-
-function this.GetAutoCategoryProfile()
-    if this.character.useCharacterItemList then return this.character end
-    return this.accountWide
-end

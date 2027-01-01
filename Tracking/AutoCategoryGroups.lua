@@ -54,7 +54,7 @@ end
 
 local function GetRuntimeRules()
     local rules = this.GetRuntimeRules()
-    local profile = this.GetAutoCategoryProfile()
+    local profile = this.GetSettingsProfile()
     assert(next(this.preLoadedRulesets) ~= nil, "IC baseline groups have not finished loading")
     assert(rules[otherRuleKey] == nil and profile.trackedRules[otherRuleKey] == nil,
         "IC group identity collides with the internal Other helper")

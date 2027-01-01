@@ -21,7 +21,7 @@ local function WatchFCOGroupPriority()
         priorityWatchSignature = nil
     end
     if this.accountWide.fcoIntegrationState ~= "enabled" then return end
-    local profile = this.GetAutoCategoryProfile()
+    local profile = this.GetSettingsProfile()
     if profile.fcoTestGroupsCreated ~= true then return end
     local state, message = this.AutoCategoryIntegration.GetStatus()
     if state ~= "available" then return end

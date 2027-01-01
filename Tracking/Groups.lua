@@ -66,7 +66,7 @@ function this.GetRuntimeRules(candidateSavedRules, candidateFCOCreated)
     if candidateSavedRules then ValidateSavedRules(savedRules, "Candidate rules") end
     local fcoGroupsCreated = candidateSavedRules and candidateFCOCreated == true or candidateFCOCreated
     if fcoGroupsCreated == nil and candidateSavedRules == nil then
-        fcoGroupsCreated = this.GetAutoCategoryProfile().fcoTestGroupsCreated == true
+        fcoGroupsCreated = this.GetSettingsProfile().fcoTestGroupsCreated == true
     end
     if candidateSavedRules == nil and not cacheInvalid and cachedSavedRules == savedRules and cachedBaseline == this.preLoadedRulesets then
         return runtimeRules

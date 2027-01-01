@@ -102,7 +102,7 @@ end
 ------------------------------------------------------------------
 SLASH_COMMANDS["/icclearoverrides"] = function()
     local modeText = ""
-    local profile, customGroups = this.GetAutoCategoryProfile(), {}
+    local profile, customGroups = this.GetSettingsProfile(), {}
     for ruleName in pairs(profile.trackedRules) do
         if not this.preLoadedRulesets[ruleName] then customGroups[ruleName] = true end
     end

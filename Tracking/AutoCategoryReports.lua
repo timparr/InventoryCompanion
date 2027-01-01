@@ -100,7 +100,7 @@ function integration.BuildDebugReport()
     local state, message = integration.GetStatus()
     local snapshot = IntegrationSnapshot()
     local activeProfileName = this.character.useCharacterItemList and "character" or "account-wide"
-    local activeProfile = this.GetAutoCategoryProfile()
+    local activeProfile = this.GetSettingsProfile()
     lines[#lines + 1] = "Integration state: " .. tostring(state)
     lines[#lines + 1] = "Integration message: " .. tostring(message)
     lines[#lines + 1] = "Faulted: " .. tostring(snapshot.faulted)
@@ -305,7 +305,7 @@ function integration.ShowTestMutation(action, scenario)
             end,
             confirmText = SI_DIALOG_CONFIRM,
             onConfirm = function(data)
-                assert(data.profile == this.GetAutoCategoryProfile(), "AutoCategory test IC profile changed")
+                assert(data.profile == this.GetSettingsProfile(), "AutoCategory test IC profile changed")
                 assert(data.autoCategoryProfile == AutoCategory.saved, "AutoCategory test AC profile changed")
                 if data.action == "inject" then
                     integration.InjectTestAssignment(data.scenario)
@@ -317,7 +317,7 @@ function integration.ShowTestMutation(action, scenario)
         testMutationDialogRegistered = true
     end
     ZO_Dialogs_ShowDialog("InventoryCompanion_AUTOCATEGORY_TEST_MUTATION", {
-        action = action, scenario = scenario, profile = this.GetAutoCategoryProfile(),
+        action = action, scenario = scenario, profile = this.GetSettingsProfile(),
         autoCategoryProfile = AutoCategory.saved,
     })
 end
@@ -363,7 +363,7 @@ end
 
 function integration.VerifyTestAssignment()
     GetTestAssignmentList()
-    local profile = this.GetAutoCategoryProfile()
+    local profile = this.GetSettingsProfile()
     local acScope = "unidentified active profile"
     if AutoCategory.saved.bags == AutoCategory.acctSaved.bags then
         acScope = "account-wide"

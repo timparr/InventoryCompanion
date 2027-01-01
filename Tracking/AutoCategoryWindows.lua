@@ -32,7 +32,7 @@ local EndProjection = acSync.EndProjection
 local resetProfile
 
 function integration.IsAwaitingSetup()
-    local profile = this.GetAutoCategoryProfile()
+    local profile = this.GetSettingsProfile()
     return resetProfile == profile and this.accountWide.autoCategoryIntegrationEnabled ~= true
         and profile.autoCategorySetupComplete ~= true
 end
@@ -50,11 +50,11 @@ local function PrepareAssignmentRepair()
     local rules = GetRuntimeRules()
     assert(next(this.preLoadedRulesets) ~= nil, "Cannot repair assignments without loaded baseline groups")
     for ruleKey in pairs(this.preLoadedRulesets) do
-        local saved = this.GetAutoCategoryProfile().trackedRules[ruleKey]
+        local saved = this.GetSettingsProfile().trackedRules[ruleKey]
         assert(rules[ruleKey] ~= nil or saved and saved.deletedBuiltIn == true,
             "Cannot repair assignments with an incomplete IC runtime: " .. ruleKey)
     end
-    for ruleKey, saved in pairs(this.GetAutoCategoryProfile().trackedRules) do
+    for ruleKey, saved in pairs(this.GetSettingsProfile().trackedRules) do
         assert(rules[ruleKey] ~= nil or saved.deletedBuiltIn == true,
             "Cannot repair assignments with an incomplete IC runtime: " .. ruleKey)
     end
@@ -170,7 +170,7 @@ local function PrepareIntegrationReset()
             end
         end
     end
-    return { profile = this.GetAutoCategoryProfile(), saved = ac.saved, rows = rows }
+    return { profile = this.GetSettingsProfile(), saved = ac.saved, rows = rows }
 end
 
 function integration.ResetIntegration(expected, preset)
@@ -280,7 +280,7 @@ end
 
 function integration.CompleteInitialSetup(preset, profile)
     assert(preset == "ic" or preset == "ac", "Unknown AutoCategory starting preset")
-    assert(profile == this.GetAutoCategoryProfile(), "AutoCategory setup profile changed while the dialog was open")
+    assert(profile == this.GetSettingsProfile(), "AutoCategory setup profile changed while the dialog was open")
     assert(profile.autoCategorySetupComplete ~= true, "AutoCategory initial setup is already complete")
     assert(integration.IsAvailable(), "AutoCategory integration is unavailable")
     local rules, participation = {}, {}
@@ -317,7 +317,7 @@ function integration.ShowInitialSetup(resetExpected)
     assert(resetExpected ~= nil or integration.IsAvailable(), "AutoCategory integration is unavailable")
     if not setupDialogRegistered then
         local function Choose(dialog, preset)
-            if dialog.data.profile ~= this.GetAutoCategoryProfile() then
+            if dialog.data.profile ~= this.GetSettingsProfile() then
                 d("[InventoryCompanion] AutoCategory setup cancelled because the selected item-list profile changed.")
                 this.RefreshAutoCategoryUI()
                 return
@@ -352,7 +352,7 @@ function integration.ShowInitialSetup(resetExpected)
         setupDialogRegistered = true
     end
     ZO_Dialogs_ShowDialog("InventoryCompanion_AUTOCATEGORY_SETUP", {
-        profile = this.GetAutoCategoryProfile(), resetExpected = resetExpected,
+        profile = this.GetSettingsProfile(), resetExpected = resetExpected,
     })
     return false
 end
@@ -375,7 +375,7 @@ end
 
 function this.SetAutoCategoryIntegrationEnabled(enabled)
     assert(type(enabled) == "boolean", "AutoCategory enablement must be boolean")
-    local profile = this.GetAutoCategoryProfile()
+    local profile = this.GetSettingsProfile()
     if enabled and profile.autoCategorySetupComplete ~= true then
         return this.AutoCategoryIntegration.ShowInitialSetup()
     end
