@@ -313,7 +313,7 @@ function integration.CompleteInitialSetup(preset, profile)
 end
 
 local setupDialogRegistered = false
-function integration.ShowInitialSetup(resetExpected)
+local function ShowSetupDialog(resetExpected)
     assert(resetExpected ~= nil or integration.IsAvailable(), "AutoCategory integration is unavailable")
     if not setupDialogRegistered then
         local function Choose(dialog, preset)
@@ -357,6 +357,12 @@ function integration.ShowInitialSetup(resetExpected)
     return false
 end
 
+-- The reset passes its data. It must work after a failure too, when Run refuses.
+function integration.ShowInitialSetup(resetExpected)
+    if resetExpected ~= nil then return ShowSetupDialog(resetExpected) end
+    return integration.Run(ShowSetupDialog)
+end
+
 for _, name in ipairs({
     "Initialize", "OnRuleMutation", "OnProfileChanged", "OnEnablementChanged",
     "ProjectAutoCategory", "MoveEntries", "CopyBothOrders",
@@ -365,12 +371,6 @@ for _, name in ipairs({
 }) do
     local operation = integration[name]
     integration[name] = function(...) return integration.TimePhase(name, integration.Run, operation, ...) end
-end
-
-local showInitialSetup = integration.ShowInitialSetup
-function integration.ShowInitialSetup(resetExpected)
-    if resetExpected ~= nil then return showInitialSetup(resetExpected) end
-    return integration.Run(showInitialSetup)
 end
 
 function this.SetAutoCategoryIntegrationEnabled(enabled)
