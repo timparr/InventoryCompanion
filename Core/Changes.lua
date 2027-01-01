@@ -22,6 +22,10 @@ local topics = {
     Summary = true,
     -- The entries that the player can choose for the Summary panel.
     SummaryEntries = true,
+    -- A transfer started, went on or ended. Passes what is in storage, if that was just read.
+    Transfers = true,
+    -- One step of a transfer, which changes only how far it is.
+    TransferProgress = true,
     -- All panels were hidden or shown at once.
     AllPanelsHidden = true,
 }

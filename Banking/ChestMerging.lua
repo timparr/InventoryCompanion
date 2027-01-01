@@ -156,7 +156,7 @@ FinishSharedTransfer = function(work, canScan, refresh)
         transferredCount = work.totalCount - failed - unconfirmed - notAttempted,
         failedCount = failed, unconfirmedCount = unconfirmed, notAttemptedCount = notAttempted,
     })
-    if refresh then this.RefreshItemTransfersPanel(contents) end
+    if refresh then this.Changes.Announce("Transfers", contents) end
 end
 
 local function WaitForSharedTransferSettlement(work)
@@ -212,7 +212,7 @@ local function ProcessTransferQueue(work, index)
         FinishSharedTransfer(work, SharedTransferContextIsValid(work), false)
         return
     end
-    this.RefreshItemTransferStatus()
+    this.Changes.Announce("TransferProgress")
     if not submitted then
         CompleteSharedTransfer(work)
         return
@@ -242,7 +242,7 @@ local function StartSharedTransferQueue(queue)
     SetLastItemTransferResult(nil)
     sharedTransferWork = work
     this.ClearPendingCapacityNotifications()
-    this.RefreshItemTransfersPanel()
+    this.Changes.Announce("Transfers")
     ProcessTransferQueue(work, 1)
     return true
 end

@@ -260,7 +260,7 @@ local function FinishGroupTransfer(operation, reason)
         transferredCount = operation.totalCount - failed - unconfirmed - notAttempted,
         failedCount = failed, unconfirmedCount = unconfirmed, notAttemptedCount = notAttempted,
     })
-    this.RefreshItemTransfersPanel(contents)
+    this.Changes.Announce("Transfers", contents)
 end
 
 function this.GetGroupItemTransferProgress()
@@ -306,7 +306,7 @@ end
 
 local function ContinueGroupTransfer(operation)
     operation.inMove = false
-    this.RefreshItemTransfersPanel()
+    this.Changes.Announce("Transfers")
     if groupTransfer ~= operation then return end
     if operation.cancelled then
         FinishGroupTransfer(operation, operation.cancelled)
@@ -427,7 +427,7 @@ function this.QueueGroupItemTransfers(profile, ruleKey, direction, context)
     SetLastItemTransferResult(nil)
     groupTransfer = operation
     this.ClearPendingCapacityNotifications()
-    this.RefreshItemTransfersPanel()
+    this.Changes.Announce("Transfers")
     ProcessNextGroupTransfer(operation)
     return true
 end
