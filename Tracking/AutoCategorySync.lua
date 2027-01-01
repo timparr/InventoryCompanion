@@ -30,14 +30,11 @@ local BuildPlans = acOrder.BuildPlans
 local ttcViewRules
 
 local registeredPlugin
-local hooksInstalled = false
 local reconciling = false
 local pendingGeneration = 0
 local pendingFullReconcile = false
 
 local nextEmptyLinkEventAt = 0
-
-local InstallExternalHooks
 
 local function RefreshContexts(ac, changed, rebuildCache, allCraftingLists)
     for _, context in ipairs(contexts) do
@@ -217,27 +214,8 @@ function integration.OnProfileChanged()
     end
 end
 
-function integration.OnEnablementChanged(enabled)
-    assert(type(enabled) == "boolean", "AutoCategory enablement must be boolean")
-    if integration.IsFaulted() then return end
-    pendingGeneration = pendingGeneration + 1
-    if AutoCategory == nil or status.state == "absent" then
-        SetStatus("absent", "AutoCategory is not loaded; saved integration choices are preserved.")
-        return
-    end
-    if enabled then
-        InstallExternalHooks()
-        ScheduleReconcile(false)
-    else
-        integration.unavailableAssignments = {}
-        RemoveOwnedAssignments(AutoCategory.Inited == true)
-        SetStatus("disabled", "AutoCategory integration is disabled for this Inventory Companion profile.")
-        d("[InventoryCompanion] IC exclusions will stop applying."
-            .. " AutoCategory keeps the last matching order set by IC; previously excluded categories may match later than others.")
-    end
-end
-
-InstallExternalHooks = function()
+local hooksInstalled = false
+local function InstallLifecycleHooks()
     if hooksInstalled then return end
     local ac = AutoCategory
     assert(type(ac) == "table" and type(ac.UpdateCurrentSavedVars) == "function"
@@ -271,6 +249,73 @@ InstallExternalHooks = function()
         if not reconciling and this.GetAutoCategoryState().enabled then ScheduleReconcile(false) end
     end) end)
     hooksInstalled = true
+end
+
+local renameHookInstalled = false
+local function InstallRenameHook()
+    if renameHookInstalled then return end
+    local ac = AutoCategory
+    assert(type(ac.renameBagRule) == "function", "AutoCategory renameBagRule hook target is unavailable")
+    ZO_PostHook(ac, "renameBagRule", function(oldName, newName) integration.Run(function()
+        if integration.NeedsRecovery() or reconciling or ac.Inited ~= true then return end
+        assert(type(oldName) == "string" and oldName ~= "" and type(newName) == "string" and newName ~= "",
+            "AutoCategory rename hook supplied invalid names")
+        if oldName == newName then return end
+        local profile = this.GetSettingsProfile()
+        local oldReference, newReference = "ac:" .. oldName, "ac:" .. newName
+        for _, context in ipairs(contexts) do
+            local lists = profile.autoCategoryOrder.contexts[context.key]
+            lists.hidden[newReference], lists.hidden[oldReference] = lists.hidden[oldReference], nil
+            lists.displayPositions[newReference], lists.displayPositions[oldReference] =
+                lists.displayPositions[oldReference], nil
+            for _, mode in ipairs({ "display", "matching" }) do
+                local seen = {}
+                for index, reference in ipairs(lists[mode]) do
+                    if reference == oldReference then lists[mode][index] = newReference end
+                    assert(not seen[lists[mode][index]],
+                        "AutoCategory rename creates duplicate order reference: " .. newReference)
+                    seen[lists[mode][index]] = true
+                end
+            end
+        end
+        local snapshots = projectedOrders[ac.saved.bags]
+        if snapshots then
+            for _, context in ipairs(contexts) do
+                for _, mode in ipairs({ "display", "matching" }) do
+                    for index, reference in ipairs(snapshots[context.key][mode]) do
+                        if reference == oldReference then snapshots[context.key][mode][index] = newReference end
+                    end
+                end
+            end
+        end
+        ScheduleReconcile(false)
+    end) end)
+    renameHookInstalled = true
+end
+
+local function InstallExternalHooks()
+    InstallLifecycleHooks()
+    InstallRenameHook()
+end
+
+function integration.OnEnablementChanged(enabled)
+    assert(type(enabled) == "boolean", "AutoCategory enablement must be boolean")
+    if integration.IsFaulted() then return end
+    pendingGeneration = pendingGeneration + 1
+    if AutoCategory == nil or status.state == "absent" then
+        SetStatus("absent", "AutoCategory is not loaded; saved integration choices are preserved.")
+        return
+    end
+    if enabled then
+        InstallExternalHooks()
+        ScheduleReconcile(false)
+    else
+        integration.unavailableAssignments = {}
+        RemoveOwnedAssignments(AutoCategory.Inited == true)
+        SetStatus("disabled", "AutoCategory integration is disabled for this Inventory Companion profile.")
+        d("[InventoryCompanion] IC exclusions will stop applying."
+            .. " AutoCategory keeps the last matching order set by IC; previously excluded categories may match later than others.")
+    end
 end
 
 -- AutoCategory 4.7 moved the item being checked from checkingItem* fields into one "checking" table.
@@ -365,8 +410,6 @@ function integration.Initialize()
     end
     RegisterPlugin()
 end
-
-local renameHookInstalled = false
 
 local assignmentStateFields = { "name", "icOwned", "icRuleKey", "icTTCViewOwned", "runpriority", "showpriority" }
 
@@ -714,49 +757,6 @@ function integration.RetrySynchronization()
         and "AutoCategory recovery succeeded."
         or "AutoCategory still needs attention. Open the IC AutoCategory panel for details."))
     return recovered == true
-end
-
-local originalInstallExternalHooks = InstallExternalHooks
-InstallExternalHooks = function()
-    originalInstallExternalHooks()
-    if renameHookInstalled then return end
-    local ac = AutoCategory
-    assert(type(ac.renameBagRule) == "function", "AutoCategory renameBagRule hook target is unavailable")
-    ZO_PostHook(ac, "renameBagRule", function(oldName, newName) integration.Run(function()
-        if integration.NeedsRecovery() or reconciling or ac.Inited ~= true then return end
-        assert(type(oldName) == "string" and oldName ~= "" and type(newName) == "string" and newName ~= "",
-            "AutoCategory rename hook supplied invalid names")
-        if oldName == newName then return end
-        local profile = this.GetSettingsProfile()
-        local oldReference, newReference = "ac:" .. oldName, "ac:" .. newName
-        for _, context in ipairs(contexts) do
-            local lists = profile.autoCategoryOrder.contexts[context.key]
-            lists.hidden[newReference], lists.hidden[oldReference] = lists.hidden[oldReference], nil
-            lists.displayPositions[newReference], lists.displayPositions[oldReference] =
-                lists.displayPositions[oldReference], nil
-            for _, mode in ipairs({ "display", "matching" }) do
-                local seen = {}
-                for index, reference in ipairs(lists[mode]) do
-                    if reference == oldReference then lists[mode][index] = newReference end
-                    assert(not seen[lists[mode][index]],
-                        "AutoCategory rename creates duplicate order reference: " .. newReference)
-                    seen[lists[mode][index]] = true
-                end
-            end
-        end
-        local snapshots = projectedOrders[ac.saved.bags]
-        if snapshots then
-            for _, context in ipairs(contexts) do
-                for _, mode in ipairs({ "display", "matching" }) do
-                    for index, reference in ipairs(snapshots[context.key][mode]) do
-                        if reference == oldReference then snapshots[context.key][mode][index] = newReference end
-                    end
-                end
-            end
-        end
-        ScheduleReconcile(false)
-    end) end)
-    renameHookInstalled = true
 end
 
 -- Nil while the TTC view is off.
