@@ -20,22 +20,6 @@ this.state = {
 ------------------------------------------------------------------
 -- Core Initialization
 ------------------------------------------------------------------
-function this.ValidateTrackerSettings()
-    local value = this.GetPanelSettings("Tracker").trackerMaxRows
-    if value == nil then
-        value = this.defaultsAccount.PanelSettings.Tracker.trackerMaxRows
-    end
-    assert(type(value) == "number" and value == value and value >= 5 and value <= 50
-        and value == math.floor(value), "Saved trackerMaxRows must be an integer from 5 to 50")
-    this.GetPanelSettings("Tracker").trackerMaxRows = value
-    local titleSize = this.GetPanelSettings("Tracker").trackerTitleSize
-    if titleSize == nil then titleSize = this.defaultsAccount.PanelSettings.Tracker.trackerTitleSize end
-    assert(type(titleSize) == "number" and titleSize == titleSize and titleSize >= 16
-        and titleSize <= 28 and titleSize == math.floor(titleSize),
-        "Saved trackerTitleSize must be an integer from 16 to 28")
-    this.GetPanelSettings("Tracker").trackerTitleSize = titleSize
-end
-
 function this.ValidateDebugSettings()
     local threshold = this.accountWide.autoCategoryTimingThresholdMs
     if threshold == nil then threshold = this.defaultsAccount.autoCategoryTimingThresholdMs end

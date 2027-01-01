@@ -15,6 +15,7 @@ Core/Init.lua
 Core/DiagnosticLog.lua
 
 Core/Constants.lua
+Core/SettingsChecks.lua
 Core/ContextMenus.lua
 Core/Settings.lua
 Core/InventoryScanner.lua
