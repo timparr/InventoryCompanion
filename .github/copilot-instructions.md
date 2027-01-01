@@ -25,9 +25,9 @@ There is no build or linter; the addon runs inside the ESO client.
 ## Architecture
 
 - `InventoryCompanion.txt` is the manifest and defines **load order** (no `require`): `Core\Init`, `Utils`, `Constants`, `ContextMenus`, `Settings`, `Scanning` → `Banking\*` → `Tracking\*` (XML templates before the Lua that uses them) → `Core\Events` → `Core\RuleTests`/`Tests`. All files share one global `InventoryCompanion` table. New files must be added to the manifest in the right position.
-- **Core/** – start-up (`Init.lua`), what valid saved settings look like (`SettingsChecks.lua`), loading and upgrading them (`SettingsUpgrade.lua`), constants, settings (LibAddonMenu-2.0, required), inventory scanning, event registration, in-game tests.
+- **Core/** – start-up (`Init.lua`), what valid saved settings look like (`SettingsChecks.lua`), loading and upgrading them (`SettingsUpgrade.lua`), the profile in use (`CurrentSettings.lua`), constants, settings (LibAddonMenu-2.0, required), inventory scanning, event registration, in-game tests.
 - **Banking/** – automatic bank deposit/withdraw, stack restocking, currency transfers, resource progress bars.
-- **Tracking/** – tracked item/group database (`ItemDatabase.lua`), item tracker and currency panels, the multi-tab edit window (`EditPanel*Tab.lua/.xml`, coordinated by `EditPanelTabManager.lua`), and optional **AutoCategory** integration (`AutoCategoryIntegration.lua`, declared via `OptionalDependsOn`).
+- **Tracking/** – groups (`Groups.lua`), changes to them (`GroupEditing.lua`), profile copies and undo (`ListsAndUndo.lua`), which items belong to which group (`ItemMatching.lua`), announcing gained items (`Notifications.lua`), item tracker and currency panels, the multi-tab edit window (`EditPanel*Tab.lua/.xml`, coordinated by `EditPanelTabManager.lua`), and optional **AutoCategory** integration (`AutoCategoryIntegration.lua`, declared via `OptionalDependsOn`).
 - For load ordering and AutoCategory integration, start with `Project\DevDocs\FeatureSpecs\AutoCategoryIntegration.md`; it consolidates final behavior and links archived plans and spike/dependency contracts. Consult them before repeating research.
 - `generated-eso-api\` (git-ignored) holds LuaLS ESO API stubs for the editor only (`C:\Git\ESOAddonDevelopment\AddOns\InventoryCompanion\DevDocs\UpdateESOApiLibrary.ps1`); never add them to a manifest.
 
