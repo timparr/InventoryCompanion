@@ -43,6 +43,7 @@ Tracking/Groups.lua
 Tracking/GroupEditing.lua
 Tracking/ListsAndUndo.lua
 Tracking/ItemMatching.lua
+Tracking/CurrencyChoices.lua
 Tracking/Notifications.lua
 Tracking/ItemDatabase.lua
 Tracking/TrackingSnapshot.lua
