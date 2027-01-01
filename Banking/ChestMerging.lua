@@ -261,12 +261,10 @@ local function MapBagContentsByName(bagId)
     local slotMap = {}
     local contents = this.InventoryScanner.GetBagContents({ bagId })
 
-    d(string.format("[IC Debug] MapBagContentsByName scanning bag ID: %d (Total items found: %d)", bagId, #contents))
 
     for _, itemData in ipairs(contents) do
         local itemName = GetItemLinkName(itemData.link)
         if itemName then
-            d(string.format("[IC Debug]   -> Found item: '%s' (Slot: %d, Count: %d/%d)", itemName, itemData.slotIndex, itemData.count, itemData.maxCount))
             slotMap[itemName] = slotMap[itemName] or { slots = {} }
 
             table.insert(slotMap[itemName].slots, {
