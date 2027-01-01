@@ -24,7 +24,7 @@ There is no build or linter; the addon runs inside the ESO client.
 
 ## Architecture
 
-- `InventoryCompanion.txt` is the manifest and defines **load order** (no `require`): `Core\Init`, `Utils`, `Constants`, `ContextMenus`, `Settings`, `Scanning` → `Banking\*` → `Tracking\*` (XML templates before the Lua that uses them) → `Core\Events` → `Core\RuleTests`/`Tests`. All files share one global `InventoryCompanion` table. New files must be added to the manifest in the right position.
+- `InventoryCompanion.txt` is the manifest and defines **load order** (no `require`); read the order there. XML templates come before the Lua that uses them, and a file that fetches names from a part's table at its top comes after that part. All files share one global `InventoryCompanion` table. New files must be added to the manifest in the right position.
 - **Core/** – start-up (`Init.lua`), what valid saved settings look like (`SettingsChecks.lua`), loading and upgrading them (`SettingsUpgrade.lua`), the profile in use (`CurrentSettings.lua`), constants, settings (LibAddonMenu-2.0, required), inventory scanning, event registration, in-game tests.
 - **Banking/** – automatic bank deposit/withdraw, stack restocking, currency transfers, resource progress bars.
 - **Tracking/** – groups (`Groups.lua`), changes to them (`GroupEditing.lua`), profile copies and undo (`ListsAndUndo.lua`), which items belong to which group (`ItemMatching.lua`), announcing gained items (`Notifications.lua`), item tracker and currency panels, the multi-tab edit window (`EditPanel*Tab.lua/.xml`, coordinated by `EditPanelTabManager.lua`), and optional **AutoCategory** integration (`AutoCategoryIntegration.lua`, declared via `OptionalDependsOn`).
