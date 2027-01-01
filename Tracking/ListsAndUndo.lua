@@ -22,13 +22,13 @@ local AdvanceTrackerContext = groups.AdvanceTrackerContext
 function this.RefreshProfileSettings()
     this.ValidateTrackerSettings()
     this.InitializeProgressBarResources()
+    this.SeedCurrencyNotificationBaselines()
     this.RefreshResourceProgressBars()
     this.RefreshCurrencyPanel()
-    this.SeedCurrencyNotificationBaselines()
     this.RefreshItemTrackerPanel()
+    this.RefreshAutoCategoryUI()
     this.PanelLayout.OnProfileChanged()
     this.UpdateEventRegistry()
-    this.RefreshAutoCategoryUI()
 end
 
 local function CopyItemListProfile(source, destination)
@@ -309,8 +309,8 @@ function this.RestoreEditorState(panel, snapshot, contextKey, mode)
     AdvanceTrackerContext()
     this.TrackingSnapshot.UpdateConsumers()
     this.InitializeCurrencyGridColumns()
-    this.UpdateEventRegistry()
     this.RefreshItemTrackerPanel()
     if panel == "groups" then this.RefreshCurrencyPanel() end
+    this.UpdateEventRegistry()
     return true
 end

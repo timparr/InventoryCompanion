@@ -130,6 +130,7 @@ local function OnCurrencyCapsChanged()
         end
         refreshQueue.Request("RefreshFromCurrencyCaps", function()
             this.RefreshProgressBarResourceDiscovery()
+            this.RefreshResourceProgressBars()
             if this.HasVisibleCurrencyResources() then
                 this.RefreshCurrencyPanel()
             end

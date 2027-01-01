@@ -164,7 +164,6 @@ end
 
 function this.RefreshProgressBarResourceDiscovery()
     progressBarResources = BuildProgressBarResourceList()
-    this.RefreshResourceProgressBars()
 end
 
 function this.GetProgressBarResourceValues(resource)
