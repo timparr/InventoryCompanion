@@ -20,38 +20,6 @@ this.state = {
 ------------------------------------------------------------------
 -- Core Initialization
 ------------------------------------------------------------------
-function this.ValidateDebugSettings()
-    local threshold = this.accountWide.autoCategoryTimingThresholdMs
-    if threshold == nil then threshold = this.defaultsAccount.autoCategoryTimingThresholdMs end
-    assert(type(threshold) == "number" and threshold == threshold and threshold >= 50 and threshold <= 5000
-        and threshold == math.floor(threshold), "Saved autoCategoryTimingThresholdMs must be an integer from 50 to 5000")
-    this.accountWide.autoCategoryTimingThresholdMs = threshold
-    if this.accountWide.debug == nil then this.accountWide.debug = {} end
-    assert(type(this.accountWide.debug) == "table", "Saved debug data must be a table")
-    for key in pairs(this.accountWide.debug) do
-        assert(key == "autoCategoryRemovedLines", "Saved debug data has an unknown field: " .. tostring(key))
-    end
-    if this.accountWide.debug.autoCategoryRemovedLines == nil then
-        this.accountWide.debug.autoCategoryRemovedLines = {}
-    end
-    assert(type(this.accountWide.debug.autoCategoryRemovedLines) == "table",
-        "Saved AutoCategory removed-line log must be a table")
-end
-
-function this.ValidateGuildBankPartialWithdrawSetting()
-    local enabled = this.accountWide.guildBankPartialWithdrawEnabled
-    if enabled == nil then enabled = this.defaultsAccount.guildBankPartialWithdrawEnabled end
-    assert(type(enabled) == "boolean", "Saved guildBankPartialWithdrawEnabled must be a boolean")
-    this.accountWide.guildBankPartialWithdrawEnabled = enabled
-end
-
-function this.ValidateDiagnosticLoggingSetting()
-    local enabled = this.accountWide.diagnosticLoggingEnabled
-    if enabled == nil then enabled = this.defaultsAccount.diagnosticLoggingEnabled end
-    assert(type(enabled) == "boolean", "Saved diagnosticLoggingEnabled must be a boolean")
-    this.accountWide.diagnosticLoggingEnabled = enabled
-end
-
 local function Initialize()
     local firstRun = _G[this.SettingsName] == nil
     this.DiagnosticLog.Initialize()
