@@ -475,3 +475,4 @@ function this.RefreshCurrencyPanel()
     panel:SetHidden(#entries == 0)
     this.PanelLayout.UpdateVisibility()
 end
+this.Changes.SignUp("ProfileSettings", function() this.RefreshCurrencyPanel() end)

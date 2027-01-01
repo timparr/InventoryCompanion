@@ -368,14 +368,11 @@ end
 
 local function InvalidateFCOChanges()
     this.InvalidateRuleCache()
-    this.ResetPriorityWatch()
-    this.InvalidateEditorHistory()
+    this.Changes.Announce("Integrations")
     this.AutoCategoryIntegration.OnProfileChanged()
     this.AutoCategoryIntegration.OnFCOAvailabilityChanged()
-    this.RefreshTrackedItemsEditor()
-    this.RefreshGroupsEditor()
-    this.RefreshAutoCategoryEditor()
-    this.RefreshItemTrackerPanel()
+    this.Changes.Announce("Groups")
+    this.Changes.Announce("TrackedList")
     this.UpdateEventRegistry()
     this.StartTrackerMarkerPolling()
 end

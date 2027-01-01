@@ -386,6 +386,8 @@ function this.CreateSettingsPanel()
         if this.RefreshTrackedItemsEditor then this.RefreshTrackedItemsEditor() end
         if this.RefreshGroupsEditor then this.RefreshGroupsEditor() end
     end
+    this.Changes.SignUp("AllPanelsHidden", function() this.RefreshSettingsPanel() end)
+    this.Changes.SignUp("ProfileSettings", function() this.RefreshAutoCategoryUI() end)
 
     local optionsData = {
         {

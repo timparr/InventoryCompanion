@@ -518,3 +518,4 @@ function this.RefreshTrackedItemsEditor()
         this.RefreshEditorChrome(InventoryCompanion_TrackedItemsWindow, "items")
     end
 end
+this.Changes.SignUp("Groups", function() this.RefreshTrackedItemsEditor() end)

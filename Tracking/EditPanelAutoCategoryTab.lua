@@ -500,6 +500,8 @@ function this.RefreshAutoCategoryEditor()
         this.RefreshEditorChrome(InventoryCompanion_AutoCategoryWindow, "autocategory", context, mode)
     end)
 end
+this.Changes.SignUp("Groups", function() this.RefreshAutoCategoryEditor() end)
+this.Changes.SignUp("MarkerAvailability", function() this.RefreshAutoCategoryEditor() end)
 
 local autoCategoryScene = ZO_Scene:New("InventoryCompanion_AutoCategoryScene", SCENE_MANAGER)
 autoCategoryScene:AddFragment(ZO_FadeSceneFragment:New(InventoryCompanion_AutoCategoryWindow))

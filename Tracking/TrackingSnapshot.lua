@@ -815,8 +815,7 @@ function this.PollTrackerMarkers()
         snapshotState.markerPollPass = nil
         this.InvalidateRuleCache()
         this.AutoCategoryIntegration.OnFCOAvailabilityChanged()
-        this.RefreshGroupsEditor()
-        this.RefreshAutoCategoryEditor()
+        this.Changes.Announce("MarkerAvailability")
         prepared.RequestRefresh()
         this.UpdateEventRegistry()
     end

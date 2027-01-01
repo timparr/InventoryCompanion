@@ -13,6 +13,7 @@ Bindings.xml
 -- 1. Core Framework & Settings
 Core/Init.lua
 Core/DiagnosticLog.lua
+Core/Changes.lua
 
 Core/Constants.lua
 Core/SettingsChecks.lua

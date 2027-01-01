@@ -83,6 +83,7 @@ function this.ResetPriorityWatch()
     priorityWatchSignature = nil
     priorityWatchHadMismatch = nil
 end
+this.Changes.SignUp("Integrations", function() this.ResetPriorityWatch() end)
 
 local function GetRowsContainer()
     return InventoryCompanion_ItemTrackerFloatContainerRows
@@ -1266,3 +1267,5 @@ function this.RefreshItemTrackerPanel(reason, targetGroup)
     this.RenderTrackerSnapshot(snapshot, this.GetActiveTrackedRules(), this.GetActiveTrackedItems(),
         this.GetPanelSettings("Tracker").showEmptyTrackedItems ~= false, reason, targetGroup)
 end
+this.Changes.SignUp("ProfileSettings", function() this.RefreshItemTrackerPanel() end)
+this.Changes.SignUp("TrackedList", function() this.RefreshItemTrackerPanel() end)

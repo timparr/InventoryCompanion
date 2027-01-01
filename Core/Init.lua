@@ -94,7 +94,7 @@ end
 
 function this.ToggleAllPanels()
     this.SetAllPanelsHidden(not this.accountWide.hideAllPanels)
-    this.RefreshSettingsPanel()
+    this.Changes.Announce("AllPanelsHidden")
 end
 
 ------------------------------------------------------------------
@@ -120,10 +120,8 @@ SLASH_COMMANDS["/icclearoverrides"] = function()
     
     d(string.format("[InventoryCompanion] Cleared all rule overrides for current mode (%s). All rules restored to baseline defaults.", modeText))
     
-    this.RefreshTrackedItemsEditor()
-    this.RefreshGroupsEditor()
-    this.RefreshAutoCategoryEditor()
-    this.RefreshItemTrackerPanel()
+    this.Changes.Announce("Groups")
+    this.Changes.Announce("TrackedList")
 end
 
 SLASH_COMMANDS["/icactest"] = function(arguments)

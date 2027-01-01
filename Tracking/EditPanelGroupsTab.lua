@@ -616,6 +616,8 @@ function this.RefreshGroupsEditor()
     this.UpdateEventRegistry()
     this.RefreshEditorChrome(InventoryCompanion_GroupsWindow, "groups")
 end
+this.Changes.SignUp("Groups", function() this.RefreshGroupsEditor() end)
+this.Changes.SignUp("MarkerAvailability", function() this.RefreshGroupsEditor() end)
 
 ------------------------------------------------------------------
 -- Scene Integration & Endpoints
