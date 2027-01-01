@@ -61,6 +61,7 @@ Tracking/TTCViewKeybind.lua
 Tracking/EditPanelTabManager.lua
 Tracking/EditPanelCurrenciesTab.lua
 Tracking/EditPanelItemsTab.lua
+Tracking/EditPanelGroupsTabPatterns.lua
 Tracking/EditPanelGroupsTab.lua
 Tracking/EditPanelAutoCategoryTab.lua
 
