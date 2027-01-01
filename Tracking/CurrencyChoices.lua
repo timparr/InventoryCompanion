@@ -423,7 +423,6 @@ function this.SetCurrencyEditorShow(row, show)
         end
         if show ~= "none" and not found then order[#order + 1] = key end
         this.TrackingSnapshot.UpdateConsumers()
-        this.InitializeCurrencyGridColumns()
     elseif row.kind == "capacity" then
         assert(show == "yes" or show == "none", "Invalid capacity Show choice")
         SetEntryPreference(row.entries[1], show == "yes")
@@ -449,13 +448,13 @@ function this.SetCurrencyEditorShow(row, show)
             end
         end
     end
-    this.RefreshCurrencyPanel()
+    this.Changes.Announce("Summary")
     this.UpdateEventRegistry()
 end
 
 function this.SaveCurrencyEditorOrder(rows)
     SaveSettingsRowOrder(rows)
-    this.RefreshCurrencyPanel()
+    this.Changes.Announce("Summary")
     this.UpdateEventRegistry()
 end
 

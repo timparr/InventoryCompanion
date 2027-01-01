@@ -608,11 +608,11 @@ local function StartSlicedTrackerRefresh(reason, targetGroup, layoutActions)
                     if TrackerNeedsSnapshot() then
                         local renderRules = render.layoutReason and this.GetActiveTrackedRules() or rules
                         local showEmpty = this.GetPanelSettings("Tracker").showEmptyTrackedItems ~= false
-                        this.RenderTrackerSnapshot(snapshot, renderRules, currentItems, showEmpty,
+                        this.Changes.Announce("TrackerSnapshot", snapshot, renderRules, currentItems, showEmpty,
                             render.layoutReason or reason, render.layoutTarget or targetGroup, true,
                             render.layoutActions)
                     end
-                    if prepared.HasSummaryConsumer() then this.RefreshCurrencyPanel() end
+                    if prepared.HasSummaryConsumer() then this.Changes.Announce("Summary") end
                 end
             end
             this.DiagnosticLog.Sample("trackerScan", {
@@ -716,10 +716,10 @@ local function QueueIncrementalTrackerRender(slotIndex, scanMs, count, layout)
         snapshotState.snapshotTrackedItems = CopyTrackedItems(trackedItems)
         if TrackerNeedsSnapshot() then
             local reason, target, actions = CurrentTrackerLayout(render)
-            this.RenderTrackerSnapshot(snapshot, rules, trackedItems, showEmpty, reason or "inventory", target,
-                false, actions)
+            this.Changes.Announce("TrackerSnapshot", snapshot, rules, trackedItems, showEmpty,
+                reason or "inventory", target, false, actions)
         end
-        if prepared.HasSummaryConsumer() then this.RefreshCurrencyPanel() end
+        if prepared.HasSummaryConsumer() then this.Changes.Announce("Summary") end
         this.DiagnosticLog.Sample("trackerRefresh", {
             reason = "incremental", scanMs = render.scanMs,
             renderMs = GetGameTimeMilliseconds() - renderStarted,
@@ -797,8 +797,8 @@ function this.NoteTrackerFullInventoryUpdate()
 end
 
 local function MarkerPollAllowed()
-    if InventoryCompanion_ItemTrackerFloat:IsHidden()
-        and not (prepared.HasSummaryConsumer() and not InventoryCompanion_CurrencyFloat:IsHidden()) then return false end
+    if this.PanelLayout.IsPanelHidden("Tracker")
+        and not (prepared.HasSummaryConsumer() and not this.PanelLayout.IsPanelHidden("Currency")) then return false end
     local scene = SCENE_MANAGER:GetCurrentScene()
     return scene ~= nil and scene:GetName() ~= "hud"
 end

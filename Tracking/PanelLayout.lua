@@ -177,6 +177,14 @@ function layout.RegisterPanel(key, control)
     layout.ApplyPanelPosition(key)
 end
 
+-- Looks at the window itself, because the marker check asks while the addon starts, before every panel is registered.
+function layout.IsPanelHidden(key)
+    local window = key == "Tracker" and InventoryCompanion_ItemTrackerFloat
+        or key == "Currency" and InventoryCompanion_CurrencyFloat
+    assert(window, "No window for panel: " .. tostring(key))
+    return window:IsHidden()
+end
+
 function layout.RegisterItemTransfersPanel(control)
     assert(storagePanel == nil or storagePanel == control, "Quick Transfers registered with a different control")
     storagePanel = control

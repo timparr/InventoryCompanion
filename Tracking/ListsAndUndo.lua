@@ -229,9 +229,8 @@ function this.RestoreEditorState(panel, snapshot, contextKey, mode)
         profile.trackedRules = candidateRules
         this.InvalidateRuleCache()
         this.TrackingSnapshot.UpdateConsumers()
-        this.InitializeCurrencyGridColumns()
         this.SeedCurrencyNotificationBaselines()
-        this.RefreshCurrencyPanel()
+        this.Changes.Announce("Summary")
         this.UpdateEventRegistry()
         return true
     end
@@ -305,9 +304,9 @@ function this.RestoreEditorState(panel, snapshot, contextKey, mode)
     this.InvalidateRuleCache()
     AdvanceTrackerContext()
     this.TrackingSnapshot.UpdateConsumers()
-    this.InitializeCurrencyGridColumns()
-    this.RefreshItemTrackerPanel()
-    if panel == "groups" then this.RefreshCurrencyPanel() end
+    this.Changes.Announce("SummaryEntries")
+    this.Changes.Announce("TrackedList")
+    if panel == "groups" then this.Changes.Announce("Summary") end
     this.UpdateEventRegistry()
     return true
 end

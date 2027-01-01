@@ -16,6 +16,12 @@ local topics = {
     MarkerAvailability = true,
     -- What the tracker lists.
     TrackedList = true,
+    -- The counts behind the tracker are ready. Passes what RenderTrackerSnapshot needs.
+    TrackerSnapshot = true,
+    -- What the Summary panel shows, or its counts.
+    Summary = true,
+    -- The entries that the player can choose for the Summary panel.
+    SummaryEntries = true,
     -- All panels were hidden or shown at once.
     AllPanelsHidden = true,
 }

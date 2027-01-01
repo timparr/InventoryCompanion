@@ -376,6 +376,7 @@ end
 function this.InitializeCurrencyGridColumns()
     UpdateCurrencyGridColumnLimit(GetSummaryEntries())
 end
+this.Changes.SignUp("SummaryEntries", function() this.InitializeCurrencyGridColumns() end)
 
 function this.GetCurrencyGridColumnLimit()
     assert(currencyGridColumnLimit, "Currency grid discovery must precede settings/rendering")
@@ -476,3 +477,4 @@ function this.RefreshCurrencyPanel()
     this.PanelLayout.UpdateVisibility()
 end
 this.Changes.SignUp("ProfileSettings", function() this.RefreshCurrencyPanel() end)
+this.Changes.SignUp("Summary", function() this.RefreshCurrencyPanel() end)

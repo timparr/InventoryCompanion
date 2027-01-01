@@ -1225,6 +1225,7 @@ function this.RenderTrackerSnapshot(snapshot, rules, trackedItems, showEmpty, re
         layoutActions)
     if watchPriority then WatchFCOGroupPriority() end
 end
+this.Changes.SignUp("TrackerSnapshot", function(...) this.RenderTrackerSnapshot(...) end)
 
 function this.SetItemTrackerPanelVisible(visible)
     assert(type(visible) == "boolean", "Tracker visibility must be a boolean")
