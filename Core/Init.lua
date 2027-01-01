@@ -2,7 +2,7 @@ InventoryCompanion = {
     Name = "InventoryCompanion",
 	DisplayName = "Inventory Companion",
     Author = "@Tim-P",
-    Version = "1.11.3",
+    Version = "1.11.4",
     SettingsVersion = 17,
     SettingsName = "InventoryCompanion_SavedVariables",
 }
