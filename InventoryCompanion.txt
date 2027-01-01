@@ -17,6 +17,7 @@ Core/DiagnosticLog.lua
 Core/Constants.lua
 Core/SettingsChecks.lua
 Core/SettingsUpgrade.lua
+Core/CurrentSettings.lua
 Core/ContextMenus.lua
 Core/Settings.lua
 Core/InventoryScanner.lua
