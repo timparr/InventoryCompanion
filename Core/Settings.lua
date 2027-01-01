@@ -388,6 +388,7 @@ function this.CreateSettingsPanel()
     end
     this.Changes.SignUp("AllPanelsHidden", function() this.RefreshSettingsPanel() end)
     this.Changes.SignUp("ProfileSettings", function() this.RefreshAutoCategoryUI() end)
+    this.Changes.SignUp("AutoCategoryStatus", function() this.RefreshAutoCategoryUI() end)
 
     local optionsData = {
         {

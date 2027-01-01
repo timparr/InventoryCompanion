@@ -37,7 +37,7 @@ local function SetStatus(state, message)
         d("[InventoryCompanion] WARNING: " .. message
             .. " Open the IC AutoCategory panel for recovery, or IC Settings > AutoCategory Integration > More information.")
     end
-    if this.RefreshAutoCategoryUI then this.RefreshAutoCategoryUI() end
+    this.Changes.Announce("AutoCategoryStatus")
 end
 
 -- Action timing diagnostics, active only in Debug Mode. Slow actions are reported to chat, never raised, so
@@ -356,7 +356,7 @@ function integration.Fail(failure, traceback)
     this.DiagnosticLog.Event("acFailure", "AutoCategory synchronization stopped.", GetLastErrorLines())
     d("[InventoryCompanion] WARNING: " .. status.message)
     if this.state ~= nil and this.state.isLoaded then
-        local ok, refreshFailure = pcall(this.RefreshAutoCategoryUI)
+        local ok, refreshFailure = pcall(this.Changes.Announce, "AutoCategoryStatus")
         if not ok then
             d("[InventoryCompanion] WARNING: AutoCategory UI refresh also failed: " .. tostring(refreshFailure))
         end

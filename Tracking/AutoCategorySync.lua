@@ -752,7 +752,7 @@ function integration.RetrySynchronization()
         SetStatus("disabled", "AutoCategory integration is disabled. Saved choices are preserved.")
         return true
     end)
-    this.RefreshAutoCategoryUI()
+    this.Changes.Announce("AutoCategoryStatus")
     d("[InventoryCompanion] " .. (recovered == true
         and "AutoCategory recovery succeeded."
         or "AutoCategory still needs attention. Open the IC AutoCategory panel for details."))

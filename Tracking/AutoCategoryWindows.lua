@@ -102,7 +102,7 @@ function integration.RepairAffectedAssignments(expectedProfile, expectedSaved, e
         RestoreAssignmentState(AutoCategory, assignmentSnapshot)
         expectedProfile.autoCategoryOrder = originalOrder
     end
-    this.RefreshAutoCategoryUI()
+    this.Changes.Announce("AutoCategoryStatus")
     d("[InventoryCompanion] " .. (recovered
         and ("Removed " .. #removed .. " affected IC-owned assignment(s) from the active AC profile and synchronized."
             .. " Recovery copies are available for this session.")
@@ -240,7 +240,7 @@ function integration.ResetIntegration(expected, preset)
     end
     d("[InventoryCompanion] Reset complete: the previous arrangement and native AC exclusions were replaced."
         .. " IC groups, item assignments, per-area IC inclusion, native AC categories and inactive profiles were preserved.")
-    this.RefreshAutoCategoryUI()
+    this.Changes.Announce("AutoCategoryStatus")
     return true
 end
 
@@ -308,7 +308,7 @@ function integration.CompleteInitialSetup(preset, profile)
     this.accountWide.autoCategoryIntegrationEnabled = true
     profile.autoCategorySetupComplete = true
     integration.OnEnablementChanged(true)
-    this.RefreshAutoCategoryUI()
+    this.Changes.Announce("AutoCategoryStatus")
     return true
 end
 
@@ -319,7 +319,7 @@ local function ShowSetupDialog(resetExpected)
         local function Choose(dialog, preset)
             if dialog.data.profile ~= this.GetSettingsProfile() then
                 d("[InventoryCompanion] AutoCategory setup cancelled because the selected item-list profile changed.")
-                this.RefreshAutoCategoryUI()
+                this.Changes.Announce("AutoCategoryStatus")
                 return
             end
             if dialog.data.resetExpected then
@@ -345,9 +345,9 @@ local function ShowSetupDialog(resetExpected)
                     assert(selected ~= nil, "AutoCategory setup dialog has no selected arrangement")
                     Choose(dialog, selected.data)
                 end },
-                { text = SI_DIALOG_CANCEL, callback = function() this.RefreshAutoCategoryUI() end },
+                { text = SI_DIALOG_CANCEL, callback = function() this.Changes.Announce("AutoCategoryStatus") end },
             },
-            noChoiceCallback = function() this.RefreshAutoCategoryUI() end,
+            noChoiceCallback = function() this.Changes.Announce("AutoCategoryStatus") end,
         })
         setupDialogRegistered = true
     end

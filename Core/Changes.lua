@@ -26,6 +26,8 @@ local topics = {
     Transfers = true,
     -- One step of a transfer, which changes only how far it is.
     TransferProgress = true,
+    -- Whether the AutoCategory integration works.
+    AutoCategoryStatus = true,
     -- All panels were hidden or shown at once.
     AllPanelsHidden = true,
 }
