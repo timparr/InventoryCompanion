@@ -27,7 +27,11 @@ Core/TamrielTradeCentre.lua
 -- 2. Banking & Inventory Progress Modules
 Banking/CurrencyHelper.lua
 Banking/ProgressBarResources.lua
-Banking/BankTransfers.lua
+Banking/TransferState.lua
+Banking/GuildBankTransfers.lua
+Banking/ChestMerging.lua
+Banking/ItemMenuTransfers.lua
+Banking/GroupTransfers.lua
 Banking/ResourceProgressBars.xml
 Banking/ResourceProgressBars.lua
 
