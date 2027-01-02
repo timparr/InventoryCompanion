@@ -1,6 +1,7 @@
 InventoryCompanion = InventoryCompanion or {}
 local this = InventoryCompanion
 
+local ITEM_MENU_REGISTRATION_DELAY_MS = 1000
 local PARTIAL_STOW_GEMMIFIABLE_DIALOG = "INVENTORYCOMPANION_PARTIAL_STOW_GEMMIFIABLE"
 
 ZO_Dialogs_RegisterCustomDialog(PARTIAL_STOW_GEMMIFIABLE_DIALOG, {
@@ -160,6 +161,14 @@ local function AddContextMenuItems(rowControl)
     end
 end
 
+-- Lines of one category come in the order in which the addons registered, and IC's belong at the bottom. So register
+-- after the others: most do it while they load, and PersonalAssistant up to 100 ms after that.
 function this.InitContextMenus()
-    LibCustomMenu:RegisterContextMenu(AddContextMenuItems, LibCustomMenu.CATEGORY_LATE)
+    local eventName = this.Name .. "_ItemMenu"
+    EVENT_MANAGER:RegisterForEvent(eventName, EVENT_PLAYER_ACTIVATED, function()
+        EVENT_MANAGER:UnregisterForEvent(eventName, EVENT_PLAYER_ACTIVATED)
+        zo_callLater(function()
+            LibCustomMenu:RegisterContextMenu(AddContextMenuItems, LibCustomMenu.CATEGORY_LATE)
+        end, ITEM_MENU_REGISTRATION_DELAY_MS)
+    end)
 end
