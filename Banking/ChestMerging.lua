@@ -278,6 +278,10 @@ local function MapBagContentsByName(bagId)
     return slotMap
 end
 
+--- What Auto-Merge would move out of the backpack into the stacks that are in this house chest now.
+--- Returns a list with an entry for each backpack stack that would move, so an item with several stacks can be in it
+--- more than once: { itemName, backpackSlotIndex, sourceCount, targets = { { targetSlotIndex, transferAmount } } }.
+--- Only reads the two bags, so it can also be asked while the chest is closed.
 local function BuildChestMergePlan(containerBagId)
     local chestMap = MapBagContentsByName(containerBagId)
     local backpackMap = MapBagContentsByName(BAG_BACKPACK)
@@ -297,8 +301,10 @@ local function BuildChestMergePlan(containerBagId)
         for _, backpackSlot in ipairs(backpackEntry.slots) do
             local remainingSourceCount = backpackSlot.currentCount
             local viableTargets = {}
+            -- No bank takes a stolen item, and the first refusal would end the whole run.
+            local targetSlots = IsItemStolen(BAG_BACKPACK, backpackSlot.slotIndex) and {} or chestEntry.slots
 
-            for _, chestSlot in ipairs(chestEntry.slots) do
+            for _, chestSlot in ipairs(targetSlots) do
                 local availableSpace = chestSlot.maxCount - chestSlot.currentCount
                 if availableSpace > 0 then
                     local amountToTransfer = math.min(remainingSourceCount, availableSpace)
@@ -307,6 +313,7 @@ local function BuildChestMergePlan(containerBagId)
                         transferAmount  = amountToTransfer,
                     })
 
+                    chestSlot.currentCount = chestSlot.currentCount + amountToTransfer
                     remainingSourceCount = remainingSourceCount - amountToTransfer
                     if remainingSourceCount <= 0 then break end
                 end
@@ -395,3 +402,4 @@ end
 local chest = {}
 this.ChestMerging = chest
 chest.GetChestTransferWork = GetChestTransferWork
+chest.BuildChestMergePlan = BuildChestMergePlan
