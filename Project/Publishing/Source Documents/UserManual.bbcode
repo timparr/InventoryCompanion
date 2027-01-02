@@ -164,7 +164,7 @@ To replace the active profile:
 [*]Select [B]Copy Full Profile[/B] and confirm the replacement.
 [/LIST]
 
-Copying replaces the full destination profile, never merges, and removes destination-only profile settings. Integration enablement, transfer delay, auto-merge chest stacks, Debug Mode and diagnostic timing controls remain account-wide and are not copied. Identity, schema, caches and recovery data are preserved.
+Copying replaces the full destination profile, never merges, and removes destination-only profile settings. Integration enablement, transfer delay, auto-merge chest stacks, house markers, Debug Mode and diagnostic timing controls remain account-wide and are not copied. Identity, schema, caches and recovery data are preserved.
 
 [SIZE="4"][B]Deposit and withdraw groups[/B][/SIZE]
 
@@ -189,6 +189,23 @@ Existing Deposit/Withdraw crafted-item key assignments are retained. Both now [B
 Run [B]/ictransferstatus[/B] for read-only storage, count and progress diagnostics in chat. The Debug Key and [B]/ictest[/B] include the same details in their full saved test report without printing a separate transfer report.
 
 [B]Auto-Merge Chest Stacks[/B] in the addon settings controls whether matching backpack stacks are automatically moved into house storage chest stacks when the chest opens. When there are items to merge, the Quick Transfers panel opens automatically and its header shows attempted progress. After a group transfer or automatic merge, a footer shows the final quantity and bag-to-bank or bank-to-bag route; any failed, unconfirmed or unattempted quantities are listed separately. It remains until another transfer starts. The final check measures items leaving the source, not independent arrival at the destination. Automatic opening does not change your remembered open preference, and [B]X[/B] hides the panel without stopping the merge. Routine item/group gain and bag/bank-space announcements and per-item move messages are quiet during the merge; warnings and currency-amount notifications remain. This setting does not enable merging for the regular bank.
+
+[SIZE="4"][B]House markers[/B][/SIZE]
+
+In a house that you own, each placed storage chest, assistant and furnishing vault has a marker above it, which shows through walls. A chest's marker is gold when Auto-Merge Chest Stacks would move something from your backpack into it, and grey otherwise. The number of deposits is how many different items would move. It also shows while Auto-Merge Chest Stacks is off. Assistants and the furnishing vault are light blue and have no number. Names are your own nicknames where you gave one; an assistant without a nickname shows its role, such as Banker. A new nickname shows the next time you enter the house.
+
+With the optional addon LibMapPins, chests also have pins on the map, in the same colors. Houses that only show the map of the surrounding zone have no pins. Without LibMapPins, the setting for the pins is greyed out.
+
+The settings are under [B]House Markers[/B] in the addon settings, and apply account-wide:
+
+[LIST]
+[*][B]Enable House Markers[/B] turns the whole feature on or off, including the pins. It is on by default.
+[*][B]Show Map Pins[/B], [B]Show Names[/B] and [B]Show Deposit Numbers[/B] are on by default. With names and numbers both off, only the gold, grey and light blue icons remain.
+[*][B]Visible Up To[/B] is how far away you can see a marker: 10 to 200 m, normally 200.
+[*][B]Start Fading At[/B] is the distance from which markers get fainter: 5 to 200 m, normally 5. Nothing fades if this isn't less than Visible Up To.
+[*][B]Show Text Within[/B] is how close you have to be to read the text: 2 to 50 m, normally 20.
+[*][B]Name Size[/B] and [B]Deposit Number Size[/B] go from 50 to 300%, normally 100%.
+[/LIST]
 
 [SIZE="4"][B]Move part of a stack[/B][/SIZE]
 
