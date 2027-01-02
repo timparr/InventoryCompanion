@@ -898,6 +898,26 @@ local function ValidateAutoCategoryDebug(debugData, context)
     end
 end
 
+-- The settings page uses these too, so that it can't offer what loading refuses.
+local houseMarkerRanges = {
+    visibleUpTo = { 10, 200 }, startFadingAt = { 5, 200 }, showTextWithin = { 2, 50 },
+    nameSize = { 50, 300 }, depositNumberSize = { 50, 300 },
+}
+
+-- What is missing gets its default later, so it is fine here.
+local function CheckHouseMarkers(settings, context)
+    if settings == nil then return end
+    assert(type(settings) == "table", context .. " must be a table")
+    for _, key in ipairs({ "enabled", "showMapPins", "showNames", "showDepositNumbers" }) do
+        assert(settings[key] == nil or type(settings[key]) == "boolean", context .. "." .. key .. " must be boolean")
+    end
+    for key, range in pairs(houseMarkerRanges) do
+        local value = settings[key]
+        assert(value == nil or type(value) == "number" and value >= range[1] and value <= range[2] and value % 1 == 0,
+            string.format("%s.%s must be an integer from %d to %d", context, key, range[1], range[2]))
+    end
+end
+
 function this.ValidateFCOCleanupProfile(profile, context)
     if profile.trackedRules ~= nil then ValidateSavedRules(profile.trackedRules, context .. ".trackedRules") end
     if profile.trackedItems ~= nil then CheckTrackedItems(profile.trackedItems, context .. ".trackedItems") end
@@ -961,4 +981,6 @@ checks.ValidateSummaryProfile = ValidateSummaryProfile
 checks.ValidatePanelSettings = ValidatePanelSettings
 checks.PrepareProfilePreferences = PrepareProfilePreferences
 checks.ValidateOptionalProfilePreferences = ValidateOptionalProfilePreferences
+checks.houseMarkerRanges = houseMarkerRanges
+checks.CheckHouseMarkers = CheckHouseMarkers
 checks.ValidateAutoCategoryDebug = ValidateAutoCategoryDebug

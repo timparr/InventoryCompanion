@@ -590,6 +590,7 @@ function this.PrepareSavedVariables()
                     or profile.fcoIntegrationState == "enabled" or profile.fcoIntegrationState == "suspended",
                     context .. ".fcoIntegrationState must be off, enabled or suspended")
                 this.TamrielTradeCentre.PrepareSettings(profile.ttcIntegration, context .. ".ttcIntegration")
+                checks.CheckHouseMarkers(profile.houseMarkers, context .. ".houseMarkers")
             else
                 assert(profile.hideAllPanels == nil,
                     context .. ".hideAllPanels is account-wide and cannot appear in a character profile")
@@ -597,6 +598,8 @@ function this.PrepareSavedVariables()
                     context .. ".fcoIntegrationState is account-wide and cannot appear in a character profile")
                 assert(profile.ttcIntegration == nil,
                     context .. ".ttcIntegration is account-wide and cannot appear in a character profile")
+                assert(profile.houseMarkers == nil,
+                    context .. ".houseMarkers is account-wide and cannot appear in a character profile")
             end
             assert(profile.fcoTestGroupsCreated == nil or type(profile.fcoTestGroupsCreated) == "boolean",
                 context .. ".fcoTestGroupsCreated must be boolean")

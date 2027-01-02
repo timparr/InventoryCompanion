@@ -234,6 +234,19 @@ this.defaultsAccount = {
     autoCategoryTimingThresholdMs = 500,
     houseBankNames = {},
     autoMergeChests = true,
+
+    -- Markers over the chests, assistants and furnishing vault in the player's own house
+    houseMarkers = {
+        enabled = true,
+        showMapPins = true,
+        showNames = true,
+        showDepositNumbers = true,
+        visibleUpTo = 200, -- this and the next two in metres
+        startFadingAt = 5,
+        showTextWithin = 20,
+        nameSize = 100, -- this and the next in percent
+        depositNumberSize = 100,
+    },
 	
     -- Item Tracker
     trackedItems = {},
