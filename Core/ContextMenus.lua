@@ -161,14 +161,67 @@ local function AddContextMenuItems(rowControl)
     end
 end
 
+-- IC's lines in the item menu that is open: the game's list they are in, and the numbers of the first and the last.
+-- The game makes a new list whenever it clears the menu, so a list that is no longer the game's is a menu that has gone.
+local ownLines = nil
+
+local function AddAndNoteItemMenuLines(rowControl)
+    local first = #ZO_Menu.items + 1
+    AddContextMenuItems(rowControl)
+    local last = #ZO_Menu.items
+    ownLines = last >= first and { items = ZO_Menu.items, first = first, last = last } or nil
+end
+
+-- Some addons, such as Master Merchant, add their lines a moment after the menu has opened, and then show it again.
+-- This runs before each showing and moves IC's lines below theirs. The lines above IC's, the game's own among them, are
+-- never touched: some of those lead to functions that the game doesn't let addons call.
+local function MoveOwnLinesToBottom()
+    local own = ownLines
+    if not own then return end
+    local items = ZO_Menu.items
+    if own.items ~= items then
+        ownLines = nil
+        return
+    end
+    local lateCount = #items - own.last
+    if lateCount == 0 then return end
+
+    local moved = {}
+    for index = own.last + 1, #items do moved[#moved + 1] = items[index] end
+    for index = own.first, own.last do moved[#moved + 1] = items[index] end
+    -- The game remembers the line under the mouse by its number, so let go of it before the numbers change.
+    for _, line in ipairs(moved) do ZO_Menu_ExitItem(line.item) end
+
+    local above = items[own.first - 1]
+    local previous = above and (above.checkbox or above.item)
+    for offset, line in ipairs(moved) do
+        local index = own.first + offset - 1
+        items[index] = line
+        line.item.menuIndex = index
+        if line.checkbox then line.checkbox.menuIndex = index end
+        -- A line with a checkbox hangs from the checkbox, as in the game's AddMenuItem.
+        local control = line.checkbox or line.item
+        control:ClearAnchors()
+        if previous then
+            control:SetAnchor(TOPLEFT, previous, BOTTOMLEFT, 0, ZO_Menu.spacing + line.itemYPad)
+        else
+            control:SetAnchor(TOPLEFT, ZO_Menu, TOPLEFT, ZO_Menu.menuPad, ZO_Menu.menuPad + line.itemYPad)
+        end
+        previous = control
+    end
+    ZO_Menu.nextAnchor = previous
+    own.first, own.last = own.first + lateCount, own.last + lateCount
+end
+
 -- Lines of one category come in the order in which the addons registered, and IC's belong at the bottom. So register
 -- after the others: most do it while they load, and PersonalAssistant up to 100 ms after that.
 function this.InitContextMenus()
+    ZO_PreHook("ShowMenu", MoveOwnLinesToBottom)
     local eventName = this.Name .. "_ItemMenu"
     EVENT_MANAGER:RegisterForEvent(eventName, EVENT_PLAYER_ACTIVATED, function()
         EVENT_MANAGER:UnregisterForEvent(eventName, EVENT_PLAYER_ACTIVATED)
         zo_callLater(function()
-            LibCustomMenu:RegisterContextMenu(AddContextMenuItems, LibCustomMenu.CATEGORY_LATE)
+            LibCustomMenu:RegisterContextMenu(AddAndNoteItemMenuLines, LibCustomMenu.CATEGORY_LATE)
         end, ITEM_MENU_REGISTRATION_DELAY_MS)
     end)
 end
