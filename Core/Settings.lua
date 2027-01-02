@@ -343,6 +343,55 @@ local function GetStandaloneProgressBarControls()
     return controls
 end
 
+local function GetHouseMarkerControls()
+    local function IsOff() return not this.accountWide.houseMarkers.enabled end
+    local function ArePinsPossible() return LibTimsUtilities.WorldMarkers.ArePinsPossible() end
+
+    local function MakeControl(key, name, tooltip)
+        return {
+            name = name,
+            tooltip = tooltip,
+            getFunc = function() return this.accountWide.houseMarkers[key] end,
+            setFunc = function(value) this.HouseMarkers.ChangeSetting(key, value) end,
+            disabled = IsOff,
+            default = this.defaultsAccount.houseMarkers[key],
+        }
+    end
+    local function MakeCheckbox(...)
+        local control = MakeControl(...)
+        control.type = "checkbox"
+        return control
+    end
+    local function MakeSlider(key, name, step, tooltip)
+        local control = MakeControl(key, name, tooltip)
+        local range = this.SettingsChecks.houseMarkerRanges[key]
+        control.type, control.min, control.max, control.step, control.decimals = "slider", range[1], range[2], step, 0
+        return control
+    end
+
+    local switch = MakeCheckbox("enabled", "Enable House Markers",
+        "In your own house, show a marker above each storage chest, assistant and furnishing vault. A chest is gold when your backpack has something to add to it, and grey when it hasn't.")
+    switch.disabled = nil
+    local pins = MakeCheckbox("showMapPins", "Show Map Pins", function()
+        if not ArePinsPossible() then return "This needs the addon LibMapPins, which isn't installed or is turned off." end
+        return "Show each storage chest on the map too, in houses that have their own map."
+    end)
+    pins.disabled = function() return IsOff() or not ArePinsPossible() end
+    return {
+        switch,
+        pins,
+        MakeCheckbox("showNames", "Show Names", "Show the names of chests, assistants and the furnishing vault."),
+        MakeCheckbox("showDepositNumbers", "Show Deposit Numbers",
+            "Show how many different items Auto-Merge Chest Stacks would move from your backpack into the chest."),
+        MakeSlider("visibleUpTo", "Visible Up To (m)", 5, "How far away you can see a marker, in metres."),
+        MakeSlider("startFadingAt", "Start Fading At (m)", 5,
+            "From this distance on, a marker gets fainter the further away you are. If this isn't less than Visible Up To, markers don't fade."),
+        MakeSlider("showTextWithin", "Show Text Within (m)", 1, "How close you have to be to see a marker's name and number, in metres."),
+        MakeSlider("nameSize", "Name Size (%)", 10, "The size of the names."),
+        MakeSlider("depositNumberSize", "Deposit Number Size (%)", 10, "The size of the line with the number of deposits."),
+    }
+end
+
 function this.CreateSettingsPanel()
     RegisterProfileCopyDialog()
     RegisterTTCDialogs()
@@ -413,6 +462,12 @@ function this.CreateSettingsPanel()
             getFunc = function() return this.accountWide.bankItemDelay end,
             setFunc = function(v) this.accountWide.bankItemDelay = v end,
             default = this.defaultsAccount.bankItemDelay,
+        },
+        {
+            type = "submenu",
+            name = "House Markers",
+            tooltip = "Markers over the chests, assistants and furnishing vault in your own house.",
+            controls = GetHouseMarkerControls(),
         },
         {
             type = "checkbox",
@@ -575,9 +630,9 @@ function this.CreateSettingsPanel()
         },
     }
 
-    table.insert(optionsData, 4, { type = "header", name = "Profile Settings" })
+    table.insert(optionsData, 5, { type = "header", name = "Profile Settings" })
     local profileControls = GetProfileControls()
-    for index = #profileControls, 1, -1 do table.insert(optionsData, 5, profileControls[index]) end
+    for index = #profileControls, 1, -1 do table.insert(optionsData, 6, profileControls[index]) end
     for _, integration in ipairs({ "TTC", "FCO ItemSaver" }) do
         local controls = {
             { type = "description", text = "Planned future development; not yet implemented." },
