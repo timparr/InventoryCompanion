@@ -247,14 +247,18 @@ local function StartSharedTransferQueue(queue)
     return true
 end
 
-local function GetHouseChestName(bankType)
-    local collectibleId = GetCollectibleForHouseBankBag(bankType)
-    if not collectibleId or collectibleId == 0 then return nil end
-
+--- The name that the player gave it, or else the game's.
+local function GetNameOfCollectible(collectibleId)
     local nickname = GetCollectibleNickname(collectibleId)
     if nickname and nickname ~= "" then return nickname end
 
-    return GetCollectibleName(collectibleId)
+    return zo_strformat(SI_COLLECTIBLE_NAME_FORMATTER, GetCollectibleName(collectibleId))
+end
+
+local function GetHouseChestName(bankType)
+    local collectibleId = GetCollectibleForHouseBankBag(bankType)
+    if not collectibleId or collectibleId == 0 then return nil end
+    return GetNameOfCollectible(collectibleId)
 end
 
 local function MapBagContentsByName(bagId)   
@@ -278,13 +282,17 @@ local function MapBagContentsByName(bagId)
     return slotMap
 end
 
+--- The backpack's contents for BuildChestMergePlan, so that one reading can serve several chests.
+local function ReadBackpack()
+    return MapBagContentsByName(BAG_BACKPACK)
+end
+
 --- What Auto-Merge would move out of the backpack into the stacks that are in this house chest now.
 --- Returns a list with an entry for each backpack stack that would move, so an item with several stacks can be in it
 --- more than once: { itemName, backpackSlotIndex, sourceCount, targets = { { targetSlotIndex, transferAmount } } }.
---- Only reads the two bags, so it can also be asked while the chest is closed.
-local function BuildChestMergePlan(containerBagId)
+--- Only reads, so it can also be asked while the chest is closed. Leaves backpackMap, from ReadBackpack, as it is.
+local function BuildChestMergePlan(containerBagId, backpackMap)
     local chestMap = MapBagContentsByName(containerBagId)
-    local backpackMap = MapBagContentsByName(BAG_BACKPACK)
 
     local commonItems = {}
     for itemName, backpackEntry in pairs(backpackMap) do
@@ -334,7 +342,7 @@ local function BuildChestMergePlan(containerBagId)
 end
 
 local function QueueChestMergeInstructions(containerBagId)
-    local mergePlan  = BuildChestMergePlan(containerBagId)
+    local mergePlan  = BuildChestMergePlan(containerBagId, ReadBackpack())
     local queue      = {}
 
     for _, planEntry in ipairs(mergePlan) do
@@ -402,4 +410,6 @@ end
 local chest = {}
 this.ChestMerging = chest
 chest.GetChestTransferWork = GetChestTransferWork
+chest.GetNameOfCollectible = GetNameOfCollectible
+chest.ReadBackpack = ReadBackpack
 chest.BuildChestMergePlan = BuildChestMergePlan
