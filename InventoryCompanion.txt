@@ -6,7 +6,7 @@
 ## AddOnVersion: 11104
 ## SavedVariables: InventoryCompanion_SavedVariables InventoryCompanion_Diagnostics
 ## DependsOn: LibAddonMenu-2.0>=43 LibCustomMenu>=730 LibTimsUtilities>=10200
-## OptionalDependsOn: AutoCategory FCOItemSaver TamrielTradeCentre
+## OptionalDependsOn: AutoCategory FCOItemSaver LibMapPins-1.0 TamrielTradeCentre
 
 Bindings.xml
 
@@ -31,6 +31,8 @@ Banking/ProgressBarResources.lua
 Banking/TransferState.lua
 Banking/GuildBankTransfers.lua
 Banking/ChestMerging.lua
+Banking/AssistantRoles.lua
+Banking/HouseMarkers.lua
 Banking/ItemMenuTransfers.lua
 Banking/GroupTransfers.lua
 Banking/ResourceProgressBars.xml
