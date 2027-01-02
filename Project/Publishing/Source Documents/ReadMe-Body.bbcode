@@ -1,16 +1,16 @@
 [SIZE="5"]Inventory Companion Features[/SIZE]
 
-[SIZE="5"]Tamriel Trade Centre Integration [COLOR="#ff8800"]New[/COLOR][/SIZE]
-Is that stack of flowers worth listing at your guild store, or is it only fit for the nearest vendor? Did you just loot something worth a small fortune without noticing? What about all that stuff that has been sitting in your bank for months?
+[SIZE="5"]House Markers [COLOR="#ff8800"]New[/COLOR][/SIZE]
+Do you forget which chest is which in your homes? Do you have to open them to find out? Which of your chests was the one for surveys? The one by the stairs, or the one behind the crafting stations? And once you've found it, did you have anything to put in it?
 
-Inventory Companion can now use Tamriel Trade Centre (TTC) prices to help you identify valuable items. Decide what counts as Trash, Valuable and Jackpot in the settings, then use those filters in your groups. Create a group for "Worth selling" and show those items in the Item Tracker, get an alert when you pick up a Jackpot, or use Quick Transfers to move the whole lot out of the bank.
+In your own house, Inventory Companion now puts a marker above every storage chest, which you can see through walls. Gold means that your backpack has something to add to that chest, and grey means that it hasn't. Walk up to it to see the chest's name and how many deposits are waiting, such as "3 deposits". Open the chest, and Auto-Merge Chest Stacks puts them away.
 
-Do you use AutoCategory too? Press the [B]TTC Mode[/B] button in your inventory to see your items sorted by value, with the Jackpots at the top. Press it again to go back to your normal categories.
+Do you use LibMapPins too? In a house that has its own map, each chest also gets a pin on it, with the same color and text.
 
 [LIST]
-[*]Include or exclude TTC Trash, TTC Valuable, TTC Jackpot and Unknown TTC in Manage Groups, alongside name patterns, item properties and FCO ItemSaver markers.
-[*]Choose which TTC price to use. An item's value is based on the quantity in the slot, up to one full stack.
-[*]Integration is optional and starts off, with no groups created automatically. Suspend and Resume keep your groups and settings. Turn Off requires confirmation: it deletes TTC-dependent custom groups and resets affected built-in groups.
+[*]Your assistants and your furnishing vault are labelled too, in light blue.
+[*]Choose how far away you can see the markers, when they start to fade, how close you have to be to read the text, and how big the text is. You can also hide the names, the numbers or the pins.
+[*]House Markers starts on. One switch in the settings turns the whole feature off.
 [/LIST]
 
 [SIZE="5"]Features at a glance[/SIZE]
@@ -18,6 +18,7 @@ Do you use AutoCategory too? Press the [B]TTC Mode[/B] button in your inventory 
 [*][B]Take one or leave one:[/B] Right-click a stack to move one item—or all but one—between your backpack and supported storage.
 [*][B]Quick Transfers:[/B] Deposit or withdraw matching groups at a bank or house chest.
 [*][B]Chest-stack merging:[/B] Automatically top up matching house-chest stacks from your backpack.
+[*][B]House markers:[/B] See from across your house which chests your backpack has something for.
 [*][B]Summary Panel:[/B] See selected balances and group counts in a configurable grid, and get currency alerts.
 [*][B]Live Item Tracker:[/B] Keep important items on your HUD and get alerts when you find more.
 [*][B]Capacity bars:[/B] Watch backpack space, bank space and Transmute Crystals on movable bars.
@@ -88,7 +89,7 @@ You can use Tamriel Trade Centre (TTC) prices as filters in your Inventory Compa
 [SIZE="4"]Account-wide and character-specific tracking lists[/SIZE]
 Want your crafter and your tank to track different things? They share a profile by default, but you can turn on [B]Use Character Settings[/B] to give either one a setup of their own. The first switch copies your account profile so you don't have to start from scratch. Come back to character settings later and that character's setup is still there, including tracked items and groups, panel preferences and positions, editor filters, and AutoCategory layouts.
 
-To reuse a setup, pick a source under [B]Copy From[/B] in Main Settings and select [B]Copy Full Profile[/B]. You'll be asked before it replaces your active profile. Whether AutoCategory integration is on, along with transfer delay, chest-stack merging, and diagnostic controls, still applies account-wide.
+To reuse a setup, pick a source under [B]Copy From[/B] in Main Settings and select [B]Copy Full Profile[/B]. You'll be asked before it replaces your active profile. Whether AutoCategory integration is on, along with transfer delay, chest-stack merging, house markers, and diagnostic controls, still applies account-wide.
 
 [SIZE="5"]Bank and chest helpers[/SIZE]
 Your tracker, currency panel, and resource bars can stay visible while you use the bank and other supported screens. If an ESO window gets in the way, the panels can move aside without losing their saved positions.
@@ -109,6 +110,11 @@ Your existing Deposit and Withdraw crafted-item key assignments are retained, bu
 
 [SIZE="4"]House-chest stack merging[/SIZE]
 If you have a lot of surveys or treasure maps in your bank and house chests, you may find yourself hunting for the chest with the Blacksmith's Survey for Auridon so you can add the copies from your backpack. Now you just need to open each chest in turn. Inventory Companion looks for matching stacks with room and moves matching items from your backpack onto them. When there is work to do, the Quick Transfers panel opens automatically and shows attempted progress, without changing your remembered open preference. After a group transfer or automatic merge, its footer shows the final quantity and route, with failed or unconfirmed items listed separately, until the next transfer. The final check measures items leaving the source, not independent arrival at the destination. Routine item/group gain, bag/bank-space and per-item move announcements are quiet during the merge; warnings remain. You can turn this feature off in the settings.
+
+[SIZE="4"]House markers[/SIZE]
+In your own house, every storage chest has a marker above it that you can see through walls: gold when your backpack has something to add to that chest, and grey when it hasn't. Walk up to it to see the chest's name and how many different items are waiting, such as "3 deposits". Open the chest, and chest-stack merging puts them away.
+
+Your assistants and your furnishing vault are labelled in light blue. With LibMapPins, each chest also gets a pin on the map, if your house has a map of its own. You can change the distances and text sizes, hide the names, the numbers or the pins, or turn the whole feature off in the settings.
 
 [SIZE="4"]Move one item or all but one[/SIZE]
 Ever want to take just one item from a stack in your bank, backpack, house chest, guild bank, Craft Bag, or Furniture Vault—or take all [I]except[/I] one? Use the right-click options to deposit or withdraw one item or all but one. Eligible backpack stacks also offer Stow 1, Stow N-1, or Stow the full stack into the Craft Bag, avoiding ESO's standard Stow quantity-entry prompt. For Craft Bag and Furniture Vault stacks over 201, choose Withdraw 200 for one stack or N-1 across multiple stacks; the selected amount moves to your backpack and the remainder stays in storage. Guild-bank partial deposits require deposit access, a free backpack slot and a free guild-bank slot. Partial withdrawals temporarily take the whole stack and return the remainder; they require both deposit and withdrawal access, at least two free backpack slots and a free guild-bank slot. The account-wide [B]Enable Partial Guild Bank Withdrawals[/B] setting controls withdrawals and is on by default.
