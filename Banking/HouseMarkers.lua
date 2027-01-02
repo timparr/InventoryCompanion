@@ -17,7 +17,7 @@ local MIN_MAP_SHARE = 0.01 -- No pins on a map where 10 m is less than this: all
 local GOLD, GREY, LIGHT_BLUE = { 1, 0.75, 0 }, { 0.55, 0.55, 0.55 }, { 0.4, 0.75, 1 }
 
 -- What is marked now, or nil away from an owned house and while the feature is off:
--- { chestSet, otherSet, chests, assistants, all = { { furnitureId, name, marker, x, y, z, bagId, count } }, listeners }
+-- { chestSet, otherSet, chests, assistants, all = { { furnitureId, name, marker, x, y, z, bagId, count } }, listeners, isOutdated }
 local house
 local queue = LibTimsUtilities.CreateRefreshQueue(REFRESH_DELAY_MS)
 
@@ -86,6 +86,7 @@ local function UpdateCounts()
 end
 
 local function UpdatePositions(things)
+    if house.isOutdated then return end
     for _, thing in ipairs(things) do
         local x, y, z = GetPosition(thing.furnitureId)
         if x ~= thing.x or y ~= thing.y or z ~= thing.z then
@@ -159,6 +160,7 @@ end
 
 local function OnFurniturePlacedOrRemoved(_, _, collectibleId)
     if collectibleId == 0 then return end
+    house.isOutdated = true -- Until the rebuild, as nobody knows what the game gives as the position of something that is gone
     queue.Request("Rebuild", function()
         LeaveHouse()
         EnterHouse()
